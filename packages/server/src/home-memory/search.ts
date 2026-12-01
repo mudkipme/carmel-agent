@@ -168,13 +168,18 @@ export async function searchHomeMemory(
             .set({ indexDirty: true })
             .where(owner(userId, agentId))
             .run();
+        const staleWarning =
+          stale || current.indexDirty
+            ? "Some memory changes are awaiting index refresh; current keyword matches are included."
+            : undefined;
         return {
           memories: memories.slice(0, 20),
           mode: args.mode,
-          ...(stale || current.indexDirty
+          ...(staleWarning
             ? {
-                warning:
-                  "Some memory changes are awaiting index refresh; current keyword matches are included.",
+                warning: staleWarning,
+                warnings: [staleWarning],
+                reasons: ["source_stale" as const],
               }
             : {}),
         };
@@ -185,10 +190,14 @@ export async function searchHomeMemory(
     signal?.throwIfAborted();
     if (readHomeMemorySettings(userId, agentId).mode === "off")
       return { memories: [], mode: "fast" };
+    const fallbackWarning =
+      `Semantic retrieval unavailable; using keyword search. ${errorMessage(error, "")}`.trim();
     return {
       memories: keyword(),
       mode: "fast",
-      warning: `Semantic retrieval unavailable; using keyword search. ${errorMessage(error, "")}`,
+      warning: fallbackWarning,
+      warnings: [fallbackWarning],
+      reasons: ["semantic_fallback"],
     };
   }
 }

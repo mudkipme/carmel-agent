@@ -14,8 +14,10 @@ import {
 } from "./pi-session-storage.ts";
 import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import {
+  extractLiteralAnchors,
   extractSearchTerms,
   hasCjk,
+  matchesLiteralAnchors,
   queryEffectiveLength,
   sameSearchWord,
 } from "../text-search.ts";
@@ -447,6 +449,7 @@ export async function searchSessions(
     });
   }
 
+  const anchors = extractLiteralAnchors(trimmed);
   const ranked = [...candidateMap.values()]
     .filter((row) => {
       if (options?.excludeSessionId && row.sessionId === options.excludeSessionId) return false;
@@ -455,6 +458,7 @@ export async function searchSessions(
       if (maxSeq !== undefined && seq !== null && seq >= maxSeq) return false;
       if (sinceMs !== null && row.updatedAt < sinceMs) return false;
       if (untilMs !== null && row.updatedAt > untilMs && sinceMs === null) return false;
+      if (anchors.length && !matchesLiteralAnchors(row.text, anchors)) return false;
       return textMatchedTerms(row.text, terms) >= minMatches;
     })
     .sort(

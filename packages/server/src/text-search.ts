@@ -13,6 +13,44 @@ const cjkFiller =
 
 export const hasCjk = (text: string) => cjkChar.test(text);
 
+const QUOTED_PHRASE = /"([^"\r\n]{2,120})"/gu;
+const STRUCTURED_ID =
+  /(?<![\p{L}\p{N}_-])(?:[A-Za-z]{2,12}[-#]\d{1,8}[A-Za-z0-9-]*|v\d+\.\d+(?:\.\d+)?)(?![\p{L}\p{N}_-])/gu;
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Extract quoted phrases and structured identifiers (e.g. `VIC-12`, `ERR-404`, `PR#12`, `v1.7.0`)
+ * that should match on token boundaries rather than partial prefixes (`VIC-12` must not match `VIC-12B`).
+ */
+export function extractLiteralAnchors(query: string): string[] {
+  const normalized = query.normalize("NFKC");
+  const anchors: string[] = [];
+  const push = (value: string) => {
+    const cleaned = value.trim().toLowerCase();
+    if (cleaned.length >= 2 && !anchors.includes(cleaned)) anchors.push(cleaned);
+  };
+  for (const match of normalized.matchAll(QUOTED_PHRASE)) push(match[1]!);
+  for (const match of normalized.matchAll(STRUCTURED_ID)) push(match[0]!);
+  return anchors.slice(0, 6);
+}
+
+export function matchesLiteralAnchors(text: string, anchors: readonly string[]): boolean {
+  if (!anchors.length) return true;
+  const haystack = text.normalize("NFKC").toLowerCase();
+  for (const anchor of anchors) {
+    if (hasCjk(anchor)) {
+      if (!haystack.includes(anchor)) return false;
+      continue;
+    }
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(anchor)}(?![\\p{L}\\p{N}])`, "u");
+    if (!pattern.test(haystack)) return false;
+  }
+  return true;
+}
+
 export function queryEffectiveLength(query: string) {
   const trimmed = query.trim();
   return trimmed.length + [...trimmed].filter(hasCjk).length;

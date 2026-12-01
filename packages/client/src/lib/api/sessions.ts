@@ -184,6 +184,8 @@ export const sessionsApi = {
     dream = false,
   ): Promise<{ tidy: HomeMemoryTidyReport; dream: HomeMemoryDreamReport | null }> =>
     call("tidyHomeMemory", { path: { agentId }, body: { dream } }),
+  undoHomeMemoryUpkeep: (agentId: string): Promise<HomeMemoryOverview> =>
+    call("undoHomeMemoryUpkeep", { path: { agentId } }),
   saveHomeMemory: (agentId: string, input: HomeMemoryInput): Promise<HomeMemory> =>
     call("createHomeMemory", { path: { agentId }, body: input }),
   editHomeMemory: (agentId: string, id: string, input: HomeMemoryPatch): Promise<HomeMemory> =>

@@ -30,7 +30,7 @@ export type KnowledgeWorkerPlan = {
   embeddingModel: string;
   modelCacheDir: string;
   network: boolean;
-  sources: Array<{ id: string; hostPath: string; description: string }>;
+  sources: Array<{ id: string; hostPath: string; description: string; ignorePatterns?: string[] }>;
   model?: { hostPath: string; containerPath: string; revision?: string };
 };
 /**
@@ -204,6 +204,7 @@ async function callWorker(
           {
             path: `/sources/${s.id}`,
             pattern: "**/*.md",
+            ...(s.ignorePatterns?.length ? { ignore: s.ignorePatterns } : {}),
             context: { "": s.description },
           },
         ]),

@@ -57,6 +57,8 @@ export type HomeMemorySearchResult = {
   memories: HomeMemorySearchHit[];
   mode: "fast" | "semantic" | "deep";
   warning?: string;
+  warnings?: string[];
+  reasons?: Array<"semantic_fallback" | "source_stale">;
 };
 
 export type HomeMemoryInput = z.input<typeof homeMemoryInputSchema>;
@@ -154,5 +156,6 @@ export type HomeMemoryOverview = {
   lastCapture: HomeMemoryCaptureReport | null;
   lastTidy?: HomeMemoryTidyReport | null;
   lastDream?: HomeMemoryDreamReport | null;
+  canUndoUpkeep?: boolean;
   error: string | null;
 };

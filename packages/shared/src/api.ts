@@ -543,6 +543,7 @@ export interface ApiSchemas {
     lastCapture: ApiSchemas["HomeMemoryCaptureReport"] | null;
     lastTidy?: ApiSchemas["HomeMemoryTidyReport"] | null;
     lastDream?: ApiSchemas["HomeMemoryDreamReport"] | null;
+    canUndoUpkeep?: boolean;
     error: string | null;
   };
   HomeMemoryRevision: {
@@ -779,7 +780,9 @@ export interface ApiSchemas {
     title: string;
     revision: string;
     fromLine: number;
+    toLine?: number;
     totalLines: number;
+    headingPath?: Array<string>;
     citation: string;
     excerpt: string;
     score: number;
@@ -791,6 +794,7 @@ export interface ApiSchemas {
     name: string;
     path: string;
     description: string;
+    ignorePatterns: Array<string>;
     createdAt: number;
   };
   KnowledgeOverview: {
@@ -815,11 +819,30 @@ export interface ApiSchemas {
     hits: Array<ApiSchemas["KnowledgeHit"]>;
     mode: "fast" | "semantic" | "deep";
     warning?: string;
+    warnings?: Array<string>;
+    reasons?: Array<"semantic_fallback" | "source_stale" | "index_uninitialized" | "ignored_or_excluded">;
+  };
+  KnowledgeSourcePreviewRequest: {
+    path: string;
+    ignorePatterns: Array<string>;
+  };
+  KnowledgeSourcePreviewSample: {
+    path: string;
+    included: boolean;
+    reason: string;
+    rule?: string;
+  };
+  KnowledgeSourcePreview: {
+    included: number;
+    excluded: number;
+    truncated: boolean;
+    samples: Array<ApiSchemas["KnowledgeSourcePreviewSample"]>;
   };
   KnowledgeSourceRequest: {
     name: string;
     path: string;
     description: string;
+    ignorePatterns: Array<string>;
   };
   LoginRequest: {
     username?: string;
@@ -1305,10 +1328,15 @@ export interface ApiInputSchemas {
     enabled?: boolean;
     acceleration?: "auto" | "cpu" | "vulkan" | "cuda";
   };
+  KnowledgeSourcePreviewRequest: {
+    path: string;
+    ignorePatterns?: Array<string>;
+  };
   KnowledgeSourceRequest: {
     name: string;
     path: string;
     description?: string;
+    ignorePatterns?: Array<string>;
   };
   LoginRequest: {
     username?: string;
@@ -2078,6 +2106,14 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["KnowledgeSettings"];
   };
+  previewKnowledgeSource: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: ApiInputSchemas["KnowledgeSourcePreviewRequest"];
+    response: ApiSchemas["KnowledgeSourcePreview"];
+  };
   addKnowledgeSource: {
     path: {
       agentId: string;
@@ -2729,6 +2765,8 @@ export interface ApiOperations {
       memories: Array<ApiSchemas["HomeMemorySearchHit"]>;
       mode: "fast" | "semantic" | "deep";
       warning?: string;
+      warnings?: Array<string>;
+      reasons?: Array<"semantic_fallback" | "source_stale">;
     };
   };
   refreshHomeMemoryIndex: {
@@ -2752,6 +2790,14 @@ export interface ApiOperations {
       dream?: boolean;
     };
     response: ApiSchemas["HomeMemoryUpkeep"];
+  };
+  undoHomeMemoryUpkeep: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["HomeMemoryOverview"];
   };
   editHomeMemory: {
     path: {
@@ -2929,6 +2975,7 @@ export const apiRoutes = {
   getKnowledge: { method: "GET", path: "/api/agents/{agentId}/knowledge" },
   saveKnowledgeSettings: { method: "PUT", path: "/api/agents/{agentId}/knowledge/settings" },
   getKnowledgeSettings: { method: "GET", path: "/api/agents/{agentId}/knowledge/settings" },
+  previewKnowledgeSource: { method: "POST", path: "/api/agents/{agentId}/knowledge/sources/preview" },
   addKnowledgeSource: { method: "POST", path: "/api/agents/{agentId}/knowledge/sources" },
   disconnectKnowledgeSource: { method: "DELETE", path: "/api/agents/{agentId}/knowledge/sources/{sourceId}" },
   searchKnowledge: { method: "POST", path: "/api/agents/{agentId}/knowledge/search" },
@@ -2998,6 +3045,7 @@ export const apiRoutes = {
   searchHomeMemory: { method: "POST", path: "/api/agents/{agentId}/home/memory/search" },
   refreshHomeMemoryIndex: { method: "POST", path: "/api/agents/{agentId}/home/memory/refresh" },
   tidyHomeMemory: { method: "POST", path: "/api/agents/{agentId}/home/memory/tidy" },
+  undoHomeMemoryUpkeep: { method: "POST", path: "/api/agents/{agentId}/home/memory/undo-upkeep" },
   editHomeMemory: { method: "PATCH", path: "/api/agents/{agentId}/home/memory/{id}" },
   forgetHomeMemory: { method: "DELETE", path: "/api/agents/{agentId}/home/memory/{id}" },
   getHomeMemoryHistory: { method: "GET", path: "/api/agents/{agentId}/home/memory/{id}/history" },

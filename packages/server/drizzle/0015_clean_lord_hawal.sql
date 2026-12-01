@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_sources` ADD `ignore_patterns` text DEFAULT '[]' NOT NULL;

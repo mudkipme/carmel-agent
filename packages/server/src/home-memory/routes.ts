@@ -29,7 +29,7 @@ import {
   homeMemoryHistory,
   restoreHomeMemory,
 } from "./service.ts";
-import { dreamHomeMemories, tidyHomeMemories } from "./upkeep.ts";
+import { tidyAndDreamHomeMemories, undoHomeMemoryUpkeep } from "./upkeep.ts";
 
 import { refreshHomeMemoryIndex, searchHomeMemory } from "./search.ts";
 
@@ -109,6 +109,8 @@ export function createHomeMemoryRoutes() {
             memories: z.array(HomeMemorySearchHitSchema),
             mode: z.enum(["fast", "semantic", "deep"]),
             warning: z.string().optional(),
+            warnings: z.array(z.string()).optional(),
+            reasons: z.array(z.enum(["semantic_fallback", "source_stale"])).optional(),
           }),
           "Private Home search results",
         ),
@@ -170,10 +172,27 @@ export function createHomeMemoryRoutes() {
       if (!parsed.success) return c.json({ error: "Invalid tidy options." }, 400);
       const userId = c.get("user").id;
       const agentId = c.req.param("agentId");
-      const tidy = await tidyHomeMemories(userId, agentId);
-      const dream = parsed.data.dream ? await dreamHomeMemories(userId, agentId) : null;
-      return c.json({ tidy, dream }, 200);
+      const result = await tidyAndDreamHomeMemories(userId, agentId, {
+        dream: parsed.data.dream,
+      });
+      return c.json(result, 200);
     },
+  );
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/agents/{agentId}/home/memory/undo-upkeep",
+      operationId: "undoHomeMemoryUpkeep",
+      tags: ["Agents"],
+      request: { params: z.object({ agentId: z.string() }) },
+      responses: {
+        200: json(HomeMemoryOverviewSchema, "Restored Private Home memory overview"),
+        400: error,
+        404: error,
+        409: error,
+      },
+    }),
+    async (c) => c.json(await undoHomeMemoryUpkeep(c.get("user").id, c.req.param("agentId")), 200),
   );
   route.openapi(
     createRoute({

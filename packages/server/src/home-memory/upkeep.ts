@@ -1,14 +1,25 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import type { Cursor } from "@earendil-works/pi-durable";
 import type {
   HomeMemoryCaptureReport,
   HomeMemoryDreamReport,
+  HomeMemoryOverview,
   HomeMemoryTidyReport,
 } from "@carmel-agent/shared";
 import { db, sqlite } from "../db/index.ts";
-import { agentHomes, agents, homeMemories, homeMemorySettings, sessions } from "../db/schema.ts";
+import {
+  agentHomes,
+  agents,
+  homeEvents,
+  homeMemories,
+  homeMemorySettings,
+  sessions,
+} from "../db/schema.ts";
 import { now } from "../db/seed.ts";
-import { readHome } from "../services/agent-homes.ts";
+import { HomeError, readHome } from "../services/agent-homes.ts";
+import { displayEntries, withPiSession } from "../services/pi-session-storage.ts";
 import { getActiveAgentRunForSessionId } from "../runtime/run-stream.ts";
 import { resolveModelContext } from "../services/model-context.ts";
 import {
@@ -17,6 +28,7 @@ import {
   isAboutUserSlot,
   isHomeMemoryForgotten,
   memoryIdentity,
+  readHomeMemoryOverview,
   readHomeMemorySettings,
   rejectHomeMemorySecrets,
   saveHomeMemory,
@@ -25,6 +37,7 @@ import {
 } from "./service.ts";
 import { renderHomeMemoryTopicIndex } from "./notebook.ts";
 import { purgeHomeMemoryIndex } from "./search-index.ts";
+import { popHomeMemoryUndoSnapshot, pushHomeMemoryUndoSnapshot } from "./upkeep-undo.ts";
 import {
   checkDreamFacts,
   contradictionPrompt,
@@ -155,7 +168,40 @@ async function askUpkeepModel(
   }
 }
 
-function deduplicateNotes(userId: string, agentId: string): number {
+const activeUpkeep = new Set<string>();
+
+function upkeepKey(userId: string, agentId: string) {
+  return JSON.stringify([userId, agentId]);
+}
+
+async function withUpkeepLock<T>(
+  userId: string,
+  agentId: string,
+  fn: () => Promise<T>,
+  throwOnBusy = true,
+): Promise<T | null> {
+  const key = upkeepKey(userId, agentId);
+  if (activeUpkeep.has(key)) {
+    if (throwOnBusy) throw new HomeError("Memory tidy is already running.", 409);
+    return null;
+  }
+  activeUpkeep.add(key);
+  try {
+    return await fn();
+  } finally {
+    activeUpkeep.delete(key);
+  }
+}
+
+function readAllHomeMemoryRows(userId: string, agentId: string) {
+  return db
+    .select()
+    .from(homeMemories)
+    .where(and(eq(homeMemories.userId, userId), eq(homeMemories.agentId, agentId)))
+    .all();
+}
+
+function deduplicateNotes(userId: string, agentId: string, at: number): number {
   const active = activeHomeMemories(userId, agentId);
   const groups = new Map<string, (typeof homeMemories.$inferSelect)[]>();
   for (const note of active) {
@@ -206,7 +252,7 @@ function deduplicateNotes(userId: string, agentId: string): number {
           slot: mergedSlot,
           aliases: mergedAliases,
           revision: winner.revision + 1,
-          updatedAt: now(),
+          updatedAt: at,
         })
         .where(eq(homeMemories.id, winner.id))
         .returning()
@@ -226,7 +272,7 @@ function deduplicateNotes(userId: string, agentId: string): number {
   return removed;
 }
 
-function coalesceTopicNotes(userId: string, agentId: string): number {
+function coalesceTopicNotes(userId: string, agentId: string, at: number): number {
   const active = activeHomeMemories(userId, agentId);
   const byScope = new Map<string, (typeof homeMemories.$inferSelect)[]>();
   for (const note of active) {
@@ -270,7 +316,7 @@ function coalesceTopicNotes(userId: string, agentId: string): number {
         content: mergedContent,
         aliases: mergedAliases,
         revision: primary.revision + 1,
-        updatedAt: now(),
+        updatedAt: at,
       })
       .where(eq(homeMemories.id, primary.id))
       .returning()
@@ -431,12 +477,12 @@ function applyContradictions(
   return superseded;
 }
 
-export async function tidyHomeMemories(
+async function tidyHomeMemoriesUnlocked(
   userId: string,
   agentId: string,
-  at = now(),
+  at: number,
   resolveModel = resolveModelContext,
-): Promise<HomeMemoryTidyReport> {
+): Promise<{ report: HomeMemoryTidyReport; changed: boolean }> {
   const settings = readHomeMemorySettings(userId, agentId);
   const expiredRows = db
     .select({ id: homeMemories.id })
@@ -459,8 +505,8 @@ export async function tidyHomeMemories(
       )
       .run();
   }
-  const duplicates = deduplicateNotes(userId, agentId);
-  const coalesced = coalesceTopicNotes(userId, agentId);
+  const duplicates = deduplicateNotes(userId, agentId, at);
+  const coalesced = coalesceTopicNotes(userId, agentId, at);
   const organized = await organizeHomeMemories(userId, agentId, at, resolveModel);
 
   let superseded = 0;
@@ -522,15 +568,128 @@ export async function tidyHomeMemories(
     note,
   };
   saveUpkeepState(userId, agentId, { lastTidy: report }, at);
-  return report;
+  const changed = expiredRows.length + duplicates + coalesced + organized + superseded > 0;
+  return { report, changed };
 }
 
-export function dreamConversations(
+export async function tidyHomeMemories(
+  userId: string,
+  agentId: string,
+  at = now(),
+  resolveModel = resolveModelContext,
+): Promise<HomeMemoryTidyReport> {
+  const result = await withUpkeepLock(userId, agentId, async () => {
+    const beforeRows = readAllHomeMemoryRows(userId, agentId);
+    const { report, changed } = await tidyHomeMemoriesUnlocked(userId, agentId, at, resolveModel);
+    if (changed) pushHomeMemoryUndoSnapshot(userId, agentId, { at, rows: beforeRows });
+    return report;
+  });
+  return result!;
+}
+
+async function readSessionDreamMessages(
+  sessionId: string,
+): Promise<Array<{ by: "user" | "assistant"; text: string }>> {
+  const messages: Array<{ by: "user" | "assistant"; text: string }> = [];
+  try {
+    await withPiSession(sessionId, async (pi) => {
+      let cursor: Cursor | undefined;
+      do {
+        const page = await pi.conversation.entries(
+          { order: "ascending" },
+          250,
+          cursor,
+          BACKGROUND_CONTEXT,
+        );
+        for (const entry of displayEntries(page.items, sessionId)) {
+          if (
+            entry.type !== "message" ||
+            (entry.message.role !== "user" && entry.message.role !== "assistant")
+          )
+            continue;
+          const content = entry.message.content;
+          const rawText =
+            typeof content === "string"
+              ? content
+              : content
+                  .filter((part) => part.type === "text")
+                  .map((part) => part.text)
+                  .join("\n");
+          const cleaned = rawText.replace(/\s+/gu, " ").trim().slice(0, 600);
+          if (cleaned) messages.push({ by: entry.message.role, text: cleaned });
+        }
+        cursor = page.next;
+      } while (cursor);
+    });
+  } catch {
+    // Fall back to session_search rows when Pi Durable has no stream for this session.
+  }
+  if (messages.length) return messages;
+  const rows = sqlite
+    .prepare(
+      "SELECT entry_id AS entryId, text FROM session_search WHERE session_id = ? AND entry_id != 'title' ORDER BY rowid ASC",
+    )
+    .all(sessionId) as Array<{ entryId: string; text: string }>;
+  return rows
+    .map((row, index) => ({
+      by: (index % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      text: row.text.replace(/\s+/gu, " ").trim().slice(0, 600),
+    }))
+    .filter((item) => item.text.length > 0);
+}
+
+function sliceDreamMessages(
+  messages: Array<{ by: "user" | "assistant"; text: string }>,
+  budget: number,
+): { lines: Array<{ by: "user" | "assistant"; text: string }>; bytes: number } {
+  const total = messages.reduce((sum, item) => sum + Buffer.byteLength(item.text, "utf8"), 0);
+  if (total <= budget) return { lines: messages, bytes: total };
+
+  const headBudget = Math.floor(budget * 0.35);
+  const head: Array<{ by: "user" | "assistant"; text: string }> = [];
+  let headBytes = 0;
+  for (let i = 0; i < Math.min(3, messages.length); i++) {
+    const msg = messages[i]!;
+    const cost = Buffer.byteLength(msg.text, "utf8");
+    if (headBytes + cost > headBudget && head.length > 0) break;
+    if (headBytes + cost > budget) break;
+    head.push(msg);
+    headBytes += cost;
+  }
+
+  const markerReserve = 40;
+  const tailBudget = Math.max(0, budget - headBytes - markerReserve);
+  const tail: Array<{ by: "user" | "assistant"; text: string }> = [];
+  let tailBytes = 0;
+  for (let i = messages.length - 1; i >= head.length; i--) {
+    const msg = messages[i]!;
+    const cost = Buffer.byteLength(msg.text, "utf8");
+    if (tailBytes + cost > tailBudget) break;
+    tail.unshift(msg);
+    tailBytes += cost;
+  }
+
+  const omitted = messages.length - head.length - tail.length;
+  if (omitted > 0 && head.length > 0 && tail.length > 0) {
+    const marker = { by: "assistant" as const, text: `[... ${omitted} messages omitted ...]` };
+    return {
+      lines: [...head, marker, ...tail],
+      bytes: headBytes + tailBytes + Buffer.byteLength(marker.text, "utf8"),
+    };
+  }
+  return { lines: [...head, ...tail], bytes: headBytes + tailBytes };
+}
+
+async function loadDreamBatch(
   userId: string,
   agentId: string,
   since: number,
-): DreamConversation[] {
-  const recentSessions = db
+): Promise<{
+  conversations: DreamConversation[];
+  hasMore: boolean;
+  lastConsumedUpdatedAt: number | null;
+}> {
+  const rows = db
     .select({ id: sessions.id, title: sessions.title, updatedAt: sessions.updatedAt })
     .from(sessions)
     .where(
@@ -540,62 +699,76 @@ export function dreamConversations(
         sql`${sessions.updatedAt} > ${since}`,
       ),
     )
-    .orderBy(desc(sessions.updatedAt))
-    .limit(DREAM_MAX_CONVERSATIONS)
+    .orderBy(asc(sessions.updatedAt))
+    .limit(DREAM_MAX_CONVERSATIONS + 1)
     .all();
 
-  const out: DreamConversation[] = [];
+  let hasMore = rows.length > DREAM_MAX_CONVERSATIONS;
+  const batch = rows.slice(0, DREAM_MAX_CONVERSATIONS);
+  const collected: DreamConversation[] = [];
   let totalBytes = 0;
-  for (const session of recentSessions) {
-    const rows = sqlite
-      .prepare(
-        "SELECT entry_id AS entryId, text FROM session_search WHERE session_id = ? AND entry_id != 'title' ORDER BY rowid ASC",
-      )
-      .all(session.id) as Array<{ entryId: string; text: string }>;
-    if (!rows.length) continue;
-    const lines: Array<{ by: "user" | "assistant"; text: string }> = [];
-    let convBytes = 0;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const cleaned = rows[i]!.text.replace(/\s+/gu, " ").trim().slice(0, 600);
-      if (!cleaned) continue;
-      const by: "user" | "assistant" = i % 2 === 0 ? "user" : "assistant";
-      const cost = Buffer.byteLength(cleaned, "utf8");
-      if (
-        convBytes + cost > DREAM_CONVERSATION_BYTES ||
-        totalBytes + convBytes + cost > DREAM_TOTAL_BYTES
-      )
-        break;
-      lines.unshift({ by, text: cleaned });
-      convBytes += cost;
+  let lastConsumedUpdatedAt: number | null = null;
+
+  for (const session of batch) {
+    const remainingTotal = DREAM_TOTAL_BYTES - totalBytes;
+    if (remainingTotal <= 0) {
+      hasMore = true;
+      break;
     }
-    if (!lines.length) continue;
-    out.push({ sessionId: session.id, title: session.title, lines });
-    totalBytes += convBytes;
-    if (totalBytes >= DREAM_TOTAL_BYTES) break;
+    const messages = await readSessionDreamMessages(session.id);
+    if (!messages.length) {
+      lastConsumedUpdatedAt = session.updatedAt;
+      continue;
+    }
+    const budget = Math.min(DREAM_CONVERSATION_BYTES, remainingTotal);
+    const { lines, bytes } = sliceDreamMessages(messages, budget);
+    if (!lines.length) {
+      hasMore = true;
+      break;
+    }
+    collected.push({ sessionId: session.id, title: session.title, lines });
+    totalBytes += bytes;
+    lastConsumedUpdatedAt = session.updatedAt;
   }
-  return out;
+
+  return { conversations: collected.reverse(), hasMore, lastConsumedUpdatedAt };
 }
 
-export async function dreamHomeMemories(
+export async function dreamConversations(
   userId: string,
   agentId: string,
-  at = now(),
+  since: number,
+): Promise<DreamConversation[]> {
+  return (await loadDreamBatch(userId, agentId, since)).conversations;
+}
+
+async function dreamHomeMemoriesUnlocked(
+  userId: string,
+  agentId: string,
+  at: number,
   resolveModel = resolveModelContext,
-): Promise<HomeMemoryDreamReport> {
+): Promise<{ report: HomeMemoryDreamReport; changed: boolean }> {
   const settings = readHomeMemorySettings(userId, agentId);
   if (settings.mode !== "automatic") {
     return {
-      at,
-      conversations: 0,
-      learned: [],
-      outdated: [],
-      ideas: [],
-      aboutMe: 0,
-      note: "Automatic learning is off.",
+      report: {
+        at,
+        conversations: 0,
+        learned: [],
+        outdated: [],
+        ideas: [],
+        aboutMe: 0,
+        note: "Automatic learning is off.",
+      },
+      changed: false,
     };
   }
   const since = settings.lastCapture?.dreamedTo ?? at - DREAM_FIRST_LOOKBACK_MS;
-  const conversations = dreamConversations(userId, agentId, since);
+  const { conversations, hasMore, lastConsumedUpdatedAt } = await loadDreamBatch(
+    userId,
+    agentId,
+    since,
+  );
   if (conversations.length < DREAM_MIN_CONVERSATIONS) {
     const report: HomeMemoryDreamReport = {
       at,
@@ -607,7 +780,7 @@ export async function dreamHomeMemories(
       note: `Needs at least ${DREAM_MIN_CONVERSATIONS} active conversations since the last consolidation.`,
     };
     saveUpkeepState(userId, agentId, { lastDream: report }, at);
-    return report;
+    return { report, changed: false };
   }
 
   const agent = db.select().from(agents).where(eq(agents.id, agentId)).get();
@@ -637,7 +810,7 @@ export async function dreamHomeMemories(
       note: "The consolidation model call did not answer in time.",
     };
     saveUpkeepState(userId, agentId, { lastDream: report }, at);
-    return report;
+    return { report, changed: false };
   }
 
   const parsed = parseDream(answer, conversations.length, notes.length);
@@ -713,6 +886,7 @@ export async function dreamHomeMemories(
     }
   }
 
+  const nextDreamedTo = hasMore && lastConsumedUpdatedAt !== null ? lastConsumedUpdatedAt : at;
   const report: HomeMemoryDreamReport = {
     at,
     conversations: conversations.length,
@@ -722,11 +896,153 @@ export async function dreamHomeMemories(
     aboutMe,
     note: null,
   };
-  saveUpkeepState(userId, agentId, { lastDream: report, dreamedTo: at }, at);
-  return report;
+  saveUpkeepState(userId, agentId, { lastDream: report, dreamedTo: nextDreamedTo }, at);
+  return { report, changed: savedLearned.length + savedOutdated.length > 0 };
+}
+
+export async function dreamHomeMemories(
+  userId: string,
+  agentId: string,
+  at = now(),
+  resolveModel = resolveModelContext,
+): Promise<HomeMemoryDreamReport> {
+  const result = await withUpkeepLock(userId, agentId, async () => {
+    const beforeRows = readAllHomeMemoryRows(userId, agentId);
+    const { report, changed } = await dreamHomeMemoriesUnlocked(userId, agentId, at, resolveModel);
+    if (changed) pushHomeMemoryUndoSnapshot(userId, agentId, { at, rows: beforeRows });
+    return report;
+  });
+  return result!;
+}
+
+export async function tidyAndDreamHomeMemories(
+  userId: string,
+  agentId: string,
+  options: { dream?: boolean } = {},
+  at = now(),
+  resolveModel = resolveModelContext,
+): Promise<{ tidy: HomeMemoryTidyReport; dream: HomeMemoryDreamReport | null }> {
+  const result = await withUpkeepLock(userId, agentId, async () => {
+    const beforeRows = readAllHomeMemoryRows(userId, agentId);
+    const tidyRun = await tidyHomeMemoriesUnlocked(userId, agentId, at, resolveModel);
+    const dreamRun = options.dream
+      ? await dreamHomeMemoriesUnlocked(userId, agentId, at, resolveModel)
+      : null;
+    if (tidyRun.changed || dreamRun?.changed) {
+      pushHomeMemoryUndoSnapshot(userId, agentId, { at, rows: beforeRows });
+    }
+    return { tidy: tidyRun.report, dream: dreamRun?.report ?? null };
+  });
+  return result!;
+}
+
+export async function undoHomeMemoryUpkeep(
+  userId: string,
+  agentId: string,
+  at = now(),
+): Promise<HomeMemoryOverview> {
+  const overview = await withUpkeepLock(userId, agentId, async () => {
+    const settings = readHomeMemorySettings(userId, agentId);
+    const snapshot = popHomeMemoryUndoSnapshot(userId, agentId);
+    if (!snapshot) throw new HomeError("No recent tidy snapshot to undo.", 404);
+
+    const eventIds = [
+      ...new Set(snapshot.rows.map((row) => row.sourceEventId).filter((v): v is string => !!v)),
+    ];
+    const validEventIds = new Set(
+      eventIds.length
+        ? db
+            .select({ id: homeEvents.id })
+            .from(homeEvents)
+            .where(inArray(homeEvents.id, eventIds))
+            .all()
+            .map((row) => row.id)
+        : [],
+    );
+
+    db.transaction(() => {
+      const currentRows = readAllHomeMemoryRows(userId, agentId);
+      const currentById = new Map(currentRows.map((row) => [row.id, row]));
+      const snapshotIds = new Set(snapshot.rows.map((row) => row.id));
+      const toRemove = currentRows.filter((row) => !snapshotIds.has(row.id)).map((row) => row.id);
+      if (toRemove.length) {
+        db.delete(homeMemories).where(inArray(homeMemories.id, toRemove)).run();
+      }
+      for (const snap of snapshot.rows) {
+        const sourceEventId =
+          snap.sourceEventId && validEventIds.has(snap.sourceEventId) ? snap.sourceEventId : null;
+        const existing = currentById.get(snap.id);
+        if (existing) {
+          const updated = db
+            .update(homeMemories)
+            .set({
+              content: snap.content,
+              scope: snap.scope,
+              kind: snap.kind,
+              placement: snap.placement,
+              aliases: snap.aliases,
+              title: snap.title,
+              contributorId: snap.contributorId,
+              slot: snap.slot,
+              pinned: snap.pinned,
+              origin: snap.origin,
+              sourceEventId,
+              sourceEntryId: snap.sourceEntryId,
+              sourceQuote: snap.sourceQuote,
+              expiresAt: snap.expiresAt,
+              revision: Math.max(existing.revision, snap.revision) + 1,
+              updatedAt: at,
+            })
+            .where(eq(homeMemories.id, snap.id))
+            .returning()
+            .get()!;
+          saveRevision(updated);
+        } else {
+          const inserted = db
+            .insert(homeMemories)
+            .values({
+              ...snap,
+              userId,
+              agentId,
+              sourceEventId,
+            })
+            .returning()
+            .get()!;
+          saveRevision(inserted);
+        }
+      }
+    });
+
+    if (settings.retrieval.enabled || settings.indexStatus) {
+      await purgeHomeMemoryIndex(userId, agentId);
+    }
+    return readHomeMemoryOverview(userId, agentId);
+  });
+  return overview!;
 }
 
 const UPKEEP_INTERVAL_MS = 24 * 60 * 60_000;
+
+function isHomeMemoryDirtyForTidy(
+  userId: string,
+  agentId: string,
+  lastTidyAt: number,
+  at: number,
+): boolean {
+  const row = db
+    .select({ id: homeMemories.id })
+    .from(homeMemories)
+    .where(
+      and(
+        eq(homeMemories.userId, userId),
+        eq(homeMemories.agentId, agentId),
+        sql`(${homeMemories.updatedAt} > ${lastTidyAt} OR (${homeMemories.expiresAt} IS NOT NULL AND ${homeMemories.expiresAt} <= ${at}))`,
+      ),
+    )
+    .limit(1)
+    .get();
+  return Boolean(row);
+}
 
 export async function runHomeMemoryUpkeep(
   at = now(),
@@ -747,16 +1063,39 @@ export async function runHomeMemoryUpkeep(
   for (const { agent_homes: home, home_memory_settings: settings } of homes) {
     if (!readHome(home.userId, home.agentId) || getActiveAgentRunForSessionId(home.sessionId))
       continue;
-    const lastTidyAt = settings.lastCapture?.lastTidy?.at ?? 0;
-    if (
-      at - lastTidyAt >= UPKEEP_INTERVAL_MS &&
-      activeHomeMemories(home.userId, home.agentId).length > 0
-    ) {
-      await tidyHomeMemories(home.userId, home.agentId, at, resolveModel).catch(() => {});
-    }
-    const lastDreamAt = settings.lastCapture?.lastDream?.at ?? 0;
-    if (at - lastDreamAt >= UPKEEP_INTERVAL_MS) {
-      await dreamHomeMemories(home.userId, home.agentId, at, resolveModel).catch(() => {});
-    }
+    await withUpkeepLock(
+      home.userId,
+      home.agentId,
+      async () => {
+        const beforeRows = readAllHomeMemoryRows(home.userId, home.agentId);
+        let changed = false;
+        const lastTidyAt = settings.lastCapture?.lastTidy?.at ?? 0;
+        if (
+          at - lastTidyAt >= UPKEEP_INTERVAL_MS &&
+          isHomeMemoryDirtyForTidy(home.userId, home.agentId, lastTidyAt, at)
+        ) {
+          const tidyRun = await tidyHomeMemoriesUnlocked(
+            home.userId,
+            home.agentId,
+            at,
+            resolveModel,
+          ).catch(() => null);
+          if (tidyRun?.changed) changed = true;
+        }
+        const lastDreamAt = settings.lastCapture?.lastDream?.at ?? 0;
+        if (at - lastDreamAt >= UPKEEP_INTERVAL_MS) {
+          const dreamRun = await dreamHomeMemoriesUnlocked(
+            home.userId,
+            home.agentId,
+            at,
+            resolveModel,
+          ).catch(() => null);
+          if (dreamRun?.changed) changed = true;
+        }
+        if (changed)
+          pushHomeMemoryUndoSnapshot(home.userId, home.agentId, { at, rows: beforeRows });
+      },
+      false,
+    );
   }
 }

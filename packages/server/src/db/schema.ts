@@ -58,6 +58,10 @@ export const knowledgeSources = sqliteTable(
     name: text("name").notNull(),
     path: text("path").notNull(),
     description: text("description").notNull(),
+    ignorePatterns: text("ignore_patterns", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [index("knowledge_sources_agent").on(table.agentId)],

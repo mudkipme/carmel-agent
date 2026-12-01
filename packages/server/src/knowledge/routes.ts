@@ -8,6 +8,8 @@ import {
   KnowledgeSearchRequestSchema,
   KnowledgeSearchResultSchema,
   KnowledgeSettingsSchema,
+  KnowledgeSourcePreviewRequestSchema,
+  KnowledgeSourcePreviewSchema,
   KnowledgeSourceSchema,
   KnowledgeSourceRequestSchema,
   OKSchema,
@@ -20,6 +22,7 @@ import {
   readKnowledgeSettings,
   saveKnowledgeSettings,
   addKnowledgeSource,
+  previewKnowledgeSource,
   deleteKnowledgeSource,
   searchKnowledge,
   readKnowledge,
@@ -95,6 +98,31 @@ export function createKnowledgeRoutes() {
       },
     }),
     (c) => c.json(readKnowledgeSettings(c.get("user").id, c.req.param("agentId")), 200),
+  );
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/agents/{agentId}/knowledge/sources/preview",
+      operationId: "previewKnowledgeSource",
+      tags: ["Knowledge"],
+      request: {
+        params: z.object({ agentId: z.string() }),
+        body: jsonBody(KnowledgeSourcePreviewRequestSchema),
+      },
+      responses: {
+        200: json(KnowledgeSourcePreviewSchema, "previewKnowledgeSource"),
+        400: error,
+        403: error,
+        404: error,
+        409: error,
+        503: error,
+      },
+    }),
+    async (c) =>
+      c.json(
+        await previewKnowledgeSource(c.get("user").id, c.req.param("agentId"), c.req.valid("json")),
+        200,
+      ),
   );
   route.openapi(
     createRoute({

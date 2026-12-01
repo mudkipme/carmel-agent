@@ -8,11 +8,15 @@ import {
   knowledgeSearchSchema,
   knowledgeReadSchema,
   knowledgeSourceInputSchema,
+  knowledgeSourcePreviewRequestSchema,
   type KnowledgeStatus,
   type KnowledgeSettings,
   type KnowledgeOverview,
   type KnowledgeSource,
+  type KnowledgeSourcePreview,
+  type KnowledgeSourcePreviewRequest,
   type KnowledgeSearchInput,
+  type KnowledgeSearchReason,
   type KnowledgeReadInput,
   type KnowledgeDocument,
   type KnowledgeSearchResult,
@@ -33,6 +37,14 @@ import { knowledgeLock } from "./queue.ts";
 
 import { knowledgeEmbeddingModel, knowledgeModelPlan } from "./models.ts";
 import { errorMessage } from "../errors.ts";
+import { extractKnowledgeExcerpt } from "./excerpts.ts";
+import {
+  isDefaultExcludedSegment,
+  matchedIgnorePattern,
+  MAX_KNOWLEDGE_DOC_BYTES,
+  normalizeIgnorePatterns,
+  previewKnowledgeDirectory,
+} from "./ignore.ts";
 
 const initialStatus: KnowledgeStatus = {
   state: "idle",
@@ -138,6 +150,7 @@ async function plan(agent: AgentRecord, network = false): Promise<KnowledgeWorke
       id: s.id,
       hostPath: await sourceRoot(agent, s.path),
       description: s.description,
+      ignorePatterns: normalizeIgnorePatterns(s.ignorePatterns),
     })),
   );
   const result: KnowledgeWorkerPlan = {
@@ -233,6 +246,7 @@ export async function addKnowledgeSource(
       throw new KnowledgeError("An agent can register up to 20 source directories.");
     const source = {
       ...data,
+      ignorePatterns: normalizeIgnorePatterns(data.ignorePatterns),
       id: `s${randomUUID().replaceAll("-", "")}`,
       agentId,
       createdAt: Date.now(),
@@ -242,6 +256,16 @@ export async function addKnowledgeSource(
     await stopKnowledgeWorker(agentId);
     return source;
   });
+}
+export async function previewKnowledgeSource(
+  userId: string,
+  agentId: string,
+  input: KnowledgeSourcePreviewRequest,
+): Promise<KnowledgeSourcePreview> {
+  const agent = requireAgent(userId, agentId, true);
+  const data = knowledgeSourcePreviewRequestSchema.parse(input);
+  const root = await sourceRoot(agent, data.path);
+  return previewKnowledgeDirectory(root, data.ignorePatterns);
 }
 export async function deleteKnowledgeSource(userId: string, agentId: string, sourceId: string) {
   return knowledgeLock(agentId, async () => {
@@ -257,16 +281,14 @@ async function readCanonical(agent: AgentRecord, sourceId: string, path: string)
   if (
     isAbsolute(path) ||
     path.includes("\\") ||
-    path
-      .split("/")
-      .some(
-        (p) => !p || p.startsWith(".") || ["node_modules", "vendor", "dist", "build"].includes(p),
-      ) ||
+    path.split("/").some(isDefaultExcludedSegment) ||
     !path.endsWith(".md")
   )
     throw new KnowledgeError("Invalid document reference.", 400);
   const source = sources(agent.id).find((s) => s.id === sourceId);
   if (!source) throw new KnowledgeError("Source not found.", 404);
+  if (matchedIgnorePattern(path, source.ignorePatterns ?? []))
+    throw new KnowledgeError("Document is excluded by source ignore patterns.", 404);
   const root = await sourceRoot(agent, source.path);
   const pathName = resolve(root, path);
   const actual = await realpath(pathName).catch(() => {
@@ -277,9 +299,19 @@ async function readCanonical(agent: AgentRecord, sourceId: string, path: string)
   const handle = await open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size > 2 * 1024 * 1024)
+    if (!info.isFile() || info.size > MAX_KNOWLEDGE_DOC_BYTES)
       throw new KnowledgeError("Document exceeds the 2 MiB read limit.");
-    const content = await handle.readFile("utf8");
+    const limit = Math.min(info.size, MAX_KNOWLEDGE_DOC_BYTES);
+    const buffer = Buffer.allocUnsafe(limit + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    if (offset > MAX_KNOWLEDGE_DOC_BYTES)
+      throw new KnowledgeError("Document exceeds the 2 MiB read limit.");
+    const content = buffer.subarray(0, offset).toString("utf8");
     return { content, revision: hash(content) };
   } finally {
     await handle.close();
@@ -346,7 +378,12 @@ export async function searchKnowledge(
       limit: args.limit * 2,
     };
     let mode = args.mode;
-    let warning: string | undefined;
+    const warnings: string[] = [];
+    const reasons: KnowledgeSearchReason[] = [];
+    const addWarning = (reason: KnowledgeSearchReason, message: string) => {
+      if (!reasons.includes(reason)) reasons.push(reason);
+      if (!warnings.includes(message)) warnings.push(message);
+    };
     let response;
     try {
       response = workerSearchSchema.parse(
@@ -359,7 +396,10 @@ export async function searchKnowledge(
       if (mode === "fast")
         throw new KnowledgeError(errorMessage(error, "Knowledge runner unavailable."), 503);
       mode = "fast";
-      warning = `Semantic retrieval unavailable; showing keyword results. ${errorMessage(error, "")}`;
+      addWarning(
+        "semantic_fallback",
+        `Semantic retrieval unavailable; showing keyword results. ${errorMessage(error, "")}`.trim(),
+      );
       try {
         response = workerSearchSchema.parse(
           await callKnowledgeWorker(workerPlan, { ...request, mode }, signal),
@@ -378,11 +418,18 @@ export async function searchKnowledge(
       devices: response.devices,
     });
     const currentAgent = requireAgent(userId, agentId);
+    const agentSources = sources(agentId);
+    const sourceById = new Map(agentSources.map((s) => [s.id, s]));
     const hits: KnowledgeSearchResult["hits"] = [];
     const seen = new Set<string>();
     for (const hit of response.hits) {
       if (!ids.includes(hit.sourceId) || (args.sourceId && hit.sourceId !== args.sourceId))
         continue;
+      const source = sourceById.get(hit.sourceId);
+      if (source && matchedIgnorePattern(hit.path, source.ignorePatterns ?? [])) {
+        if (!reasons.includes("ignored_or_excluded")) reasons.push("ignored_or_excluded");
+        continue;
+      }
       const key = `${hit.sourceId}/${hit.path}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -390,31 +437,37 @@ export async function searchKnowledge(
         const text = await readCanonical(currentAgent, hit.sourceId, hit.path);
         if (hit.hash !== text.revision) {
           dirty(agentId);
-          warning ??= "Some indexed documents changed. Refresh the index for current matches.";
+          addWarning(
+            "source_stale",
+            "Some indexed documents changed. Refresh the index for current matches.",
+          );
           continue;
         }
-        const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-        const line = Math.max(
-          1,
-          text.content
-            .split(/\r?\n/)
-            .findIndex((l) => words.some((w) => l.toLowerCase().includes(w))) - 1,
-        );
-        const doc = document(agentId, hit.sourceId, hit.path, text, line, 12);
-        const { content, ...rest } = doc;
+        const extracted = extractKnowledgeExcerpt(text.content, args.query, hit.match);
+        const doc = document(agentId, hit.sourceId, hit.path, text, extracted.fromLine, 1);
+        const { content: _unused, ...rest } = doc;
         hits.push({
           ...rest,
-          excerpt: content.slice(0, 1800),
+          toLine: extracted.toLine,
+          ...(extracted.headingPath.length ? { headingPath: extracted.headingPath } : {}),
+          excerpt: extracted.excerpt,
           score: hit.score,
-          sourceName: sources(agentId).find((s) => s.id === hit.sourceId)?.name ?? "Source",
+          sourceName: source?.name ?? "Source",
         });
         if (hits.length >= args.limit) break;
       } catch {
         dirty(agentId);
       }
     }
-    if (!config(agentId)?.status.lastUpdatedAt) warning ??= "The index has not been refreshed yet.";
-    return { hits, mode, ...(warning ? { warning } : {}) };
+    if (!config(agentId)?.status.lastUpdatedAt)
+      addWarning("index_uninitialized", "The index has not been refreshed yet.");
+    const warning = warnings.length ? warnings.join(" ") : undefined;
+    return {
+      hits,
+      mode,
+      ...(warning ? { warning, warnings } : {}),
+      ...(reasons.length ? { reasons } : {}),
+    };
   });
 }
 

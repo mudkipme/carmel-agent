@@ -1754,7 +1754,8 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
   assert.ok(active.some((note) => note.id === newer.id));
   const saffronNotes = active.filter((note) => note.scope === "Saffron");
   assert.equal(saffronNotes.length, 2); // 1 coalesced note + 1 moved stale work log
-  assert.match(saffronNotes[0]!.content, /port 8080[\s\S]*fly\.io[\s\S]*pnpm/);
+  const coalescedNote = saffronNotes.find((note) => note.id !== staleLog.id)!;
+  assert.match(coalescedNote.content, /port 8080[\s\S]*fly\.io[\s\S]*pnpm/);
   setHomeMemorySettings(value.userId, value.agentId, { mode: "manual" });
 });
 

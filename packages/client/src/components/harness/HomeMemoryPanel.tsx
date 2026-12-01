@@ -476,6 +476,15 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                         <Trans>Tidy</Trans>
                       </Button>
                     ) : null}
+                    {data.canUndoUpkeep ? (
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void act(() => api.undoHomeMemoryUpkeep(agentId))}
+                      >
+                        <Trans>Undo tidy</Trans>
+                      </Button>
+                    ) : null}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {i18n._(

@@ -1902,6 +1902,8 @@ components:
           allOf:
             - $ref: "#/components/schemas/HomeMemoryDreamReport"
             - nullable: true
+        canUndoUpkeep:
+          type: boolean
         error:
           type: string
           nullable: true
@@ -2768,8 +2770,14 @@ components:
           type: string
         fromLine:
           type: integer
+        toLine:
+          type: integer
         totalLines:
           type: integer
+        headingPath:
+          type: array
+          items:
+            type: string
         citation:
           type: string
         excerpt:
@@ -2802,6 +2810,10 @@ components:
           type: string
         description:
           type: string
+        ignorePatterns:
+          type: array
+          items:
+            type: string
         createdAt:
           type: integer
       required:
@@ -2810,6 +2822,7 @@ components:
         - name
         - path
         - description
+        - ignorePatterns
         - createdAt
     KnowledgeOverview:
       type: object
@@ -2892,9 +2905,75 @@ components:
             - deep
         warning:
           type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        reasons:
+          type: array
+          items:
+            type: string
+            enum:
+              - semantic_fallback
+              - source_stale
+              - index_uninitialized
+              - ignored_or_excluded
       required:
         - hits
         - mode
+    KnowledgeSourcePreviewRequest:
+      type: object
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        ignorePatterns:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          maxItems: 50
+          default: []
+      required:
+        - path
+      additionalProperties: false
+    KnowledgeSourcePreviewSample:
+      type: object
+      properties:
+        path:
+          type: string
+        included:
+          type: boolean
+        reason:
+          type: string
+        rule:
+          type: string
+      required:
+        - path
+        - included
+        - reason
+    KnowledgeSourcePreview:
+      type: object
+      properties:
+        included:
+          type: integer
+          minimum: 0
+        excluded:
+          type: integer
+          minimum: 0
+        truncated:
+          type: boolean
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeSourcePreviewSample"
+      required:
+        - included
+        - excluded
+        - truncated
+        - samples
     KnowledgeSourceRequest:
       type: object
       properties:
@@ -2910,6 +2989,14 @@ components:
           type: string
           maxLength: 1000
           default: ""
+        ignorePatterns:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          maxItems: 50
+          default: []
       required:
         - name
         - path
@@ -6769,6 +6856,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/knowledge/sources/preview:
+    post:
+      operationId: previewKnowledgeSource
+      tags:
+        - Knowledge
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeSourcePreviewRequest"
+      responses:
+        "200":
+          description: previewKnowledgeSource
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeSourcePreview"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/agents/{agentId}/knowledge/sources:
     post:
       operationId: addKnowledgeSource
@@ -9617,6 +9758,17 @@ paths:
                       - deep
                   warning:
                     type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
+                  reasons:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                        - semantic_fallback
+                        - source_stale
                 required:
                   - memories
                   - mode
@@ -9681,6 +9833,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HomeMemoryUpkeep"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/home/memory/undo-upkeep:
+    post:
+      operationId: undoHomeMemoryUpkeep
+      tags:
+        - Agents
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: Restored Private Home memory overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeMemoryOverview"
         "400":
           description: Error
           content:

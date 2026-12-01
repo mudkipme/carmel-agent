@@ -8,81 +8,24 @@ msgstr ""
 "Language: ja\n"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:121
-msgid "Unable to steer with queued message"
-msgstr "待機中のメッセージで誘導できません"
+#: src/components/harness/AgentKnowledgePage.tsx:552
+msgid "Preview failed"
+msgstr "プレビューに失敗しました"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:132
-msgid "Unable to reorder queued message"
-msgstr "待機中のメッセージの順序を変更できません"
+#: src/components/harness/AgentKnowledgePage.tsx:659
+msgid "Included"
+msgstr "対象"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:143
-msgid "Unable to cancel queued message"
-msgstr "待機中のメッセージをキャンセルできません"
+#: src/components/harness/AgentKnowledgePage.tsx:674
+msgid "Previewing…"
+msgstr "プレビュー中…"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:583
-#: src/components/chat/ChatInput.tsx:584
-msgid "Queue message"
-msgstr "メッセージをキューに追加"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:34
-msgid "Queued messages"
-msgstr "待機中のメッセージ"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:42
-msgid "{count, plural, one {# image} other {# images}}"
-msgstr "{count, plural, other {画像 # 件}}"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:47
-msgid "{count, plural, one {# reference} other {# references}}"
-msgstr "{count, plural, other {参照 # 件}}"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:77
-#: src/components/chat/ComposeQueue.tsx:78
-msgid "Steer now"
-msgstr "今すぐ誘導"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:91
-#: src/components/chat/ComposeQueue.tsx:92
-msgid "Move up"
-msgstr "上へ移動"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:102
-#: src/components/chat/ComposeQueue.tsx:103
-msgid "Move down"
-msgstr "下へ移動"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ComposeQueue.tsx:115
-#: src/components/chat/ComposeQueue.tsx:116
-msgid "Cancel queued message"
-msgstr "待機中のメッセージをキャンセル"
-
-#. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:69
-#: src/components/chat/MessageActions.tsx:70
-msgid "Link copied"
-msgstr "リンクをコピーしました"
-
-#. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:69
-#: src/components/chat/MessageActions.tsx:70
-msgid "Copy link"
-msgstr "リンクをコピー"
-
-#. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:74
-msgid "Unable to copy link"
-msgstr "リンクをコピーできません"
+#: src/components/harness/AgentKnowledgePage.tsx:674
+msgid "Preview"
+msgstr "プレビュー"
 
 #. js-lingui-explicit-id
 #: src/App.tsx:110
@@ -515,7 +458,7 @@ msgid "Previous 30 days"
 msgstr "過去 30 日間"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:646
+#: src/components/harness/HomeMemoryPanel.tsx:655
 #: src/lib/session-groups.ts:53
 msgid "Pinned"
 msgstr "ピン留め済み"
@@ -760,18 +703,18 @@ msgid "{count}y"
 msgstr "{count}年"
 
 #. js-lingui-explicit-id
-#: src/lib/api/agents.ts:47
-#: src/lib/api/agents.ts:86
+#: src/lib/api/agents.ts:49
+#: src/lib/api/agents.ts:88
 msgid "Upload cancelled"
 msgstr "アップロードがキャンセルされました"
 
 #. js-lingui-explicit-id
-#: src/lib/api/agents.ts:78
+#: src/lib/api/agents.ts:80
 msgid "Upload failed: {status}"
 msgstr "アップロードに失敗しました: {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/api/agents.ts:84
+#: src/lib/api/agents.ts:86
 msgid "Unable to upload {path}"
 msgstr "{path} をアップロードできません"
 
@@ -1087,6 +1030,21 @@ msgid "Unable to create user."
 msgstr "ユーザーを作成できません。"
 
 #. js-lingui-explicit-id
+#: src/components/PiChat.tsx:121
+msgid "Unable to steer with queued message"
+msgstr "待機中のメッセージで誘導できません"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:132
+msgid "Unable to reorder queued message"
+msgstr "待機中のメッセージの順序を変更できません"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:143
+msgid "Unable to cancel queued message"
+msgstr "待機中のメッセージをキャンセルできません"
+
+#. js-lingui-explicit-id
 #: src/components/PiChat.tsx:176
 msgid "Unable to open the earlier message"
 msgstr "以前のメッセージを開けません"
@@ -1256,12 +1214,12 @@ msgid "Skill commands"
 msgstr "スキルコマンド"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:112
+#: src/components/harness/AgentKnowledgePage.tsx:116
 msgid "Knowledge action failed"
 msgstr "ナレッジ操作に失敗しました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:123
+#: src/components/harness/AgentKnowledgePage.tsx:127
 #: src/components/harness/AgentSettingsPage.tsx:40
 #: src/components/harness/shell/HarnessHeader.tsx:106
 #: src/components/harness/shell/HarnessSidebar.tsx:211
@@ -1269,38 +1227,38 @@ msgid "Knowledge"
 msgstr "ナレッジ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:139
+#: src/components/harness/AgentKnowledgePage.tsx:143
 msgid "Loading knowledge"
 msgstr "ナレッジを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:149
+#: src/components/harness/AgentKnowledgePage.tsx:153
 msgid "Enable knowledge in settings to register searchable document sources."
 msgstr "検索可能なドキュメントソースを登録するには、設定でナレッジを有効にしてください。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:152
+#: src/components/harness/AgentKnowledgePage.tsx:156
 msgid "The agent owner can enable knowledge in settings."
 msgstr "エージェントの所有者が設定からナレッジを有効にできます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:202
+#: src/components/harness/AgentKnowledgePage.tsx:206
 msgid "Search failed"
 msgstr "検索に失敗しました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:216
+#: src/components/harness/AgentKnowledgePage.tsx:220
 msgid "Search reference documents…"
 msgstr "参照ドキュメントを検索…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:246
-#: src/components/harness/HomeMemoryPanel.tsx:607
+#: src/components/harness/AgentKnowledgePage.tsx:250
+#: src/components/harness/HomeMemoryPanel.tsx:616
 msgid "Searching…"
 msgstr "検索中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:246
+#: src/components/harness/AgentKnowledgePage.tsx:250
 #: src/components/harness/shell/HarnessHeader.tsx:82
 #: src/components/harness/shell/HarnessHeader.tsx:83
 #: src/components/harness/shell/HarnessSidebar.tsx:128
@@ -1309,38 +1267,38 @@ msgid "Search"
 msgstr "検索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:302
+#: src/components/harness/AgentKnowledgePage.tsx:307
 msgid "Source document"
 msgstr "ソースドキュメント"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:306
+#: src/components/harness/AgentKnowledgePage.tsx:311
 msgid "Loading source"
 msgstr "ソースを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:338
+#: src/components/harness/AgentKnowledgePage.tsx:343
 msgid "Knowledge sources"
 msgstr "ナレッジソース"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:363
-#: src/components/harness/AgentKnowledgePage.tsx:364
+#: src/components/harness/AgentKnowledgePage.tsx:368
+#: src/components/harness/AgentKnowledgePage.tsx:369
 msgid "Index actions"
 msgstr "インデックス操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:446
+#: src/components/harness/AgentKnowledgePage.tsx:462
 msgid "Source actions for {name}"
 msgstr "{name} のソース操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:551
+#: src/components/harness/AgentKnowledgePage.tsx:604
 msgid "docs or /mounted-vault"
 msgstr "docs または /mounted-vault"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:563
+#: src/components/harness/AgentKnowledgePage.tsx:616
 msgid "What is this collection useful for?"
 msgstr "このコレクションの用途は何ですか？"
 
@@ -1445,7 +1403,7 @@ msgstr "Open WebUI エクスポートをインポート"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:38
-#: src/components/harness/HomeMemoryPanel.tsx:639
+#: src/components/harness/HomeMemoryPanel.tsx:648
 msgid "General"
 msgstr "一般"
 
@@ -1781,52 +1739,52 @@ msgid "Search mode"
 msgstr "検索モード"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:481
+#: src/components/harness/HomeMemoryPanel.tsx:490
 msgid "Default context: {lines} / {maxLines} lines · {bytes} / {maxBytes} bytes"
 msgstr "既定コンテキスト: {lines} / {maxLines} 行 · {bytes} / {maxBytes} バイト"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:619
+#: src/components/harness/HomeMemoryPanel.tsx:628
 msgid "Default context"
 msgstr "既定コンテキスト"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:623
+#: src/components/harness/HomeMemoryPanel.tsx:632
 msgid "Topics"
 msgstr "トピック"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:669
+#: src/components/harness/HomeMemoryPanel.tsx:678
 msgid "Expires {date}"
 msgstr "有効期限: {date}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:785
+#: src/components/harness/HomeMemoryPanel.tsx:794
 msgid "Shared across agents"
 msgstr "エージェント間で共有"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:795
+#: src/components/harness/HomeMemoryPanel.tsx:804
 msgid "About you"
 msgstr "あなたについて"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:839
+#: src/components/harness/HomeMemoryPanel.tsx:848
 msgid "Memory history"
 msgstr "メモリ履歴"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:874
+#: src/components/harness/HomeMemoryPanel.tsx:883
 msgid "Forget all Home memory?"
 msgstr "すべてのホームメモリを忘れますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:875
+#: src/components/harness/HomeMemoryPanel.tsx:884
 msgid "Notes and their revision history will be deleted, and automatic learning will skip those facts. You can explicitly remember them again. Your Home conversation stays."
 msgstr "メモとその変更履歴が削除され、自動学習でもそれらの事実はスキップされます。明示的に再度記憶させることは可能です。ホームの会話自体は残ります。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:878
+#: src/components/harness/HomeMemoryPanel.tsx:887
 msgid "Forget all"
 msgstr "すべて忘れる"
 
@@ -3296,8 +3254,8 @@ msgid "Renamed"
 msgstr "名前変更"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:53
-#: src/components/chat/MessageActions.tsx:54
+#: src/components/chat/MessageActions.tsx:60
+#: src/components/chat/MessageActions.tsx:61
 #: src/components/harness/changes/ChangesView.tsx:264
 msgid "Copied"
 msgstr "コピー済み"
@@ -3979,6 +3937,12 @@ msgstr "中止"
 #. js-lingui-explicit-id
 #: src/components/chat/ChatInput.tsx:583
 #: src/components/chat/ChatInput.tsx:584
+msgid "Queue message"
+msgstr "メッセージをキューに追加"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:583
+#: src/components/chat/ChatInput.tsx:584
 msgid "Send"
 msgstr "送信"
 
@@ -4119,37 +4083,93 @@ msgid "Show more"
 msgstr "もっと見る"
 
 #. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:28
+msgid "Queued messages"
+msgstr "待機中のメッセージ"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:36
+msgid "{count, plural, one {# image} other {# images}}"
+msgstr "{count, plural, other {画像 # 件}}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:41
+msgid "{count, plural, one {# reference} other {# references}}"
+msgstr "{count, plural, other {参照 # 件}}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:71
+#: src/components/chat/ComposeQueue.tsx:72
+msgid "Steer now"
+msgstr "今すぐ誘導"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:85
+#: src/components/chat/ComposeQueue.tsx:86
+msgid "Move up"
+msgstr "上へ移動"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:96
+#: src/components/chat/ComposeQueue.tsx:97
+msgid "Move down"
+msgstr "下へ移動"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:109
+#: src/components/chat/ComposeQueue.tsx:110
+msgid "Cancel queued message"
+msgstr "待機中のメッセージをキャンセル"
+
+#. js-lingui-explicit-id
 #: src/components/chat/HomeTaskCard.tsx:15
 msgid "Open task: {title}"
 msgstr "タスクを開く: {title}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:53
-#: src/components/chat/MessageActions.tsx:54
+#: src/components/chat/MessageActions.tsx:60
+#: src/components/chat/MessageActions.tsx:61
 msgid "Copy message"
 msgstr "メッセージをコピー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:58
+#: src/components/chat/MessageActions.tsx:65
 msgid "Unable to copy message"
 msgstr "メッセージをコピーできません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:85
-#: src/components/chat/MessageActions.tsx:86
+#: src/components/chat/MessageActions.tsx:76
+#: src/components/chat/MessageActions.tsx:77
+msgid "Link copied"
+msgstr "リンクをコピーしました"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:76
+#: src/components/chat/MessageActions.tsx:77
+msgid "Copy link"
+msgstr "リンクをコピー"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:81
+msgid "Unable to copy link"
+msgstr "リンクをコピーできません"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:92
+#: src/components/chat/MessageActions.tsx:93
 msgid "Fork from this message"
 msgstr "このメッセージから分岐"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:97
-#: src/components/chat/MessageActions.tsx:98
+#: src/components/chat/MessageActions.tsx:104
+#: src/components/chat/MessageActions.tsx:105
 #: src/components/chat/MessageEditDialog.tsx:75
 msgid "Edit message"
 msgstr "メッセージを編集"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:109
-#: src/components/chat/MessageActions.tsx:110
+#: src/components/chat/MessageActions.tsx:116
+#: src/components/chat/MessageActions.tsx:117
 msgid "Retry from this message"
 msgstr "このメッセージから再試行"
 
@@ -4427,16 +4447,22 @@ msgid "{0} / Tasks"
 msgstr "{0} / タスク"
 
 #. placeholder {0}: data.status.needsEmbedding
-#: src/components/harness/AgentKnowledgePage.tsx:169
+#: src/components/harness/AgentKnowledgePage.tsx:173
 msgid "{0} awaiting embeddings"
 msgstr "{0} 件の埋め込み待機中"
 
 #. placeholder {0}: data.indexStatus.documents
 #. placeholder {0}: data.status.documents
-#: src/components/harness/AgentKnowledgePage.tsx:165
-#: src/components/harness/HomeMemoryPanel.tsx:557
+#: src/components/harness/AgentKnowledgePage.tsx:169
+#: src/components/harness/HomeMemoryPanel.tsx:566
 msgid "{0} documents"
 msgstr "{0} 件のドキュメント"
+
+#. placeholder {0}: preview.included
+#. placeholder {1}: preview.excluded
+#: src/components/harness/AgentKnowledgePage.tsx:640
+msgid "{0} included · {1} excluded"
+msgstr "対象 {0} 件 · 除外 {1} 件"
 
 #. placeholder {0}: platformLabel(delivery.platform)
 #. placeholder {1}: statusLabel(delivery.status)
@@ -4469,7 +4495,7 @@ msgid "A shared agent runs here. Anyone who can run it runs commands with these 
 msgstr "共有エージェントがこの環境で動作しています。実行権限のあるユーザーは、これらのシークレットを環境変数に含めた状態でコマンドを実行できます。"
 
 #: src/components/harness/agent-settings/AgentKnowledgeSettings.tsx:114
-#: src/components/harness/HomeMemoryPanel.tsx:523
+#: src/components/harness/HomeMemoryPanel.tsx:532
 msgid "Acceleration"
 msgstr "アクセラレーション"
 
@@ -4494,8 +4520,8 @@ msgstr "アクティビティ"
 msgid "Add"
 msgstr "追加"
 
-#: src/components/harness/AgentKnowledgePage.tsx:482
-#: src/components/harness/AgentKnowledgePage.tsx:518
+#: src/components/harness/AgentKnowledgePage.tsx:498
+#: src/components/harness/AgentKnowledgePage.tsx:568
 msgid "Add a Markdown directory from this agent's workspace or mounts."
 msgstr "このエージェントのワークスペースまたはマウントから Markdown ディレクトリを追加します。"
 
@@ -4511,9 +4537,9 @@ msgstr "マウントを追加"
 msgid "Add secret"
 msgstr "シークレットを追加"
 
-#: src/components/harness/AgentKnowledgePage.tsx:354
-#: src/components/harness/AgentKnowledgePage.tsx:515
-#: src/components/harness/AgentKnowledgePage.tsx:572
+#: src/components/harness/AgentKnowledgePage.tsx:359
+#: src/components/harness/AgentKnowledgePage.tsx:565
+#: src/components/harness/AgentKnowledgePage.tsx:680
 msgid "Add source"
 msgstr "ソースを追加"
 
@@ -4624,8 +4650,8 @@ msgstr "ブラウザーアドレス"
 msgid "Browser connection"
 msgstr "ブラウザー接続"
 
-#: src/components/harness/AgentKnowledgePage.tsx:384
-#: src/components/harness/HomeMemoryPanel.tsx:588
+#: src/components/harness/AgentKnowledgePage.tsx:389
+#: src/components/harness/HomeMemoryPanel.tsx:597
 msgid "Build embeddings"
 msgstr "埋め込みを生成"
 
@@ -4635,7 +4661,7 @@ msgstr "埋め込みを生成"
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:335
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:375
 #: src/components/harness/agent-settings/EnvironmentSecretsSettings.tsx:236
-#: src/components/harness/AgentKnowledgePage.tsx:569
+#: src/components/harness/AgentKnowledgePage.tsx:677
 #: src/components/harness/HomeMemoryPanel.tsx:422
 #: src/components/harness/schedules/TaskForm.tsx:234
 #: src/components/harness/settings/ApiKeySettings.tsx:179
@@ -4678,7 +4704,7 @@ msgstr "クリップボードへのアクセスがブロックされています
 msgid "Close"
 msgstr "閉じる"
 
-#: src/components/harness/AgentKnowledgePage.tsx:319
+#: src/components/harness/AgentKnowledgePage.tsx:324
 msgid "Close source"
 msgstr "ソースを閉じる"
 
@@ -4796,7 +4822,7 @@ msgstr "決定事項"
 msgid "Decline"
 msgstr "拒否"
 
-#: src/components/harness/AgentKnowledgePage.tsx:238
+#: src/components/harness/AgentKnowledgePage.tsx:242
 #: src/components/harness/HomeMemoryPanel.tsx:461
 msgid "Deep"
 msgstr "詳細"
@@ -4827,7 +4853,7 @@ msgstr "削除"
 msgid "Delete agent"
 msgstr "エージェントを削除"
 
-#: src/components/harness/HomeMemoryPanel.tsx:776
+#: src/components/harness/HomeMemoryPanel.tsx:785
 msgid "Delete note"
 msgstr "メモを削除"
 
@@ -4836,7 +4862,7 @@ msgid "Delete task"
 msgstr "タスクを削除"
 
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:76
-#: src/components/harness/AgentKnowledgePage.tsx:556
+#: src/components/harness/AgentKnowledgePage.tsx:609
 msgid "Description"
 msgstr "説明"
 
@@ -4845,7 +4871,7 @@ msgstr "説明"
 msgid "Details"
 msgstr "詳細"
 
-#: src/components/harness/AgentKnowledgePage.tsx:543
+#: src/components/harness/AgentKnowledgePage.tsx:593
 msgid "Directory"
 msgstr "ディレクトリ"
 
@@ -4861,7 +4887,7 @@ msgstr "変更を破棄"
 msgid "Disconnect"
 msgstr "接続解除"
 
-#: src/components/harness/AgentKnowledgePage.tsx:462
+#: src/components/harness/AgentKnowledgePage.tsx:478
 msgid "Disconnect source"
 msgstr "ソースを切断"
 
@@ -4896,7 +4922,7 @@ msgstr "以前のメッセージ"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:181
 #: src/components/harness/AgentSchedulesPage.tsx:236
 #: src/components/harness/files/FileEditorView.tsx:151
-#: src/components/harness/HomeMemoryPanel.tsx:716
+#: src/components/harness/HomeMemoryPanel.tsx:725
 msgid "Edit"
 msgstr "編集"
 
@@ -4956,7 +4982,7 @@ msgstr "追加ランナーマウント"
 msgid "Fact"
 msgstr "事実"
 
-#: src/components/harness/AgentKnowledgePage.tsx:232
+#: src/components/harness/AgentKnowledgePage.tsx:236
 #: src/components/harness/HomeMemoryPanel.tsx:455
 msgid "Fast"
 msgstr "高速"
@@ -4978,12 +5004,12 @@ msgstr "ファイルを取得できません: {error}"
 msgid "Finish connecting {0}: open the bot and send the command below from your private account."
 msgstr "{0} の接続を完了するには、ボットを開き、あなたの個人アカウントから以下のコマンドを送信してください。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:764
-#: src/components/harness/HomeMemoryPanel.tsx:815
+#: src/components/harness/HomeMemoryPanel.tsx:773
+#: src/components/harness/HomeMemoryPanel.tsx:824
 msgid "Forget"
 msgstr "忘れる"
 
-#: src/components/harness/HomeMemoryPanel.tsx:884
+#: src/components/harness/HomeMemoryPanel.tsx:893
 msgid "Forget all memory"
 msgstr "すべてのメモリを忘れる"
 
@@ -5000,8 +5026,8 @@ msgid "Go"
 msgstr "移動"
 
 #: src/components/harness/AgentSchedulesPage.tsx:210
-#: src/components/harness/HomeMemoryPanel.tsx:752
-#: src/components/harness/HomeMemoryPanel.tsx:841
+#: src/components/harness/HomeMemoryPanel.tsx:761
+#: src/components/harness/HomeMemoryPanel.tsx:850
 msgid "History"
 msgstr "履歴"
 
@@ -5025,6 +5051,10 @@ msgstr "ホストパス"
 msgid "Icon"
 msgstr "アイコン"
 
+#: src/components/harness/AgentKnowledgePage.tsx:621
+msgid "Ignore patterns"
+msgstr "除外パターン"
+
 #: src/components/chat/ToolCallView.tsx:165
 msgid "Images"
 msgstr "画像"
@@ -5041,7 +5071,7 @@ msgstr "Open WebUI の JSON エクスポートを選択したエージェント�
 msgid "Import sessions"
 msgstr "セッションをインポート"
 
-#: src/components/harness/AgentKnowledgePage.tsx:189
+#: src/components/harness/AgentKnowledgePage.tsx:193
 msgid "Index needs attention"
 msgstr "インデックスの確認が必要です"
 
@@ -5065,11 +5095,11 @@ msgstr "種類"
 msgid "Knowledge"
 msgstr "ナレッジ"
 
-#: src/components/harness/AgentKnowledgePage.tsx:145
+#: src/components/harness/AgentKnowledgePage.tsx:149
 msgid "Knowledge is off"
 msgstr "ナレッジはオフです"
 
-#: src/components/harness/AgentKnowledgePage.tsx:130
+#: src/components/harness/AgentKnowledgePage.tsx:134
 msgid "Knowledge settings"
 msgstr "ナレッジ設定"
 
@@ -5102,7 +5132,7 @@ msgstr "ホームから学習"
 msgid "Learn useful details from future Home messages using your Home model. Background model usage may incur charges."
 msgstr "ホームモデルを使用して、今後のホームメッセージから役立つ情報を学習します。バックグラウンドでのモデル利用には料金が発生する場合があります。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:650
+#: src/components/harness/HomeMemoryPanel.tsx:659
 msgid "Learned"
 msgstr "学習済み"
 
@@ -5161,7 +5191,7 @@ msgstr "ログイン"
 msgid "Memory"
 msgstr "メモリ"
 
-#: src/components/harness/HomeMemoryPanel.tsx:507
+#: src/components/harness/HomeMemoryPanel.tsx:516
 msgid "Memory indexing"
 msgstr "メモリインデックス"
 
@@ -5191,7 +5221,7 @@ msgstr "マウント {0}"
 msgid "Move to sessions"
 msgstr "セッション一覧へ移動"
 
-#: src/components/harness/HomeMemoryPanel.tsx:733
+#: src/components/harness/HomeMemoryPanel.tsx:742
 msgid "Move to topics"
 msgstr "トピックへ移動"
 
@@ -5199,7 +5229,7 @@ msgstr "トピックへ移動"
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:236
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:64
 #: src/components/harness/agent-settings/EnvironmentSecretsSettings.tsx:208
-#: src/components/harness/AgentKnowledgePage.tsx:531
+#: src/components/harness/AgentKnowledgePage.tsx:581
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/schedules/TaskForm.tsx:82
 #: src/components/harness/settings/ApiKeySettings.tsx:158
@@ -5253,11 +5283,11 @@ msgstr "新しいセッション"
 msgid "New task"
 msgstr "新しいタスク"
 
-#: src/components/harness/HomeMemoryPanel.tsx:835
+#: src/components/harness/HomeMemoryPanel.tsx:844
 msgid "Next"
 msgstr "次へ"
 
-#: src/components/harness/AgentKnowledgePage.tsx:332
+#: src/components/harness/AgentKnowledgePage.tsx:337
 msgid "Next lines"
 msgstr "次の行"
 
@@ -5277,7 +5307,7 @@ msgstr "アーカイブされたセッションはありません。"
 msgid "No configured models found."
 msgstr "設定済みのモデルが見つかりません。"
 
-#: src/components/harness/AgentKnowledgePage.tsx:263
+#: src/components/harness/AgentKnowledgePage.tsx:267
 msgid "No matches"
 msgstr "一致する結果がありません"
 
@@ -5285,7 +5315,7 @@ msgstr "一致する結果がありません"
 msgid "No matching references."
 msgstr "一致する参照がありません。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:612
+#: src/components/harness/HomeMemoryPanel.tsx:621
 msgid "No memories"
 msgstr "メモリはありません"
 
@@ -5309,7 +5339,7 @@ msgstr "シークレットはまだありません。"
 msgid "No slash commands are available for this agent."
 msgstr "このエージェントで利用できるスラッシュコマンドはありません。"
 
-#: src/components/harness/AgentKnowledgePage.tsx:478
+#: src/components/harness/AgentKnowledgePage.tsx:494
 msgid "No sources yet"
 msgstr "ソースはまだありません"
 
@@ -5388,7 +5418,7 @@ msgstr "ナレッジを開く"
 msgid "Open login page"
 msgstr "ログインページを開く"
 
-#: src/components/harness/HomeMemoryPanel.tsx:688
+#: src/components/harness/HomeMemoryPanel.tsx:697
 msgid "Open message"
 msgstr "メッセージを開く"
 
@@ -5432,7 +5462,7 @@ msgstr "ここに貼り付け"
 msgid "People who can run this shared agent can use this credential."
 msgstr "この共有エージェントを実行できるユーザーは、この認証情報を使用できます。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:708
+#: src/components/harness/HomeMemoryPanel.tsx:717
 msgid "Pin"
 msgstr "ピン留め"
 
@@ -5440,8 +5470,8 @@ msgstr "ピン留め"
 msgid "Preference"
 msgstr "好み・設定"
 
-#: src/components/harness/AgentKnowledgePage.tsx:398
-#: src/components/harness/HomeMemoryPanel.tsx:600
+#: src/components/harness/AgentKnowledgePage.tsx:403
+#: src/components/harness/HomeMemoryPanel.tsx:609
 msgid "Prepare deep search"
 msgstr "詳細検索を準備"
 
@@ -5449,7 +5479,7 @@ msgstr "詳細検索を準備"
 msgid "Preview"
 msgstr "プレビュー"
 
-#: src/components/harness/HomeMemoryPanel.tsx:828
+#: src/components/harness/HomeMemoryPanel.tsx:837
 msgid "Previous"
 msgstr "前へ"
 
@@ -5486,7 +5516,7 @@ msgstr "作業をキューに追加"
 msgid "Queued"
 msgstr "待機中"
 
-#: src/components/harness/AgentKnowledgePage.tsx:288
+#: src/components/harness/AgentKnowledgePage.tsx:293
 msgid "Read source"
 msgstr "ソースを読む"
 
@@ -5503,8 +5533,8 @@ msgstr "再接続"
 msgid "Reconnecting preserves the agent’s browser and saved sign-ins."
 msgstr "再接続してもエージェントのブラウザーと保存済みのサインイン状態は維持されます。"
 
-#: src/components/harness/AgentKnowledgePage.tsx:375
-#: src/components/harness/HomeMemoryPanel.tsx:576
+#: src/components/harness/AgentKnowledgePage.tsx:380
+#: src/components/harness/HomeMemoryPanel.tsx:585
 msgid "Refresh index"
 msgstr "インデックスを更新"
 
@@ -5562,7 +5592,7 @@ msgid "Restart"
 msgstr "再起動"
 
 #: src/components/harness/agent-settings/AgentArchivedSessionsSettings.tsx:102
-#: src/components/harness/HomeMemoryPanel.tsx:862
+#: src/components/harness/HomeMemoryPanel.tsx:871
 msgid "Restore"
 msgstr "復元"
 
@@ -5613,6 +5643,10 @@ msgstr "今すぐ実行"
 #: src/components/harness/shell/SessionList.tsx:110
 msgid "Running"
 msgstr "実行中"
+
+#: src/components/harness/AgentKnowledgePage.tsx:646
+msgid "Sampled"
+msgstr "一部のみ表示"
 
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:255
 msgid "Sandbox stdio"
@@ -5667,19 +5701,19 @@ msgstr "スコープ"
 msgid "Search"
 msgstr "検索"
 
-#: src/components/harness/HomeMemoryPanel.tsx:501
+#: src/components/harness/HomeMemoryPanel.tsx:510
 msgid "Search and indexing"
 msgstr "検索とインデックス"
 
-#: src/components/harness/AgentKnowledgePage.tsx:210
+#: src/components/harness/AgentKnowledgePage.tsx:214
 msgid "Search knowledge"
 msgstr "ナレッジを検索"
 
-#: src/components/harness/AgentKnowledgePage.tsx:223
+#: src/components/harness/AgentKnowledgePage.tsx:227
 msgid "Search mode"
 msgstr "検索モード"
 
-#: src/components/harness/AgentKnowledgePage.tsx:254
+#: src/components/harness/AgentKnowledgePage.tsx:258
 msgid "Search notice"
 msgstr "検索に関するお知らせ"
 
@@ -5710,7 +5744,7 @@ msgstr "ファイルを参照するにはエージェントを選択してくだ
 msgid "Selected: {0} · {1}"
 msgstr "選択中: {0} · {1}"
 
-#: src/components/harness/AgentKnowledgePage.tsx:235
+#: src/components/harness/AgentKnowledgePage.tsx:239
 #: src/components/harness/HomeMemoryPanel.tsx:458
 msgid "Semantic"
 msgstr "セマンティック"
@@ -5749,12 +5783,12 @@ msgstr "自分のエージェント間で共有"
 msgid "shared"
 msgstr "共有"
 
-#: src/components/harness/HomeMemoryPanel.tsx:655
-#: src/components/harness/HomeMemoryPanel.tsx:797
+#: src/components/harness/HomeMemoryPanel.tsx:664
+#: src/components/harness/HomeMemoryPanel.tsx:806
 msgid "Shared"
 msgstr "共有中"
 
-#: src/components/harness/HomeMemoryPanel.tsx:789
+#: src/components/harness/HomeMemoryPanel.tsx:798
 msgid "Shared across agents"
 msgstr "エージェント間で共有"
 
@@ -5790,12 +5824,12 @@ msgstr "サイズ"
 msgid "Sort by {0}{1}"
 msgstr "{0}で並べ替え{1}"
 
-#: src/components/chat/MermaidBlock.tsx:104
-#: src/components/harness/HomeMemoryPanel.tsx:677
+#: src/components/chat/MermaidBlock.tsx:105
+#: src/components/harness/HomeMemoryPanel.tsx:686
 msgid "Source"
 msgstr "ソース"
 
-#: src/components/harness/AgentKnowledgePage.tsx:347
+#: src/components/harness/AgentKnowledgePage.tsx:352
 msgid "Sources"
 msgstr "ソース"
 
@@ -5894,7 +5928,7 @@ msgstr "タイトル"
 msgid "Topic"
 msgstr "トピック"
 
-#: src/components/harness/AgentKnowledgePage.tsx:266
+#: src/components/harness/AgentKnowledgePage.tsx:270
 msgid "Try another phrase or refresh the source index."
 msgstr "別の語句を試すか、ソースのインデックスを更新してください。"
 
@@ -5918,7 +5952,11 @@ msgstr "保存できませんでした。変更内容は保持されています
 msgid "Unable to update integration"
 msgstr "連携設定を更新できません"
 
-#: src/components/harness/HomeMemoryPanel.tsx:708
+#: src/components/harness/HomeMemoryPanel.tsx:485
+msgid "Undo tidy"
+msgstr "整理を元に戻す"
+
+#: src/components/harness/HomeMemoryPanel.tsx:717
 msgid "Unpin"
 msgstr "ピン留め解除"
 
@@ -5928,7 +5966,7 @@ msgstr "英数字、アンダースコア、ハイフンで最大 32 文字ま�
 
 #. placeholder {0}: formatRelativeTime(issue.updatedAt)
 #. placeholder {0}: new Date(data.status.lastUpdatedAt).toLocaleString(i18n.locale)
-#: src/components/harness/AgentKnowledgePage.tsx:180
+#: src/components/harness/AgentKnowledgePage.tsx:184
 #: src/components/harness/tasks/TaskView.tsx:280
 msgid "Updated {0}"
 msgstr "更新日時: {0}"
@@ -5945,7 +5983,7 @@ msgstr "ファイルをアップロード"
 msgid "Upload folder"
 msgstr "フォルダーをアップロード"
 
-#: src/components/harness/HomeMemoryPanel.tsx:735
+#: src/components/harness/HomeMemoryPanel.tsx:744
 msgid "Use as core"
 msgstr "コアとして使用"
 

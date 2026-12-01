@@ -26,6 +26,7 @@ import {
   knowledgeSearchSchema,
   knowledgeSettingsSchema,
   knowledgeSourceInputSchema,
+  knowledgeSourcePreviewRequestSchema,
   loginRequestSchema,
   modelRefRequestSchema,
   oauthInputRequestSchema,
@@ -463,6 +464,7 @@ export const HomeMemoryOverviewSchema = z
     lastCapture: HomeMemoryCaptureReportSchema.nullable(),
     lastTidy: HomeMemoryTidyReportSchema.nullable().optional(),
     lastDream: HomeMemoryDreamReportSchema.nullable().optional(),
+    canUndoUpkeep: z.boolean().optional(),
     error: z.string().nullable(),
   })
   .meta({ id: "HomeMemoryOverview" });
@@ -714,7 +716,9 @@ export const KnowledgeHitSchema = z
     title: z.string(),
     revision: z.string(),
     fromLine: z.number().int(),
+    toLine: z.number().int().optional(),
     totalLines: z.number().int(),
+    headingPath: z.array(z.string()).optional(),
     citation: z.string(),
     excerpt: z.string(),
     score: z.number(),
@@ -729,9 +733,32 @@ export const KnowledgeSourceSchema = z
     name: z.string(),
     path: z.string(),
     description: z.string(),
+    ignorePatterns: z.array(z.string()),
     createdAt: z.number().int(),
   })
   .meta({ id: "KnowledgeSource" });
+
+export const KnowledgeSourcePreviewRequestSchema = knowledgeSourcePreviewRequestSchema.meta({
+  id: "KnowledgeSourcePreviewRequest",
+});
+
+export const KnowledgeSourcePreviewSampleSchema = z
+  .object({
+    path: z.string(),
+    included: z.boolean(),
+    reason: z.string(),
+    rule: z.string().optional(),
+  })
+  .meta({ id: "KnowledgeSourcePreviewSample" });
+
+export const KnowledgeSourcePreviewSchema = z
+  .object({
+    included: z.number().int().min(0),
+    excluded: z.number().int().min(0),
+    truncated: z.boolean(),
+    samples: z.array(KnowledgeSourcePreviewSampleSchema),
+  })
+  .meta({ id: "KnowledgeSourcePreview" });
 
 export const KnowledgeOverviewSchema = z
   .object({
@@ -753,6 +780,12 @@ export const KnowledgeSearchResultSchema = z
     hits: z.array(KnowledgeHitSchema),
     mode: z.enum(["fast", "semantic", "deep"]),
     warning: z.string().optional(),
+    warnings: z.array(z.string()).optional(),
+    reasons: z
+      .array(
+        z.enum(["semantic_fallback", "source_stale", "index_uninitialized", "ignored_or_excluded"]),
+      )
+      .optional(),
   })
   .meta({ id: "KnowledgeSearchResult" });
 

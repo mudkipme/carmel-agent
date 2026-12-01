@@ -12,7 +12,11 @@ import {
   SearchIcon,
   UnplugIcon,
 } from "lucide-react";
-import type { AgentConfig, KnowledgeSearchResult } from "@carmel-agent/shared";
+import type {
+  AgentConfig,
+  KnowledgeSearchResult,
+  KnowledgeSourcePreview,
+} from "@carmel-agent/shared";
 import { MarkdownContent } from "@/components/chat/MarkdownContent";
 import { Button } from "@/components/ui/button";
 import {
@@ -276,6 +280,7 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                             </CardTitle>
                             <CardDescription>
                               {hit.sourceName} · {hit.path}
+                              {hit.headingPath?.length ? ` · ${hit.headingPath.join(" › ")}` : ""}
                             </CardDescription>
                           </CardHeader>
                           <CardContent>
@@ -405,14 +410,16 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                 </div>
                 {addSource ? (
                   <SourceForm
+                    agentId={agent.id}
                     busy={busy}
                     onCancel={() => setAddSource(false)}
-                    onSave={(name, path, description) =>
+                    onSave={(name, path, description, ignorePatterns) =>
                       void act(async () => {
                         await api.addKnowledgeSource(agent.id, {
                           name,
                           path,
                           description,
+                          ignorePatterns,
                         });
                         setAddSource(false);
                       })
@@ -434,6 +441,15 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                           <p className="mt-2 text-sm break-words text-muted-foreground">
                             {source.description}
                           </p>
+                        ) : null}
+                        {source.ignorePatterns.length ? (
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {source.ignorePatterns.map((pattern) => (
+                              <Badge key={pattern} variant="outline" className="font-mono text-xs">
+                                {pattern}
+                              </Badge>
+                            ))}
+                          </div>
                         ) : null}
                       </div>
                       {owner ? (
@@ -495,19 +511,50 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
   );
 }
 
+function parseIgnoreLines(text: string): string[] {
+  return text
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
 function SourceForm({
+  agentId,
   busy,
   onCancel,
   onSave,
 }: {
+  agentId: string;
   busy: boolean;
   onCancel: () => void;
-  onSave: (name: string, path: string, description: string) => void;
+  onSave: (name: string, path: string, description: string, ignorePatterns: string[]) => void;
 }) {
   const { i18n } = useLingui();
   const [name, setName] = useState(""),
     [path, setPath] = useState(""),
-    [description, setDescription] = useState("");
+    [description, setDescription] = useState(""),
+    [ignoreText, setIgnoreText] = useState(""),
+    [preview, setPreview] = useState<KnowledgeSourcePreview>(),
+    [previewing, setPreviewing] = useState(false);
+
+  const runPreview = async () => {
+    if (!path.trim()) return;
+    setPreviewing(true);
+    try {
+      setPreview(
+        await api.previewKnowledgeSource(agentId, {
+          path,
+          ignorePatterns: parseIgnoreLines(ignoreText),
+        }),
+      );
+    } catch (error) {
+      setPreview(undefined);
+      showError(i18n._("Preview failed"), error);
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
   return (
     <DialogContent
       className="max-h-[calc(var(--app-height)-2rem)] overflow-y-auto"
@@ -525,7 +572,7 @@ function SourceForm({
         className="flex flex-col gap-6"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(name, path, description);
+          onSave(name, path, description, parseIgnoreLines(ignoreText));
         }}
       >
         <FieldGroup>
@@ -550,7 +597,10 @@ function SourceForm({
               required
               maxLength={2000}
               value={path}
-              onChange={(e) => setPath(e.target.value)}
+              onChange={(e) => {
+                setPath(e.target.value);
+                setPreview(undefined);
+              }}
               placeholder={i18n._("docs or /mounted-vault")}
             />
           </Field>
@@ -566,8 +616,63 @@ function SourceForm({
               placeholder={i18n._("What is this collection useful for?")}
             />
           </Field>
+          <Field>
+            <FieldLabel htmlFor="source-ignore">
+              <Trans>Ignore patterns</Trans>
+            </FieldLabel>
+            <Textarea
+              id="source-ignore"
+              rows={3}
+              value={ignoreText}
+              onChange={(e) => {
+                setIgnoreText(e.target.value);
+                setPreview(undefined);
+              }}
+              className="font-mono text-xs"
+              placeholder={"drafts/**\n*.tmp"}
+            />
+          </Field>
         </FieldGroup>
+        {preview ? (
+          <div className="flex flex-col gap-2 rounded-md border p-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                <Trans>
+                  {preview.included} included · {preview.excluded} excluded
+                </Trans>
+              </span>
+              {preview.truncated ? (
+                <Badge variant="outline">
+                  <Trans>Sampled</Trans>
+                </Badge>
+              ) : null}
+            </div>
+            {preview.samples.length ? (
+              <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto font-mono">
+                {preview.samples.map((sample) => (
+                  <li key={sample.path} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{sample.path}</span>
+                    <Badge
+                      variant={sample.included ? "secondary" : "outline"}
+                      className="shrink-0 font-sans text-[11px]"
+                    >
+                      {sample.included ? i18n._("Included") : (sample.rule ?? sample.reason)}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || previewing || !path.trim()}
+            onClick={() => void runPreview()}
+          >
+            {previewing ? i18n._("Previewing…") : i18n._("Preview")}
+          </Button>
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             <Trans>Cancel</Trans>
           </Button>

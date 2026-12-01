@@ -24,8 +24,10 @@ import { HomeError } from "../services/agent-homes.ts";
 import { revealSecret } from "../security.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import { knowledgeEmbeddingModel } from "../knowledge/models.ts";
+import { extractLiteralAnchors, matchesLiteralAnchors } from "../text-search.ts";
 import { emptyMemoryIndexStatus, purgeHomeMemoryIndex } from "./search-index.ts";
 import { homeMemoryForgettingRule, matchesForgottenMemory } from "./forgetting.ts";
+import { hasHomeMemoryUpkeepUndo } from "./upkeep-undo.ts";
 
 import {
   HOME_MEMORY_MAX_LINES,
@@ -387,8 +389,17 @@ export function searchHomeMemories(
     }
   }
   const ftsRank = new Map(ftsIds.map((memoryId, index) => [memoryId, index]));
+  const anchors = extractLiteralAnchors(query);
   const active = activeHomeMemories(userId, agentId).map(serializeHomeMemory);
   return active
+    .filter(
+      (note) =>
+        !anchors.length ||
+        matchesLiteralAnchors(
+          `${note.title} ${note.scope} ${note.content} ${note.aliases.join(" ")}`,
+          anchors,
+        ),
+    )
     .map((note) => ({
       note,
       matched: noteMatchedTermCount(note, terms),
@@ -458,6 +469,7 @@ export function readHomeMemoryOverview(
     lastCapture: settings.lastCapture ?? null,
     lastTidy: settings.lastCapture?.lastTidy ?? null,
     lastDream: settings.lastCapture?.lastDream ?? null,
+    canUndoUpkeep: hasHomeMemoryUpkeepUndo(userId, agentId),
     error: settings.error,
   };
 }

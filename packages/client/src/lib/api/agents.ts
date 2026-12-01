@@ -34,6 +34,8 @@ import type {
   KnowledgeSettings,
   KnowledgeSource,
   KnowledgeSourceInput,
+  KnowledgeSourcePreview,
+  KnowledgeSourcePreviewRequest,
 } from "@carmel-agent/shared";
 import { ApiError, apiUrl, call, readErrorMessage, type UploadOptions } from "./core.ts";
 
@@ -216,6 +218,11 @@ export const agentsApi = {
     call("saveKnowledgeSettings", { path: { agentId }, body: settings }),
   addKnowledgeSource: (agentId: string, input: KnowledgeSourceInput): Promise<KnowledgeSource> =>
     call("addKnowledgeSource", { path: { agentId }, body: input }),
+  previewKnowledgeSource: (
+    agentId: string,
+    input: KnowledgeSourcePreviewRequest,
+  ): Promise<KnowledgeSourcePreview> =>
+    call("previewKnowledgeSource", { path: { agentId }, body: input }),
   deleteKnowledgeSource: (agentId: string, sourceId: string) =>
     call("disconnectKnowledgeSource", { path: { agentId, sourceId } }),
   searchKnowledge: (

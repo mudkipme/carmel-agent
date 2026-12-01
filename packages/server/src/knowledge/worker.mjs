@@ -1,7 +1,7 @@
 // Executed ONLY inside Dockerfile.runner via the container runtime's exec API.
 // No part of this module is imported into the Carmel app server.
 import { createInterface } from "node:readline";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, readdir, rm } from "node:fs/promises";
 const packageRoot = "/usr/local/lib/node_modules/@tobilu/qmd";
 const { version } = JSON.parse(await readFile(`${packageRoot}/package.json`, "utf8"));
 if (version !== "2.9.0")
@@ -16,8 +16,23 @@ const { resolveModelFile } = await import(
   `file://${packageRoot}/node_modules/node-llama-cpp/dist/index.js`
 );
 let store;
+let activeGeneration = "";
 let acceleration = "auto";
 let device;
+
+async function pruneOldGenerations() {
+  if (!activeGeneration) return;
+  const keepPrefix = `${activeGeneration}.sqlite`;
+  try {
+    for (const name of await readdir("/state/index")) {
+      if (!name.startsWith(keepPrefix) && /\.sqlite(?:-(?:wal|shm))?$/u.test(name)) {
+        await rm(`/state/index/${name}`, { force: true }).catch(() => {});
+      }
+    }
+  } catch {
+    // Best-effort cleanup of superseded generations.
+  }
+}
 
 async function deviceInfo() {
   device = await store.internal.llm.getDeviceInfo({ allowBuild: false });
@@ -56,6 +71,7 @@ async function handle(request) {
   if (request.op === "init") {
     if (store) throw new Error("Already initialized");
     acceleration = request.acceleration;
+    activeGeneration = String(request.generation ?? "");
     await mkdir("/state/index", { recursive: true });
     store = await createStore({
       dbPath: `/state/index/${request.generation}.sqlite`,
@@ -96,6 +112,7 @@ async function handle(request) {
   }
   if (request.op === "update") {
     await store.update();
+    await pruneOldGenerations();
     return status();
   }
   if (request.op === "embed") {
