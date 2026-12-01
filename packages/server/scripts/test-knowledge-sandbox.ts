@@ -179,12 +179,14 @@ try {
     assert.notEqual(stale.hits[0]?.sourceId, "memories");
     assert.match(stale.warning ?? "", /changed/);
     // Offline semantic fallback must not wait for a download that cannot succeed.
-    const fallback = await service.searchKnowledge(member, fixture.agentId, {
-      query: "budget",
-      mode: "semantic",
-    });
-    assert.equal(fallback.mode, "fast");
-    assert.match(fallback.warning ?? "", /not cached/);
+    if (!model) {
+      const fallback = await service.searchKnowledge(member, fixture.agentId, {
+        query: "budget",
+        mode: "semantic",
+      });
+      assert.equal(fallback.mode, "fast");
+      assert.match(fallback.warning ?? "", /not cached/);
+    }
     await rm(join(sourceDir, "decision.md"));
     await service.refreshKnowledge(fixture.userId, fixture.agentId, false);
     await service.waitKnowledgeJob(fixture.agentId);
@@ -197,7 +199,7 @@ try {
       0,
     );
     console.log(
-      "Shared retrieval, citations, stale-hit rejection, offline fallback, and source deletion passed.",
+      `Shared retrieval, citations, stale-hit rejection, ${model ? "" : "offline fallback, "}and source deletion passed.`,
     );
     const memory = await import("../src/home-memory/service.ts");
     const homeSearch = await import("../src/home-memory/search.ts");

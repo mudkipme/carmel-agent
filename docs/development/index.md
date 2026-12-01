@@ -72,7 +72,7 @@ None of the tests need real model-provider credentials.
 `pnpm test:browser` uses the `agent-browser` CLI:
 
 ```sh
-npm install -g agent-browser@0.38.2
+npm install -g agent-browser@0.45.0
 agent-browser install --with-deps
 ```
 

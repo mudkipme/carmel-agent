@@ -4,8 +4,8 @@ import { createInterface } from "node:readline";
 import { readFile, mkdir } from "node:fs/promises";
 const packageRoot = "/usr/local/lib/node_modules/@tobilu/qmd";
 const { version } = JSON.parse(await readFile(`${packageRoot}/package.json`, "utf8"));
-if (version !== "2.8.3")
-  throw new Error(`Expected qmd 2.8.3, found ${version}. Update the runner image.`);
+if (version !== "2.9.0")
+  throw new Error(`Expected qmd 2.9.0, found ${version}. Update the runner image.`);
 console.log = (...args) => console.error(...args);
 const { createStore } = await import(`file://${packageRoot}/dist/index.js`);
 const { generateEmbeddings, CHUNK_SIZE_CHARS } = await import(
@@ -61,7 +61,7 @@ async function handle(request) {
       dbPath: `/state/index/${request.generation}.sqlite`,
       config: request.config,
     });
-    // qmd 2.8.3 token-based chunking uses the process singleton even for SDK stores.
+    // qmd 2.9.0 token-based chunking uses the process singleton even for SDK stores.
     // Reuse the configured model so chunking cannot load a second/default model.
     setDefaultLlamaCpp(store.internal.llm);
     store.internal.llm.modelCacheDir = "/models/cache";
@@ -100,7 +100,7 @@ async function handle(request) {
   }
   if (request.op === "embed") {
     await prepareEmbedding();
-    // qmd 2.8.3's SDK embed() drops maxDurationMs. Call its pinned implementation
+    // qmd 2.9.0's SDK embed() drops maxDurationMs. Call its pinned implementation
     // directly so the internal 30-minute session limit matches Carmel's deadline.
     const result = await generateEmbeddings(store.internal, {
       force: false,

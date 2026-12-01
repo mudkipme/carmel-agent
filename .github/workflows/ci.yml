@@ -47,7 +47,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npm install -g agent-browser@0.38.2
+      - run: npm install -g agent-browser@0.45.0
       - run: agent-browser install --with-deps
       - run: pnpm test:browser
 

@@ -12,7 +12,7 @@ export async function knowledgeShellResources() {
   return {
     env: { QMD_EMBED_MODEL: plan.model?.containerPath ?? plan.embeddingModel },
     mounts: [
-      // qmd 2.8.3 derives its CLI model cache from HOME/XDG_CACHE_HOME.
+      // qmd 2.9.0 derives its CLI model cache from HOME/XDG_CACHE_HOME.
       // Do not override XDG_CACHE_HOME: that would also move existing indexes.
       { source: plan.modelCacheDir, target: "/home/agent/.cache/qmd/models", readOnly: true },
       ...(plan.model

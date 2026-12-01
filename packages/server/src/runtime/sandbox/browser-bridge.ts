@@ -13,7 +13,7 @@ function commandError(args, error, stdout, stderr) {
     return new Error('The browser profile is locked by another Chromium process or a previous sandbox. Ask the administrator to recover this agent\'s stale profile lock; saved sign-ins should be retained.');
   }
   if (error?.code === 'ENOENT' || /unknown command.*stream|unrecognized.*stream/i.test(detail)) {
-    return new Error('The runner is missing compatible browser tooling. Rebuild it with agent-browser 0.38.2 and Chromium.');
+    return new Error('The runner is missing compatible browser tooling. Rebuild it with agent-browser 0.45.0 and Chromium.');
   }
   if (error?.killed) return new Error('The browser command timed out (' + args.slice(0, 2).join(' ') + '). Reconnect to try again.');
   return new Error('The browser command failed (' + args.slice(0, 2).join(' ') + '). Check this agent\'s sandbox browser process and profile.');

@@ -55,7 +55,7 @@ Frames use acknowledgement pacing with a 15 FPS cap; hidden tabs stop acknowledg
 
 Chromium's `SingletonLock`, `SingletonCookie`, and `SingletonSocket` links identify a browser process in one container and must not carry over to a replacement. Carmel Agent removes them inside each fresh sandbox before exposing it to tools, leaving cookies and other profile files intact. Startup waits for old managed containers to be removed; an unconfirmed removal blocks replacement rather than risking two browsers writing one profile. A container init process reaps orphaned browser processes.
 
-The runner pins agent-browser 0.38.2. After rebuilding `Dockerfile.runner`, restart the server to replace old runners.
+The runner pins agent-browser 0.45.0. After rebuilding `Dockerfile.runner`, restart the server to replace old runners.
 
 ## Knowledge workers
 
@@ -63,7 +63,7 @@ The server never imports or executes qmd, SQLite vector extensions, or model inf
 
 Operations are serialized per agent, and one global queue serializes model-backed queries and embedding jobs across workers. That queue does not coordinate unrelated shell processes using the same GPU. Retrieval has a one-minute timeout; deep-search model preparation has fifteen minutes. Document reads are capped at 2 MiB. Disk quotas are not implemented.
 
-The pinned qmd adapter explicitly shares the SDK store's LlamaCpp instance with qmd 2.8.3's singleton tokenizer; without this, token-based chunking can load the default embedding model alongside a configured one. It calls qmd's internal `generateEmbeddings` with Carmel Agent's embedding deadline, because qmd 2.8.3's SDK `embed()` does not forward `maxDurationMs` and otherwise stops after 30 minutes. Its Node launcher avoids inheriting `--input-type=module` into native-binding probes. Treat qmd upgrades as adapter changes and rerun the Knowledge integration tests.
+The pinned qmd adapter explicitly shares the SDK store's LlamaCpp instance with qmd 2.9.0's singleton tokenizer; without this, token-based chunking can load the default embedding model alongside a configured one. It calls qmd's internal `generateEmbeddings` with Carmel Agent's embedding deadline, because qmd 2.9.0's SDK `embed()` does not forward `maxDurationMs` and otherwise stops after 30 minutes. Its Node launcher avoids inheriting `--input-type=module` into native-binding probes. Treat qmd upgrades as adapter changes and rerun the Knowledge integration tests.
 
 Normal shutdown cancels maintenance and removes workers; startup reaps workers left by a previous process. Legacy per-agent model choices are ignored, and previous per-agent model caches are not moved or deleted automatically.
 
