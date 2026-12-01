@@ -4,6 +4,12 @@ Carmel Agent is a self-hosted, multi-user web app for running AI agents. You bri
 
 It runs on your machine or your server. Agents contact the model providers, websites, and remote MCP servers you configure or permit.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screenshots/overview-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/public/screenshots/overview-light.webp" />
+  <img alt="A conversation with a coding agent that fixed a bug, with the diff of the changed file open beside it" src="docs/public/screenshots/overview-light.webp" />
+</picture>
+
 ## What You Get
 
 - **Chat that keeps working.** Sessions persist and runs continue on the server; reopening a session reconnects to a run in progress.
