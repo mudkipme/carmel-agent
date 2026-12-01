@@ -17,6 +17,7 @@ import type {
   IssuePatchCommand,
   IssueRunCommand,
   KnowledgeSettings,
+  PromptInput,
   QuestionAnswer,
   Session,
   SessionConnection,
@@ -144,6 +145,9 @@ export const sessionsApi = {
       kind: string;
       error?: string | null;
       createdAt: number;
+      preview?: string;
+      imageCount?: number;
+      referenceCount?: number;
     }>;
   }> => call("getAgentHome", { path: { agentId }, signal }),
   dismissHomeError: (agentId: string, eventId: string): Promise<{ ok: boolean }> =>
@@ -214,6 +218,22 @@ export const sessionsApi = {
   listActiveSessions: (agentId: string, signal?: AbortSignal): Promise<{ sessionIds: string[] }> =>
     call("listActiveSessions", { path: { id: agentId }, signal }),
   abortAgentRun: (runId: string): Promise<unknown> => call("abortAgentRun", { path: { runId } }),
+  queueSessionInput: (
+    sessionId: string,
+    promptInput: PromptInput,
+    mode: "steer" | "followUp" = "followUp",
+  ): Promise<{ id: string; mode: "steer" | "followUp" }> =>
+    call("queueSessionInput", { path: { id: sessionId }, body: { promptInput, mode } }),
+  cancelQueuedSessionInput: (sessionId: string, itemId: string): Promise<{ ok: boolean }> =>
+    call("cancelQueuedSessionInput", { path: { id: sessionId, itemId } }),
+  promoteQueuedSessionInput: (sessionId: string, itemId: string): Promise<{ ok: boolean }> =>
+    call("promoteQueuedSessionInput", { path: { id: sessionId, itemId } }),
+  moveQueuedSessionInput: (
+    sessionId: string,
+    itemId: string,
+    direction: "up" | "down",
+  ): Promise<{ ok: boolean }> =>
+    call("moveQueuedSessionInput", { path: { id: sessionId, itemId }, body: { direction } }),
   updateSession: (sessionId: string, patch: SessionPatch): Promise<Session> =>
     call("patchSession", { path: { id: sessionId }, body: patch }),
   abortSession: (sessionId: string): Promise<{ ok: boolean }> =>

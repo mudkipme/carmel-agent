@@ -185,12 +185,18 @@
   --input-height: 32px;
   --font-ui-smaller: 11px;
 
+  --app-height: 100dvh;
+
   /* The document is served with viewport-fit=cover and installs as a
      standalone PWA, so every edge of the shell has to inset itself. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+}
+
+[data-chat-history] {
+  overflow-anchor: auto;
 }
 
 /* The keyboard covers the home indicator, so its inset would only push the

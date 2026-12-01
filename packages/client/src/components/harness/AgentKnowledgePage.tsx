@@ -509,7 +509,10 @@ function SourceForm({
     [path, setPath] = useState(""),
     [description, setDescription] = useState("");
   return (
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
+    <DialogContent
+      className="max-h-[calc(var(--app-height)-2rem)] overflow-y-auto"
+      showCloseButton={!busy}
+    >
       <DialogHeader>
         <DialogTitle>
           <Trans>Add source</Trans>

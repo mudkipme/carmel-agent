@@ -7,7 +7,11 @@ import {
 } from "@earendil-works/pi-ai";
 import { type AgentRunEvent } from "@carmel-agent/shared";
 import { displayEntries } from "../services/pi-session-storage.ts";
-import { classifyTurnFailure, type TurnFailure } from "../effectors/failure-classifier.ts";
+import {
+  classifyTurnFailure,
+  stripIncidentalIds,
+  type TurnFailure,
+} from "../effectors/failure-classifier.ts";
 
 export function isOverflowMessage(message: string): boolean {
   return isContextOverflow({ stopReason: "error", errorMessage: message } as AssistantMessage);
@@ -19,10 +23,13 @@ export function classifyAssistantFailure(
 ): TurnFailure | undefined {
   const overflowHint = isContextOverflow(message, contextWindow);
   if (!message.errorMessage && !overflowHint) return undefined;
+  const sanitizedForRetry = message.errorMessage
+    ? { ...message, errorMessage: stripIncidentalIds(message.errorMessage) }
+    : message;
   return classifyTurnFailure({
     message: message.errorMessage ?? "",
     aborted: message.stopReason === "aborted",
-    transientHint: isRetryableAssistantError(message),
+    transientHint: isRetryableAssistantError(sanitizedForRetry),
     overflowHint,
   });
 }

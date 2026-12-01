@@ -140,6 +140,7 @@ export type AgentRunFinishedEvent = {
 /** Native live-state deltas plus committed messages and application notices. */
 export type AgentRunEvent =
   | { type: "live_update"; ops: readonly Op[] }
+  | { type: "queue_update"; items: import("./run-events.ts").QueuedInputItem[] }
   | { type: "message_end"; message: AgentMessage }
   | { type: "turn_end"; errorMessage?: string }
   /**

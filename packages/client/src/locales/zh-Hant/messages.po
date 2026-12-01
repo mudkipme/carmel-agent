@@ -8,6 +8,83 @@ msgstr ""
 "Language: zh-Hant\n"
 
 #. js-lingui-explicit-id
+#: src/components/PiChat.tsx:121
+msgid "Unable to steer with queued message"
+msgstr "無法使用佇列中的訊息進行引導"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:132
+msgid "Unable to reorder queued message"
+msgstr "無法調整佇列中訊息的順序"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:143
+msgid "Unable to cancel queued message"
+msgstr "無法取消佇列中的訊息"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:583
+#: src/components/chat/ChatInput.tsx:584
+msgid "Queue message"
+msgstr "加入佇列"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:34
+msgid "Queued messages"
+msgstr "佇列中的訊息"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:42
+msgid "{count, plural, one {# image} other {# images}}"
+msgstr "{count, plural, other {# 張圖片}}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:47
+msgid "{count, plural, one {# reference} other {# references}}"
+msgstr "{count, plural, other {# 項參照}}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:77
+#: src/components/chat/ComposeQueue.tsx:78
+msgid "Steer now"
+msgstr "立即引導"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:91
+#: src/components/chat/ComposeQueue.tsx:92
+msgid "Move up"
+msgstr "上移"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:102
+#: src/components/chat/ComposeQueue.tsx:103
+msgid "Move down"
+msgstr "下移"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ComposeQueue.tsx:115
+#: src/components/chat/ComposeQueue.tsx:116
+msgid "Cancel queued message"
+msgstr "取消佇列中的訊息"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:69
+#: src/components/chat/MessageActions.tsx:70
+msgid "Link copied"
+msgstr "已複製連結"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:69
+#: src/components/chat/MessageActions.tsx:70
+msgid "Copy link"
+msgstr "複製連結"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MessageActions.tsx:74
+msgid "Unable to copy link"
+msgstr "無法複製連結"
+
+#. js-lingui-explicit-id
 #: src/App.tsx:110
 msgid "Can't reach Carmel Agent"
 msgstr "無法連線 Carmel Agent"
@@ -206,7 +283,7 @@ msgid "Upload filenames must not contain a path."
 msgstr "上傳檔案的名稱不能包含路徑。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:278
+#: src/components/chat/ChatInput.tsx:282
 #: src/lib/chat-attachments.ts:15
 msgid "{name} exceeds the 20MB file limit."
 msgstr "{name} 超過了 20MB 的檔案大小限制。"
@@ -347,7 +424,7 @@ msgid "Ready"
 msgstr "就緒"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:545
+#: src/components/chat/ChatMessages.tsx:654
 #: src/components/chat/CollaborationActivity.tsx:13
 #: src/components/chat/UserRequestCards.tsx:125
 #: src/lib/labels.ts:41
@@ -355,7 +432,7 @@ msgid "Answered"
 msgstr "已回答"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:549
+#: src/components/chat/ChatMessages.tsx:658
 #: src/lib/labels.ts:42
 msgid "Expired"
 msgstr "已過期"
@@ -366,54 +443,54 @@ msgid "Feishu"
 msgstr "飛書"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent-state.ts:290
+#: src/lib/remote-agent-state.ts:303
 msgid "This run did not finish successfully."
 msgstr "此次執行未成功完成。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:193
-#: src/lib/remote-agent.ts:259
-#: src/lib/remote-agent.ts:362
+#: src/lib/remote-agent.ts:212
+#: src/lib/remote-agent.ts:279
+#: src/lib/remote-agent.ts:382
 msgid "Agent is already processing."
 msgstr "智能體正在處理中。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:243
+#: src/lib/remote-agent.ts:263
 msgid "Unable to queue this message."
 msgstr "無法將此訊息加入隊列。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:305
+#: src/lib/remote-agent.ts:325
 msgid "This conversation already has a run in progress; your message was not sent."
 msgstr "此對話已有任務正在執行，你的訊息未傳送。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:325
+#: src/lib/remote-agent.ts:345
 msgid "Agent request failed with {status}"
 msgstr "智能體請求失敗，狀態碼為 {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:335
+#: src/lib/remote-agent.ts:355
 msgid "Agent response did not identify its server run."
 msgstr "智能體回應中未包含伺服器執行識別碼。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:383
+#: src/lib/remote-agent.ts:403
 msgid "Cannot continue from current message state."
 msgstr "無法從當前訊息狀態繼續。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:499
+#: src/lib/remote-agent.ts:521
 msgid "Invalid agent event cursor."
 msgstr "無效的智能體事件游標。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:613
+#: src/lib/remote-agent.ts:635
 msgid "Invalid agent event envelope."
 msgstr "無效的智能體事件封裝。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:618
+#: src/lib/remote-agent.ts:640
 msgid "Agent event sequence gap: expected {value}, received {sequence}."
 msgstr "智能體事件序列不連續：預期 {value}，實際收到 {sequence}。"
 
@@ -909,12 +986,12 @@ msgid "Unable to delete model"
 msgstr "無法刪除模型"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:48
+#: src/hooks/use-model-selection.ts:47
 msgid "Unable to change model"
 msgstr "無法更換模型"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:57
+#: src/hooks/use-model-selection.ts:56
 msgid "Unable to change thinking level"
 msgstr "無法變更思考深度"
 
@@ -959,14 +1036,9 @@ msgid "Unable to load data"
 msgstr "無法載入資料"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-session-agent.ts:162
+#: src/hooks/use-session-agent.ts:164
 msgid "Not connected to this conversation yet."
 msgstr "尚未連線到此對話。"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-session-agent.ts:166
-msgid "This conversation already has a run in progress."
-msgstr "此對話已有任務正在執行。"
 
 #. js-lingui-explicit-id
 #: src/hooks/use-user-administration.ts:45
@@ -1015,70 +1087,65 @@ msgid "Unable to create user."
 msgstr "無法建立使用者。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:126
+#: src/components/PiChat.tsx:176
 msgid "Unable to open the earlier message"
 msgstr "無法開啟更早的訊息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:235
+#: src/components/PiChat.tsx:285
 msgid "Unable to start a new context"
 msgstr "無法開始新上下文"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:240
+#: src/components/PiChat.tsx:290
 msgid "Clear Home history?"
 msgstr "清除主頁歷史記錄？"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:241
+#: src/components/PiChat.tsx:291
 msgid "This removes the conversation history from Home. Saved memory, tasks, and schedules are kept."
 msgstr "這將刪除主頁中的對話歷史記錄。已儲存的記憶、任務和定時計劃會保留。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:244
-#: src/components/PiChat.tsx:463
+#: src/components/PiChat.tsx:294
+#: src/components/PiChat.tsx:512
 msgid "Clear history"
 msgstr "清除歷史記錄"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:251
+#: src/components/PiChat.tsx:301
 msgid "Unable to clear history"
 msgstr "無法清除歷史記錄"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:318
-msgid "{count, plural, one {# message queued} other {# messages queued}}"
-msgstr "{count, plural, other {# 條訊息已排隊}}"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:331
+#: src/components/PiChat.tsx:374
 msgid "Unable to dismiss the error"
 msgstr "無法關閉錯誤提示"
 
 #. js-lingui-explicit-id
 #: src/components/harness/TerminalPanel.tsx:107
-#: src/components/PiChat.tsx:356
+#: src/components/PiChat.tsx:399
 msgid "Connection lost."
 msgstr "連線已斷開。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:409
+#: src/components/PiChat.tsx:456
 msgid "Unable to load history"
 msgstr "無法載入歷史記錄"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:420
+#: src/components/PiChat.tsx:467
 msgid "Unable to load the latest messages"
 msgstr "無法載入最新訊息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:451
-#: src/components/PiChat.tsx:456
+#: src/components/chat/ChatMessages.tsx:529
+#: src/components/PiChat.tsx:505
 msgid "New context"
 msgstr "新上下文"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:470
+#: src/components/PiChat.tsx:519
 msgid "Stop Home"
 msgstr "停止主頁"
 
@@ -2000,7 +2067,7 @@ msgid "Task reply"
 msgstr "任務回覆"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:420
+#: src/components/chat/ChatInput.tsx:424
 #: src/components/harness/tasks/TaskComposer.tsx:52
 msgid "Message"
 msgstr "訊息"
@@ -2343,7 +2410,7 @@ msgid "Queued"
 msgstr "排隊中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:317
+#: src/components/chat/ChatMessages.tsx:356
 #: src/components/chat/CollaborationActivity.tsx:12
 #: src/components/harness/tasks/issue-state.ts:24
 msgid "Working"
@@ -3229,8 +3296,8 @@ msgid "Renamed"
 msgstr "已重新命名"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:40
-#: src/components/chat/MessageActions.tsx:41
+#: src/components/chat/MessageActions.tsx:53
+#: src/components/chat/MessageActions.tsx:54
 #: src/components/harness/changes/ChangesView.tsx:264
 msgid "Copied"
 msgstr "已複製"
@@ -3806,185 +3873,185 @@ msgid "Dismiss error"
 msgstr "關閉錯誤提示"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:217
+#: src/components/chat/ChatInput.tsx:220
 msgid "This model does not support images. Remove them or choose another model."
 msgstr "此模型不支持圖片。請移除圖片或選擇其他模型。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:256
-#: src/components/chat/ChatInput.tsx:598
+#: src/components/chat/ChatInput.tsx:260
+#: src/components/chat/ChatInput.tsx:603
 msgid "Maximum {MAX_FILES} attachments and references allowed."
 msgstr "最多允許 {MAX_FILES} 個附件和引用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:269
+#: src/components/chat/ChatInput.tsx:273
 msgid "Enable read and write permissions for this agent to upload workspace files."
 msgstr "請為此智能體啟用讀寫權限，以便上傳工作區檔案。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:274
+#: src/components/chat/ChatInput.tsx:278
 msgid "This model does not support images."
 msgstr "此模型不支持圖片。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:290
+#: src/components/chat/ChatInput.tsx:294
 msgid "{name} was uploaded, but the message already has {MAX_FILES} references."
 msgstr "{name} 已上傳，但訊息已有 {MAX_FILES} 個引用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:307
+#: src/components/chat/ChatInput.tsx:311
 msgid "Unable to attach file"
 msgstr "無法新增附件"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:347
+#: src/components/chat/ChatInput.tsx:351
 msgid "Drop files here"
 msgstr "將檔案拖放到此處"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:347
+#: src/components/chat/ChatInput.tsx:351
 msgid "Drop images here"
 msgstr "將圖片拖放到此處"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:373
+#: src/components/chat/ChatInput.tsx:377
 msgid "Remove {fileName}"
 msgstr "移除 {fileName}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:385
+#: src/components/chat/ChatInput.tsx:389
 msgid "Selected references"
 msgstr "已選引用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:398
+#: src/components/chat/ChatInput.tsx:402
 msgid "Remove reference {value}"
 msgstr "移除引用 {value}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:419
+#: src/components/chat/ChatInput.tsx:423
 msgid "Type a message..."
 msgstr "輸入訊息…"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:483
+#: src/components/chat/ChatInput.tsx:487
 #: src/components/chat/ReferencePicker.tsx:83
 msgid "Mention a reference"
 msgstr "新增引用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:484
+#: src/components/chat/ChatInput.tsx:488
 msgid "Mention a file, folder, or conversation"
 msgstr "引用檔案、資料夾或對話"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:506
-#: src/components/chat/ChatInput.tsx:509
+#: src/components/chat/ChatInput.tsx:510
+#: src/components/chat/ChatInput.tsx:513
 msgid "Attach files"
 msgstr "新增檔案"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:511
+#: src/components/chat/ChatInput.tsx:515
 msgid "Attach images"
 msgstr "新增圖片"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:512
+#: src/components/chat/ChatInput.tsx:516
 msgid "Enable read and write permissions to upload files"
 msgstr "啟用讀寫權限以便上傳檔案"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:528
+#: src/components/chat/ChatInput.tsx:532
 msgid "Thinking level"
 msgstr "思考深度"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:550
+#: src/components/chat/ChatInput.tsx:554
 msgid "Choose model ({id})"
 msgstr "選擇模型（{id}）"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:565
-#: src/components/chat/ChatInput.tsx:566
+#: src/components/chat/ChatInput.tsx:569
+#: src/components/chat/ChatInput.tsx:570
 msgid "Abort"
 msgstr "中止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:578
-#: src/components/chat/ChatInput.tsx:579
+#: src/components/chat/ChatInput.tsx:583
+#: src/components/chat/ChatInput.tsx:584
 msgid "Send"
 msgstr "傳送"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:286
+#: src/components/chat/ChatMessages.tsx:325
 msgid "{count, plural, one {# tool call} other {# tool calls}}"
 msgstr "{count, plural, other {# 次工具調用}}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:288
+#: src/components/chat/ChatMessages.tsx:327
 msgid "thinking"
 msgstr "思考中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:316
+#: src/components/chat/ChatMessages.tsx:355
 msgid "Working · {currentTool}"
 msgstr "工作中 · {currentTool}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:319
+#: src/components/chat/ChatMessages.tsx:358
 msgid "Hide work"
 msgstr "隱藏工作過程"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:320
+#: src/components/chat/ChatMessages.tsx:359
 msgid "Show work"
 msgstr "顯示工作過程"
 
 #. js-lingui-explicit-id
 #: src/components/chat/chat-utils.ts:68
-#: src/components/chat/ChatMessages.tsx:384
-#: src/components/chat/ChatMessages.tsx:612
-#: src/components/chat/ChatMessages.tsx:691
+#: src/components/chat/ChatMessages.tsx:439
+#: src/components/chat/ChatMessages.tsx:721
+#: src/components/chat/ChatMessages.tsx:803
 msgid "Image"
 msgstr "圖片"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:537
+#: src/components/chat/ChatMessages.tsx:646
 msgid "Answer sent"
 msgstr "回答已傳送"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:539
+#: src/components/chat/ChatMessages.tsx:648
 msgid "Question response"
 msgstr "問題回覆"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:544
+#: src/components/chat/ChatMessages.tsx:653
 msgid "Credential provided"
 msgstr "已提供憑證"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:547
+#: src/components/chat/ChatMessages.tsx:656
 msgid "Declined"
 msgstr "已拒絕"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:550
+#: src/components/chat/ChatMessages.tsx:659
 msgid "Unavailable"
 msgstr "不可用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:557
+#: src/components/chat/ChatMessages.tsx:666
 msgid "Saved for reuse across sessions in this environment."
 msgstr "已儲存，可在此環境的其他工作階段中重複使用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:559
+#: src/components/chat/ChatMessages.tsx:668
 msgid "Provided for this session only."
 msgstr "僅供此工作階段使用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:562
+#: src/components/chat/ChatMessages.tsx:671
 msgid "This request did not make a credential available to the agent."
 msgstr "此請求未向智能體提供憑證。"
 
@@ -4057,32 +4124,32 @@ msgid "Open task: {title}"
 msgstr "開啟任務：{title}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:40
-#: src/components/chat/MessageActions.tsx:41
+#: src/components/chat/MessageActions.tsx:53
+#: src/components/chat/MessageActions.tsx:54
 msgid "Copy message"
 msgstr "複製訊息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:45
+#: src/components/chat/MessageActions.tsx:58
 msgid "Unable to copy message"
 msgstr "無法複製訊息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:56
-#: src/components/chat/MessageActions.tsx:57
+#: src/components/chat/MessageActions.tsx:85
+#: src/components/chat/MessageActions.tsx:86
 msgid "Fork from this message"
 msgstr "從此訊息建立分支"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:68
-#: src/components/chat/MessageActions.tsx:69
+#: src/components/chat/MessageActions.tsx:97
+#: src/components/chat/MessageActions.tsx:98
 #: src/components/chat/MessageEditDialog.tsx:75
 msgid "Edit message"
 msgstr "編輯訊息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MessageActions.tsx:80
-#: src/components/chat/MessageActions.tsx:81
+#: src/components/chat/MessageActions.tsx:109
+#: src/components/chat/MessageActions.tsx:110
 msgid "Retry from this message"
 msgstr "從此訊息重試"
 
@@ -4393,7 +4460,7 @@ msgstr "已選 {0} 項"
 msgid "{0}Open"
 msgstr "{0}開啟"
 
-#: src/components/chat/ChatMessages.tsx:325
+#: src/components/chat/ChatMessages.tsx:364
 msgid "{failedTools} failed"
 msgstr "{failedTools} 次失敗"
 
@@ -4475,7 +4542,7 @@ msgstr "允許主動傳送訊息，包括定時任務通知"
 msgid "Allowed tools"
 msgstr "允許的工具"
 
-#: src/components/PiChat.tsx:311
+#: src/components/PiChat.tsx:361
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "有一條即時訊息投遞需要處理。重新傳送前請在“整合”中檢查其狀態。"
 
@@ -4512,7 +4579,7 @@ msgstr "可用於此工作階段的 Shell。提交的值會單獨儲存，不會
 msgid "Back"
 msgstr "返回"
 
-#: src/components/PiChat.tsx:349
+#: src/components/PiChat.tsx:392
 msgid "Back to issue"
 msgstr "返回事項"
 
@@ -4599,7 +4666,7 @@ msgstr "清除"
 msgid "Clear filter"
 msgstr "清除篩選"
 
-#: src/components/PiChat.tsx:292
+#: src/components/PiChat.tsx:342
 msgid "Clear history"
 msgstr "清除歷史記錄"
 
@@ -4821,7 +4888,7 @@ msgstr "下載此資料夾"
 msgid "Drop to upload into {0}"
 msgstr "拖放以上傳到 {0}"
 
-#: src/components/chat/ChatPanel.tsx:193
+#: src/components/chat/ChatPanel.tsx:252
 #: src/components/tasks/TaskSubtasks.tsx:171
 msgid "Earlier messages"
 msgstr "更早的訊息"
@@ -4978,11 +5045,11 @@ msgstr "匯入工作階段"
 msgid "Index needs attention"
 msgstr "索引需要處理"
 
-#: src/components/chat/ChatMessages.tsx:408
+#: src/components/chat/ChatMessages.tsx:468
 msgid "Interrupted"
 msgstr "已中斷"
 
-#: src/components/PiChat.tsx:345
+#: src/components/PiChat.tsx:388
 msgid "Issue conversation · Read-only history"
 msgstr "事項對話 · 唯讀歷史"
 
@@ -5018,7 +5085,7 @@ msgstr "上次檢查"
 msgid "Last tidy"
 msgstr "上次整理"
 
-#: src/components/chat/ChatPanel.tsx:209
+#: src/components/chat/ChatPanel.tsx:268
 #: src/components/tasks/TaskSubtasks.tsx:176
 msgid "Latest messages"
 msgstr "最新訊息"
@@ -5055,7 +5122,7 @@ msgstr "正在載入智能體設定…"
 msgid "Loading Carmel Agent"
 msgstr "正在載入 Carmel Agent"
 
-#: src/components/PiChat.tsx:494
+#: src/components/PiChat.tsx:543
 msgid "Loading chat..."
 msgstr "正在載入聊天…"
 
@@ -5152,8 +5219,8 @@ msgstr "新增智能體"
 msgid "New agent in this environment"
 msgstr "在此環境中新增智能體"
 
-#: src/components/chat/ChatMessages.tsx:456
-#: src/components/PiChat.tsx:281
+#: src/components/chat/ChatMessages.tsx:534
+#: src/components/PiChat.tsx:331
 msgid "New context"
 msgstr "新上下文"
 
@@ -5478,7 +5545,7 @@ msgstr "替換憑證"
 msgid "Reply to agent"
 msgstr "回覆智能體"
 
-#: src/components/chat/ChatMessages.tsx:737
+#: src/components/chat/ChatMessages.tsx:849
 msgid "Request aborted"
 msgstr "請求已中止"
 
@@ -5503,7 +5570,7 @@ msgstr "恢復"
 msgid "Result"
 msgstr "結果"
 
-#: src/components/PiChat.tsx:380
+#: src/components/PiChat.tsx:423
 #: src/components/tasks/TaskSubtasks.tsx:75
 msgid "Resume"
 msgstr "恢復"
@@ -5512,7 +5579,7 @@ msgstr "恢復"
 msgid "Resume agent"
 msgstr "恢復智能體"
 
-#: src/components/PiChat.tsx:269
+#: src/components/PiChat.tsx:319
 msgid "Resume updates"
 msgstr "恢復更新"
 
@@ -5723,7 +5790,7 @@ msgstr "大小"
 msgid "Sort by {0}{1}"
 msgstr "按{0}排序{1}"
 
-#: src/components/chat/MermaidBlock.tsx:50
+#: src/components/chat/MermaidBlock.tsx:104
 #: src/components/harness/HomeMemoryPanel.tsx:677
 msgid "Source"
 msgstr "源碼"
@@ -5732,11 +5799,11 @@ msgstr "源碼"
 msgid "Sources"
 msgstr "來源"
 
-#: src/components/PiChat.tsx:383
+#: src/components/PiChat.tsx:426
 msgid "Stop"
 msgstr "停止"
 
-#: src/components/PiChat.tsx:275
+#: src/components/PiChat.tsx:325
 msgid "Stop Home"
 msgstr "停止主頁"
 
@@ -5798,7 +5865,7 @@ msgstr "列表已截斷，仍有更多更改未顯示。未跟蹤的依賴資料
 msgid "Theme"
 msgstr "主題"
 
-#: src/components/chat/ChatMessages.tsx:762
+#: src/components/chat/ChatMessages.tsx:874
 msgid "Thinking"
 msgstr "思考中"
 
@@ -5806,7 +5873,7 @@ msgstr "思考中"
 msgid "This agent's working directory is not a git repository."
 msgstr "此智能體的工作目錄不是 Git 倉庫。"
 
-#: src/components/PiChat.tsx:374
+#: src/components/PiChat.tsx:417
 msgid "This conversation has unfinished work. Resume or stop it before retrying or editing messages."
 msgstr "此對話中有未完成的工作。請先恢復或停止，再重試或編輯訊息。"
 
@@ -5914,7 +5981,7 @@ msgid "Uses this agent's permitted workspace, shell, network, MCP, and session t
 msgstr "使用此智能體獲准存取的工作區、Shell、網路、MCP 和工作階段工具。現有權限和 MCP 工具允許清單仍然適用。"
 
 #. placeholder {0}: skill.name
-#: src/components/chat/ChatMessages.tsx:588
+#: src/components/chat/ChatMessages.tsx:697
 msgid "Using skill: {0}"
 msgstr "正在使用技能：{0}"
 
@@ -5943,7 +6010,7 @@ msgstr "查看對話"
 msgid "View result"
 msgstr "查看結果"
 
-#: src/components/chat/ChatMessages.tsx:794
+#: src/components/chat/ChatMessages.tsx:906
 msgid "View subtask result"
 msgstr "查看子任務結果"
 

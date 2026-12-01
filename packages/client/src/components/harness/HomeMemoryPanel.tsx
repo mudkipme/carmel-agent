@@ -162,7 +162,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
         <Trans>Memory</Trans>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="top-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col rounded-none sm:max-w-xl">
+        <DialogContent className="top-0 right-0 left-auto flex h-[var(--app-height)] max-h-[var(--app-height)] w-full max-w-none translate-x-0 translate-y-0 flex-col rounded-none sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>
               <Trans>Home memory</Trans>

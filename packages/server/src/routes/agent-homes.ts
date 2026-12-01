@@ -160,14 +160,27 @@ export function createHomeRoutes() {
             .orderBy(desc(homeEvents.createdAt), desc(sql`rowid`))
             .limit(30)
             .all()
-            .map(({ id, status, error, errorDismissedAt, createdAt, kind }) => ({
-              id,
-              status,
-              createdAt,
-              kind,
-              error:
-                latestFailed && id === latestSettled?.id && !errorDismissedAt ? error : undefined,
-            }))
+            .map(({ id, status, error, errorDismissedAt, createdAt, kind, prompt }) => {
+              const isQueuedInput =
+                kind === "input" && (status === "queued" || status === "preparing");
+              return {
+                id,
+                status,
+                createdAt,
+                kind,
+                error:
+                  latestFailed && id === latestSettled?.id && !errorDismissedAt ? error : undefined,
+                ...(isQueuedInput
+                  ? {
+                      preview: prompt.text.replace(/\s+/gu, " ").trim().slice(0, 160),
+                      ...(prompt.images?.length ? { imageCount: prompt.images.length } : {}),
+                      ...(prompt.references?.length
+                        ? { referenceCount: prompt.references.length }
+                        : {}),
+                    }
+                  : {}),
+              };
+            })
         : [];
       const session = home
         ? db

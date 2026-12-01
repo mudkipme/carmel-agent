@@ -405,7 +405,7 @@ export function HarnessShell() {
   const chatPrimary = view === "chat" || workspaceRoute;
 
   return (
-    <main className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
+    <main className="relative flex h-[var(--app-height)] min-h-0 overflow-hidden bg-background text-foreground">
       <button
         type="button"
         aria-label={i18n._("Close sidebar")}

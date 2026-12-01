@@ -193,6 +193,114 @@ export function admitHomeInput(
   return db.select().from(homeEvents).where(eq(homeEvents.id, eventId)).get()!;
 }
 
+export function cancelQueuedHomeInput(sessionId: string, eventId: string): boolean {
+  const result = db
+    .update(homeEvents)
+    .set({ status: "cancelled", finishedAt: now() })
+    .where(
+      and(
+        eq(homeEvents.id, eventId),
+        eq(homeEvents.sessionId, sessionId),
+        eq(homeEvents.kind, "input"),
+        inArray(homeEvents.status, ["preparing", "queued"]),
+      ),
+    )
+    .run();
+  return result.changes === 1;
+}
+
+export function moveQueuedHomeInput(
+  sessionId: string,
+  eventId: string,
+  direction: "up" | "down",
+): boolean {
+  const queued = db
+    .select({ id: homeEvents.id, createdAt: homeEvents.createdAt })
+    .from(homeEvents)
+    .where(
+      and(
+        eq(homeEvents.sessionId, sessionId),
+        eq(homeEvents.kind, "input"),
+        eq(homeEvents.status, "queued"),
+      ),
+    )
+    .orderBy(asc(homeEvents.createdAt), sql`rowid`)
+    .all();
+  const index = queued.findIndex((item) => item.id === eventId);
+  const neighbor = queued[index + (direction === "up" ? -1 : 1)];
+  if (index < 0 || !neighbor) return false;
+  const current = queued[index]!;
+  let currentNext = neighbor.createdAt;
+  let neighborNext = current.createdAt;
+  if (currentNext === neighborNext) {
+    if (direction === "up") currentNext -= 1;
+    else neighborNext -= 1;
+  }
+  db.transaction(() => {
+    db.update(homeEvents)
+      .set({ createdAt: currentNext })
+      .where(eq(homeEvents.id, current.id))
+      .run();
+    db.update(homeEvents)
+      .set({ createdAt: neighborNext })
+      .where(eq(homeEvents.id, neighbor.id))
+      .run();
+  });
+  return true;
+}
+
+export async function promoteQueuedHomeInput(
+  sessionId: string,
+  eventId: string,
+  steer: (prompt: PromptInput) => Promise<{ entryId?: string } | undefined>,
+): Promise<boolean> {
+  const event = db
+    .select()
+    .from(homeEvents)
+    .where(
+      and(
+        eq(homeEvents.id, eventId),
+        eq(homeEvents.sessionId, sessionId),
+        eq(homeEvents.kind, "input"),
+        eq(homeEvents.status, "queued"),
+      ),
+    )
+    .get();
+  if (!event) return false;
+  const claimed = db
+    .update(homeEvents)
+    .set({ status: "running" })
+    .where(and(eq(homeEvents.id, event.id), eq(homeEvents.status, "queued")))
+    .run();
+  if (claimed.changes !== 1) return false;
+  try {
+    const queued = await steer(event.prompt);
+    if (!queued) {
+      db.update(homeEvents)
+        .set({ status: "queued" })
+        .where(and(eq(homeEvents.id, event.id), eq(homeEvents.status, "running")))
+        .run();
+      return false;
+    }
+    db.update(homeEvents)
+      .set({ status: "done", finishedAt: now() })
+      .where(eq(homeEvents.id, event.id))
+      .run();
+    try {
+      recordHomeMemoryInput(event, queued.entryId);
+    } catch {
+      console.warn("Unable to record Home memory source.");
+    }
+    return true;
+  } catch (error) {
+    db.update(homeEvents)
+      .set({ status: "queued" })
+      .where(and(eq(homeEvents.id, event.id), eq(homeEvents.status, "running")))
+      .run();
+    throw error;
+  }
+}
+
 export async function stopHome(userId: string, agentId: string) {
   const home = readHome(userId, agentId);
   if (!home) return;

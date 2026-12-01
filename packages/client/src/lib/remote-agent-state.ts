@@ -1,16 +1,18 @@
 import { i18n } from "@lingui/core";
-import type {
-  AgentMessage,
-  Api,
-  ImageContent,
-  Model,
-  ThinkingLevel,
+import {
+  clampThinkingLevel,
+  type AgentMessage,
+  type Api,
+  type ImageContent,
+  type Model,
+  type ThinkingLevel,
 } from "@carmel-agent/shared/pi";
 import {
   applyRunProgress,
   type AgentRunEvent,
   type NestedToolSlot,
   type PromptInput,
+  type QueuedInputItem,
   type ReferenceMessage,
   type RunProgress,
   type Session,
@@ -28,12 +30,14 @@ export type AgentConnection = { status: "connected" } | { status: "reconnecting"
  */
 export type AgentSnapshot = {
   messages: AgentMessage[];
+  messageEntryIds: string[];
   olderCursor?: string;
   loadedEarlier?: boolean;
   historyOnly?: boolean;
   streamingMessage?: AgentMessage;
   pendingToolCalls: Set<string>;
   nestedTools?: readonly NestedToolSlot[];
+  queuedInputs: QueuedInputItem[];
   isStreaming: boolean;
   hasPendingWork: boolean;
   connection: AgentConnection;
@@ -74,6 +78,7 @@ export type TranscriptState = {
   streamingMessage?: AgentMessage;
   pendingToolCalls: Set<string>;
   nestedTools: readonly NestedToolSlot[];
+  queuedInputs: QueuedInputItem[];
   hasPendingWork: boolean;
   userRequests: UserRequest[];
   model: Model<Api>;
@@ -102,10 +107,11 @@ export function createTranscriptState(initial: {
     streamingMessage: undefined,
     pendingToolCalls: new Set(),
     nestedTools: [],
+    queuedInputs: [],
     hasPendingWork: initial.pendingWork ?? false,
     userRequests: initial.userRequests ?? [],
     model: initial.model,
-    thinkingLevel: initial.thinkingLevel,
+    thinkingLevel: clampThinkingLevel(initial.model, initial.thinkingLevel),
     errorMessage: undefined,
     contextPressure: undefined,
     replaceNextUserMessage: false,
@@ -121,12 +127,14 @@ export function buildAgentSnapshot(
     messages: state.pendingMessages.length
       ? [...state.messages, ...state.pendingMessages.map((pending) => pending.message)]
       : state.messages,
+    messageEntryIds: state.messageEntryIds,
     olderCursor: state.olderCursor,
     loadedEarlier: state.loadedEarlier,
     historyOnly: state.historyOnly,
     streamingMessage: state.streamingMessage,
     pendingToolCalls: state.pendingToolCalls,
     nestedTools: state.nestedTools,
+    queuedInputs: state.queuedInputs,
     isStreaming,
     hasPendingWork: state.hasPendingWork,
     connection:
@@ -196,8 +204,9 @@ export function applyConnectionToState(
   state.olderCursor = connection.session.olderCursor;
   state.hasPendingWork = connection.pendingWork ?? false;
   state.userRequests = connection.userRequests ?? [];
-  state.thinkingLevel = connection.session.thinkingLevel;
+  state.thinkingLevel = clampThinkingLevel(state.model, connection.session.thinkingLevel);
   applyLiveProgress(state, connection.runProgress?.live);
+  state.queuedInputs = connection.runProgress?.queuedInputs ?? [];
   if (connection.runProgress) {
     state.errorMessage = connection.runProgress.errorMessage;
     state.contextPressure = connection.runProgress.contextPressure;
@@ -245,6 +254,9 @@ export function applyRunEvent(
   switch (event.type) {
     case "live_update":
       break;
+    case "queue_update":
+      state.queuedInputs = event.items;
+      break;
     case "message_end":
       state.streamingMessage = undefined;
       confirmPendingMessage(state, event.message, home);
@@ -280,6 +292,7 @@ export function applyRunEvent(
       runFinished = true;
       state.streamingMessage = undefined;
       state.pendingToolCalls = new Set();
+      state.queuedInputs = [];
       // The server's verdict on the whole run. A failed turn has usually said
       // so already, and its wording is the more specific; this covers what no
       // turn reports -- a result that could not be saved, or a shutdown.

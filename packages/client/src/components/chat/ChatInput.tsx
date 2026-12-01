@@ -84,6 +84,7 @@ type ChatInputProps = {
   currentModel: Model<Api>;
   thinkingLevel: ThinkingLevel;
   isStreaming: boolean;
+  allowQueueWhileStreaming?: boolean;
   initialValue?: string;
   onDraftChange?: (value: string) => void;
   onThinkingLevelChange: (level: ThinkingLevel) => void;
@@ -95,6 +96,7 @@ type ChatInputProps = {
     text: string,
     images?: ImageContent[],
     references?: MessageReference[],
+    mode?: "followUp" | "steer",
   ) => Promise<PromptOutcome>;
   onAbort: () => void;
   onModelSelect: () => void;
@@ -120,6 +122,7 @@ export function ChatInput({
   currentModel,
   thinkingLevel,
   isStreaming,
+  allowQueueWhileStreaming = false,
   initialValue,
   onDraftChange,
   onThinkingLevelChange,
@@ -165,7 +168,7 @@ export function ChatInput({
   const supportsImages = currentModel.input?.includes("image") !== false;
   const canUploadFiles = Boolean(agentId && canReadFiles && canWriteFiles);
   const canSend =
-    !isStreaming &&
+    (!isStreaming || allowQueueWhileStreaming) &&
     !processingFiles &&
     (value.trim().length > 0 || attachments.length > 0 || references.length > 0);
 
@@ -210,7 +213,7 @@ export function ChatInput({
     },
   }));
 
-  const send = () => {
+  const send = (mode?: "followUp" | "steer") => {
     if (!canSend || processingFilesRef.current) return;
     if (!supportsImages && attachments.some((attachment) => attachment.type === "image")) {
       toast.error(
@@ -233,6 +236,7 @@ export function ChatInput({
       submittedText,
       images.length > 0 ? images : undefined,
       submittedReferences.length ? submittedReferences : undefined,
+      isStreaming ? (mode ?? "followUp") : undefined,
     ).then((outcome) => {
       // Only an outright rejection proves the message was never taken; an
       // `unknown` outcome may have reached the server, and restoring it would
@@ -452,7 +456,7 @@ export function ChatInput({
           if (event.nativeEvent.isComposing || event.key === "Process") return;
           if (event.key === "Enter" && shouldSubmitOnEnter(event)) {
             event.preventDefault();
-            send();
+            send(isStreaming && event.altKey ? "steer" : undefined);
           }
           if (event.key === "Escape" && isStreaming) {
             event.preventDefault();
@@ -483,7 +487,7 @@ export function ChatInput({
               aria-label={i18n._("Mention a reference")}
               title={i18n._("Mention a file, folder, or conversation")}
               disabled={
-                isStreaming ||
+                (!allowQueueWhileStreaming && isStreaming) ||
                 processingFiles ||
                 references.length + attachments.length >= MAX_FILES
               }
@@ -556,7 +560,7 @@ export function ChatInput({
             <span className="truncate">{currentModel.id}</span>
           </Button>
         </div>
-        <div className="col-start-3 row-start-2 @[28rem]:row-start-1">
+        <div className="col-start-3 row-start-2 flex items-center gap-1 @[28rem]:row-start-1">
           {isStreaming ? (
             <Button
               type="button"
@@ -568,20 +572,21 @@ export function ChatInput({
             >
               <SquareIcon />
             </Button>
-          ) : (
+          ) : null}
+          {!isStreaming || allowQueueWhileStreaming ? (
             <Button
               type="button"
               variant="default"
               size="icon-sm"
               className="rounded-full"
               disabled={!canSend}
-              aria-label={i18n._("Send")}
-              title={i18n._("Send")}
-              onClick={send}
+              aria-label={isStreaming ? i18n._("Queue message") : i18n._("Send")}
+              title={isStreaming ? i18n._("Queue message") : i18n._("Send")}
+              onClick={() => send()}
             >
               <ArrowUpIcon />
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
       {agentId ? (

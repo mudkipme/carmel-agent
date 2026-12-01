@@ -12,7 +12,7 @@ export function HarnessSkeleton() {
     <main
       role="status"
       aria-busy="true"
-      className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground"
+      className="relative flex h-[var(--app-height)] min-h-0 overflow-hidden bg-background text-foreground"
     >
       <span className="sr-only">
         <Trans>Loading Carmel Agent</Trans>

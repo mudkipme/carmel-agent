@@ -12,6 +12,8 @@ export type TurnEnd = {
   stopReason: string;
   /** The formatted failure, when the turn failed. */
   detail?: string;
+  /** True when the model stopped cleanly without any text, image, or tool call. */
+  empty?: boolean;
 };
 
 export const INTERRUPTED_DETAIL = "The server stopped before this run finished.";
@@ -77,6 +79,9 @@ export class RunOutcome {
     if (this.#lastTurn?.stopReason === "aborted") {
       // Nothing here asked for it, so something below the run did.
       return { outcome: "failed", detail: this.#lastTurn.detail ?? "The turn was aborted." };
+    }
+    if (this.#lastTurn?.stopReason === "stop" && this.#lastTurn.empty) {
+      return { outcome: "failed", detail: "The model returned an empty response." };
     }
     return { outcome: "succeeded" };
   }

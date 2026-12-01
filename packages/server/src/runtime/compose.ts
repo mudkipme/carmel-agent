@@ -36,7 +36,11 @@ import {
 } from "./run-contributors.ts";
 import { createSessionSearchTools } from "./session-search-tools.ts";
 import { buildSchedulingInstructions, createSchedulingTools } from "./task-tools.ts";
-import { createUserRequestTools, userRequestInstructions } from "./user-request-tools.ts";
+import {
+  createUserRequestTools,
+  userRequestCredentialsInstruction,
+  userRequestInstructions,
+} from "./user-request-tools.ts";
 
 function homeEventIdOf(ctx: RunContributionContext) {
   return typeof ctx.promptDelivery?.source.homeEventId === "string"
@@ -57,7 +61,10 @@ export function createDefaultRunContributors(): RunContributor[] {
             bash: ctx.agent.permissions.bash,
           }),
           sectionsBeforeBase: () => ({
-            user_requests: userRequestInstructions(
+            user_requests: userRequestInstructions(ctx.agent.permissions.bash),
+          }),
+          sections: () => ({
+            user_request_credentials: userRequestCredentialsInstruction(
               ctx.session.userId,
               ctx.session.id,
               ctx.agent.permissions.bash,

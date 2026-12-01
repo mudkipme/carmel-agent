@@ -19,31 +19,30 @@ export function useModelSelection(options: {
   const updateSession = useHarnessStore((state) => state.updateSession);
 
   useEffect(() => {
-    if (!agent || snapshot.isStreaming || snapshot.model === resolvedModel) return;
-    agent.setModel(
-      modelRef.id,
-      resolvedModel,
-      clampThinkingLevel(resolvedModel, agent.getSnapshot().thinkingLevel),
-    );
-  }, [agent, modelRef.id, resolvedModel, snapshot.isStreaming, snapshot.model]);
-
-  useEffect(() => {
-    const level = clampThinkingLevel(resolvedModel, session.thinkingLevel);
-    if (level === session.thinkingLevel) return;
-    agentRef.current?.setThinkingLevel(level);
-    void updateSession(session.id, { thinkingLevel: level });
-  }, [agentRef, resolvedModel, session.id, session.thinkingLevel, updateSession]);
+    if (!agent || snapshot.isStreaming) return;
+    const effective = clampThinkingLevel(resolvedModel, session.thinkingLevel);
+    if (snapshot.model !== resolvedModel) {
+      agent.setModel(modelRef.id, resolvedModel, effective);
+    } else if (snapshot.thinkingLevel !== effective) {
+      agent.setThinkingLevel(effective);
+    }
+  }, [
+    agent,
+    modelRef.id,
+    resolvedModel,
+    session.thinkingLevel,
+    snapshot.isStreaming,
+    snapshot.model,
+    snapshot.thinkingLevel,
+  ]);
 
   const selectModel = async (nextModelRef: ModelRef) => {
     const activeAgent = agentRef.current;
     const nextModel = resolveModelRef(nextModelRef);
-    const thinkingLevel = clampThinkingLevel(
-      nextModel,
-      activeAgent?.getSnapshot().thinkingLevel ?? session.thinkingLevel,
-    );
-    activeAgent?.setModel(nextModelRef.id, nextModel, thinkingLevel);
+    const effective = clampThinkingLevel(nextModel, session.thinkingLevel);
+    activeAgent?.setModel(nextModelRef.id, nextModel, effective);
     try {
-      await updateSession(session.id, { modelRefId: nextModelRef.id, thinkingLevel });
+      await updateSession(session.id, { modelRefId: nextModelRef.id });
     } catch (error) {
       showError(i18n._("Unable to change model"), error);
     }

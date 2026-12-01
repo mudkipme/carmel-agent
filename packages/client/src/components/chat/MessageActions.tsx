@@ -1,6 +1,13 @@
 import { useLingui } from "@lingui/react";
 import type { AgentMessage } from "@carmel-agent/shared/pi";
-import { CheckIcon, CopyIcon, GitForkIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  GitForkIcon,
+  LinkIcon,
+  PencilIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,19 +20,32 @@ import {
 
 type MessageActionsProps = {
   message: AgentMessage;
+  permalink?: string;
   onEdit?: (message: AgentMessage) => void;
   onRetry?: (message: AgentMessage) => void;
   onFork?: (message: AgentMessage) => void;
 };
 
-export function MessageActions({ message, onEdit, onRetry, onFork }: MessageActionsProps) {
+export function MessageActions({
+  message,
+  permalink,
+  onEdit,
+  onRetry,
+  onFork,
+}: MessageActionsProps) {
   const { i18n } = useLingui();
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timeout = window.setTimeout(() => setCopied(false), 2000);
     return () => window.clearTimeout(timeout);
   }, [copied]);
+  useEffect(() => {
+    if (!linkCopied) return;
+    const timeout = window.setTimeout(() => setLinkCopied(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [linkCopied]);
   const copyValue = resolveCarmelLinks(getMessageText(message), "");
   const isUser = isUserMessage(message);
   const canEdit = isUser || isEditableAssistantMessage(message);
@@ -46,6 +66,22 @@ export function MessageActions({ message, onEdit, onRetry, onFork }: MessageActi
           }
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      ) : null}
+      {permalink ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title={linkCopied ? i18n._("Link copied") : i18n._("Copy link")}
+          aria-label={linkCopied ? i18n._("Link copied") : i18n._("Copy link")}
+          onClick={() =>
+            void copyText(permalink)
+              .then(() => setLinkCopied(true))
+              .catch(() => toast.error(i18n._("Unable to copy link")))
+          }
+        >
+          {linkCopied ? <CheckIcon /> : <LinkIcon />}
         </Button>
       ) : null}
       {onFork ? (

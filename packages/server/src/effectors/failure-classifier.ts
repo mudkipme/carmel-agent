@@ -119,8 +119,36 @@ const SUMMARIES: Record<FailureCategory, string> = {
 /** Categories worth trying again unchanged. */
 const RETRYABLE: ReadonlySet<FailureCategory> = new Set<FailureCategory>(["transient"]);
 
+const MAX_CLASSIFIABLE_TRANSIENT_CHARS = 8_192;
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const TRACE_ID_PATTERN =
+  /\b(?:req(?:uest)?|trace|correlation|span|event)[-_ ]?id\s*[:=]\s*[A-Za-z0-9._-]{6,}/gi;
+
+export function stripIncidentalIds(text: string): string {
+  return text.replace(UUID_PATTERN, "").replace(TRACE_ID_PATTERN, "");
+}
+
+export function redactFailureDetail(text: string): string {
+  return text
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}\b/gi, "$1 [REDACTED]")
+    .replace(
+      /\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{12,})\b/g,
+      "[REDACTED]",
+    )
+    .replace(
+      /([?&](?:key|api[_-]?key|token|access[_-]?token|secret|password|sig|signature|auth)=)[^&#\s"'<>]+/gi,
+      "$1[REDACTED]",
+    )
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, "$1[REDACTED]@")
+    .replace(
+      /("(?:api[_-]?key|authorization|x-api-key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret)"\s*:\s*")([^"]{6,})(")/gi,
+      "$1[REDACTED]$3",
+    );
+}
+
 export function classifyTurnFailure(input: TurnFailureInput): TurnFailure {
-  const detail = input.message.trim();
+  const raw = input.message.trim();
+  const detail = redactFailureDetail(raw);
   if (input.aborted) {
     return { category: "aborted", retryable: false, summary: SUMMARIES.aborted, detail };
   }
@@ -139,11 +167,14 @@ export function classifyTurnFailure(input: TurnFailureInput): TurnFailure {
     };
   }
 
-  const matched = PATTERNS.find(({ pattern }) => pattern.test(detail))?.category;
+  const classifiable = stripIncidentalIds(raw);
+  const matched = PATTERNS.find(({ pattern }) => pattern.test(classifiable))?.category;
   // The transient hint only promotes an otherwise-unrecognised failure. It must
   // not override a specific match: Pi reads a 429 as transient, but a quota
-  // refusal that mentions 429 is not something retrying fixes.
-  const category = matched ?? (input.transientHint ? "transient" : "unknown");
+  // refusal that mentions 429 is not something retrying fixes. Oversized errors
+  // fail closed so a billing/quota reason in a truncated tail isn't retried.
+  const allowTransientHint = raw.length <= MAX_CLASSIFIABLE_TRANSIENT_CHARS;
+  const category = matched ?? (allowTransientHint && input.transientHint ? "transient" : "unknown");
 
   return {
     category,

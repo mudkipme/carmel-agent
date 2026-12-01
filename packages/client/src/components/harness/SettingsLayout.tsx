@@ -34,7 +34,7 @@ export function SettingsLayout({
   }, [activeSection]);
 
   return (
-    <main className="flex h-[100dvh] min-h-0 flex-col bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] text-foreground">
+    <main className="flex h-[var(--app-height)] min-h-0 flex-col bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] text-foreground">
       <header className="flex h-[calc(var(--header-height)+var(--safe-top))] shrink-0 items-center gap-3 border-b px-3 pt-[var(--safe-top)] sm:px-5">
         <Button
           variant="ghost"

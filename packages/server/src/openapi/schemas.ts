@@ -847,6 +847,29 @@ export const UserRequestSchema = z
   })
   .meta({ id: "UserRequest" });
 
+export const QueuedInputItemSchema = z
+  .object({
+    id: z.string(),
+    mode: z.enum(["steer", "followUp"]),
+    text: z.string(),
+    imageCount: z.number().int().optional(),
+    referenceCount: z.number().int().optional(),
+  })
+  .meta({ id: "QueuedInputItem" });
+
+export const SessionQueueInputRequestSchema = z
+  .strictObject({
+    promptInput: agentRunRequestSchema.shape.promptInput.unwrap(),
+    mode: z.enum(["steer", "followUp"]).default("followUp"),
+  })
+  .meta({ id: "SessionQueueInputRequest" });
+
+export const SessionQueueMoveRequestSchema = z
+  .strictObject({
+    direction: z.enum(["up", "down"]),
+  })
+  .meta({ id: "SessionQueueMoveRequest" });
+
 export const SessionConnectionSchema = z
   .object({
     session: SessionSchema,
@@ -895,6 +918,7 @@ export const SessionConnectionSchema = z
             "Pi Durable live state (`pi.live`). Clients render generation.message as the streaming reply, tools as the current round's tool calls, and nestedTools as calls made by running tools.",
           )
           .optional(),
+        queuedInputs: z.array(QueuedInputItemSchema).optional(),
         errorMessage: z.string().optional(),
         contextPressure: z
           .object({ level: z.enum(["warning", "critical"]), message: z.string() })
@@ -1055,6 +1079,9 @@ export const HomeStatusSchema = z
         kind: z.string(),
         error: z.string().nullable().optional(),
         createdAt: z.number(),
+        preview: z.string().optional(),
+        imageCount: z.number().int().optional(),
+        referenceCount: z.number().int().optional(),
       }),
     ),
   })

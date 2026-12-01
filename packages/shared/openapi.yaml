@@ -2132,6 +2132,12 @@ components:
                 nullable: true
               createdAt:
                 type: number
+              preview:
+                type: string
+              imageCount:
+                type: integer
+              referenceCount:
+                type: integer
             required:
               - id
               - status
@@ -3242,6 +3248,26 @@ components:
           maxLength: 12000
           default: ""
       additionalProperties: false
+    QueuedInputItem:
+      type: object
+      properties:
+        id:
+          type: string
+        mode:
+          type: string
+          enum:
+            - steer
+            - followUp
+        text:
+          type: string
+        imageCount:
+          type: integer
+        referenceCount:
+          type: integer
+      required:
+        - id
+        - mode
+        - text
     SecretAnswerRequest:
       type: object
       properties:
@@ -3478,6 +3504,10 @@ components:
                   type: object
                   properties: {}
               description: Pi Durable live state (`pi.live`). Clients render generation.message as the streaming reply, tools as the current round's tool calls, and nestedTools as calls made by running tools.
+            queuedInputs:
+              type: array
+              items:
+                $ref: "#/components/schemas/QueuedInputItem"
             errorMessage:
               type: string
             contextPressure:
@@ -3578,6 +3608,130 @@ components:
           nullable: true
           enum:
             - null
+      additionalProperties: false
+    SessionQueueInputRequest:
+      type: object
+      properties:
+        promptInput:
+          type: object
+          properties:
+            text:
+              type: string
+            images:
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - image
+                  data:
+                    type: string
+                  mimeType:
+                    type: string
+                required:
+                  - type
+                  - data
+                  - mimeType
+            references:
+              type: array
+              items:
+                oneOf:
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - agent
+                      agentId:
+                        type: string
+                        minLength: 1
+                        maxLength: 256
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 500
+                    required:
+                      - kind
+                      - agentId
+                      - label
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - file
+                      path:
+                        type: string
+                        minLength: 1
+                        maxLength: 4096
+                    required:
+                      - kind
+                      - path
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - folder
+                      path:
+                        type: string
+                        minLength: 1
+                        maxLength: 4096
+                    required:
+                      - kind
+                      - path
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - session
+                      sessionId:
+                        type: string
+                        minLength: 1
+                        maxLength: 256
+                      agentId:
+                        type: string
+                        minLength: 1
+                        maxLength: 256
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 500
+                    required:
+                      - kind
+                      - sessionId
+                      - agentId
+                      - label
+                    additionalProperties: false
+              maxItems: 10
+          required:
+            - text
+          additionalProperties: false
+        mode:
+          type: string
+          enum:
+            - steer
+            - followUp
+          default: followUp
+      required:
+        - promptInput
+      additionalProperties: false
+    SessionQueueMoveRequest:
+      type: object
+      properties:
+        direction:
+          type: string
+          enum:
+            - up
+            - down
+      required:
+        - direction
       additionalProperties: false
     SessionSearchResult:
       type: object
@@ -8001,6 +8155,170 @@ paths:
                     type: string
                 required:
                   - error
+  /api/sessions/{id}/queue:
+    post:
+      operationId: queueSessionInput
+      tags:
+        - Runs
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionQueueInputRequest"
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  mode:
+                    type: string
+                    enum:
+                      - steer
+                      - followUp
+                required:
+                  - id
+                  - mode
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/queue/{itemId}:
+    delete:
+      operationId: cancelQueuedSessionInput
+      tags:
+        - Runs
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: itemId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/queue/{itemId}/promote:
+    post:
+      operationId: promoteQueuedSessionInput
+      tags:
+        - Runs
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: itemId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/queue/{itemId}/move:
+    post:
+      operationId: moveQueuedSessionInput
+      tags:
+        - Runs
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: itemId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionQueueMoveRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/sessions:
     get:
       operationId: listSessions

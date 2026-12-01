@@ -318,10 +318,8 @@ export function createSessionRoutes() {
         ? readUsableModelRef(c.get("user").id, patch.modelRefId)
         : undefined;
       if (patch.modelRefId && !nextModelRef) return c.json({ error: "Model not found." }, 404);
-      // Clamp the thinking level to what the (possibly newly selected) model supports,
-      // matching the create/import write paths so PATCH can't persist an unsupported level.
       let thinkingLevel = patch.thinkingLevel ?? current.thinkingLevel;
-      if (patch.thinkingLevel !== undefined || nextModelRef) {
+      if (patch.thinkingLevel !== undefined) {
         const modelRef =
           nextModelRef ??
           db.select().from(modelRefs).where(eq(modelRefs.id, current.modelRefId)).get();

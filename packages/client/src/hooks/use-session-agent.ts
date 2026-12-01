@@ -19,8 +19,10 @@ import {
 
 const EMPTY_SNAPSHOT: AgentSnapshot = {
   messages: [],
+  messageEntryIds: [],
   streamingMessage: undefined,
   pendingToolCalls: new Set(),
+  queuedInputs: [],
   isStreaming: false,
   hasPendingWork: false,
   connection: { status: "connected" },
@@ -155,17 +157,12 @@ export function useSessionAgent(agentConfig: AgentConfig, session: Session, mode
       text: string,
       images?: ImageContent[],
       references?: MessageReference[],
+      mode?: "followUp" | "steer",
     ): Promise<PromptOutcome> => {
       const activeAgent = agentRef.current;
-      const { isStreaming } = activeAgent?.getSnapshot() ?? EMPTY_SNAPSHOT;
       if (!activeAgent)
         return { status: "rejected", error: i18n._("Not connected to this conversation yet.") };
-      if (isStreaming && !sessionRef.current.home)
-        return {
-          status: "rejected",
-          error: i18n._("This conversation already has a run in progress."),
-        };
-      return activeAgent.prompt(text, images, references);
+      return activeAgent.prompt(text, images, references, mode);
     },
     [i18n],
   );

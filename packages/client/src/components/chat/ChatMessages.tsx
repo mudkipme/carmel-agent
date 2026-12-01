@@ -34,7 +34,7 @@ import type {
   ToolCall,
   ToolResultMessage,
 } from "@carmel-agent/shared/pi";
-import { Fragment, memo, useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { MessageActions } from "./MessageActions";
 import { MarkdownContent } from "./MarkdownContent";
@@ -55,6 +55,8 @@ type ChatMessagesProps = {
   agentId?: string;
   sessionId?: string;
   messages: AgentMessage[];
+  messageEntryIds?: readonly string[];
+  highlightedEntryId?: string;
   streamingMessage?: AgentMessage;
   pendingToolCalls: ReadonlySet<string>;
   nestedTools?: readonly NestedToolSlot[];
@@ -93,6 +95,8 @@ export const ChatMessages = memo(function ChatMessages({
   agentId,
   sessionId,
   messages,
+  messageEntryIds,
+  highlightedEntryId,
   streamingMessage,
   pendingToolCalls,
   nestedTools,
@@ -103,6 +107,7 @@ export const ChatMessages = memo(function ChatMessages({
   onRetryMessage,
   onForkMessage,
 }: ChatMessagesProps) {
+  const location = useLocation();
   const collaborations = useRemoteResource({
     key: `collaborations:${agentId}:${sessionId}`,
     enabled: Boolean(agentId && sessionId),
@@ -114,6 +119,16 @@ export const ChatMessages = memo(function ChatMessages({
     streamingMessage && streamingMessage.role !== "toolResult"
       ? [...messages, streamingMessage]
       : messages;
+
+  const entryIdAt = (index: number) => {
+    const id = index < messages.length ? messageEntryIds?.[index] : undefined;
+    if (!id || id.startsWith("pending:") || id.startsWith("submission:")) return undefined;
+    return id;
+  };
+  const permalinkFor = (entryId?: string) =>
+    entryId && typeof window !== "undefined"
+      ? `${window.location.origin}${location.pathname}?entry=${encodeURIComponent(entryId)}`
+      : undefined;
 
   // Stable per-message keys: identity, role, and timestamp, with an occurrence
   // counted from the end so prepending an older page leaves every existing key
@@ -145,10 +160,14 @@ export const ChatMessages = memo(function ChatMessages({
   ) => {
     if (message.role === "artifact" || message.role === "toolResult") return null;
     const streaming = isStreaming && message === streamingMessage;
+    const entryId = streaming ? undefined : entryIdAt(index);
     return (
       <MessageItem
         key={messageKey(message, index)}
         message={message}
+        entryId={entryId}
+        permalink={permalinkFor(entryId)}
+        highlighted={Boolean(entryId && entryId === highlightedEntryId)}
         toolResultsById={toolResultsById}
         pendingToolCalls={pendingToolCalls}
         nestedTools={nestedTools}
@@ -203,6 +222,9 @@ export const ChatMessages = memo(function ChatMessages({
             {renderActivity(segmentIndex)}
             <CollapsedRun
               messages={segment.messages}
+              entryIdAt={entryIdAt}
+              permalinkFor={permalinkFor}
+              highlightedEntryId={highlightedEntryId}
               active={isStreaming && segmentIndex === segments.length - 1}
               renderMessage={renderMessage}
               onEditMessage={onEditMessage}
@@ -236,12 +258,18 @@ function segmentByRun(messages: AgentMessage[]): MessageSegment[] {
  */
 function CollapsedRun({
   messages,
+  entryIdAt,
+  permalinkFor,
+  highlightedEntryId,
   active,
   renderMessage,
   onEditMessage,
   onForkMessage,
 }: {
   messages: Array<{ message: AgentMessage; index: number }>;
+  entryIdAt: (index: number) => string | undefined;
+  permalinkFor: (entryId?: string) => string | undefined;
+  highlightedEntryId?: string;
   /** The agent is still working on this run. */
   active: boolean;
   renderMessage: (
@@ -266,6 +294,17 @@ function CollapsedRun({
         hasText(entry.message) ||
         entry.message.content.some((part) => (part as { type: string }).type === "image"),
     );
+  const answerEntryId = answer ? entryIdAt(answer.index) : undefined;
+  const highlightedInsideWork = Boolean(
+    highlightedEntryId &&
+    messages.some((entry) => {
+      if (entry === answer) return false;
+      return entryIdAt(entry.index) === highlightedEntryId;
+    }),
+  );
+  useEffect(() => {
+    if (highlightedInsideWork) setExpanded(true);
+  }, [highlightedInsideWork]);
   const last = assistants.at(-1);
   const toolCalls = assistants.reduce(
     (count, entry) =>
@@ -295,7 +334,7 @@ function CollapsedRun({
   const currentTool = active ? runningToolName(last?.message) : undefined;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div data-scroll-anchor className="flex min-w-0 flex-col gap-3">
       <button
         type="button"
         aria-expanded={expanded}
@@ -339,6 +378,9 @@ function CollapsedRun({
       {answer ? (
         <AnswerOnly
           message={answer.message}
+          entryId={answerEntryId}
+          permalink={permalinkFor(answerEntryId)}
+          highlighted={Boolean(answerEntryId && answerEntryId === highlightedEntryId)}
           onEditMessage={active ? undefined : onEditMessage}
           onForkMessage={onForkMessage}
         />
@@ -359,10 +401,16 @@ function runningToolName(message?: AssistantMessageType) {
 /** An assistant message's prose, with its working and its usage line left out. */
 function AnswerOnly({
   message,
+  entryId,
+  permalink,
+  highlighted,
   onEditMessage,
   onForkMessage,
 }: {
   message: AssistantMessageType;
+  entryId?: string;
+  permalink?: string;
+  highlighted?: boolean;
   onEditMessage?: (message: AgentMessage) => void;
   onForkMessage?: (message: AgentMessage) => void;
 }) {
@@ -372,7 +420,14 @@ function AnswerOnly({
     .map((part) => (part as { text: string }).text)
     .join("\n\n");
   return (
-    <div className="group flex min-w-0 flex-col gap-2 px-3 text-sm">
+    <div
+      data-scroll-anchor
+      data-entry-id={entryId}
+      className={cn(
+        "group flex min-w-0 flex-col gap-2 rounded-lg px-3 text-sm transition-colors",
+        highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
+      )}
+    >
       <MarkdownContent content={text} />
       {(message.content as DisplayAssistantContentPart[]).map((part, index) =>
         part.type === "image" ? (
@@ -386,7 +441,12 @@ function AnswerOnly({
         ) : null,
       )}
       <div className="mt-1">
-        <MessageActions message={message} onEdit={onEditMessage} onFork={onForkMessage} />
+        <MessageActions
+          message={message}
+          permalink={permalink}
+          onEdit={onEditMessage}
+          onFork={onForkMessage}
+        />
       </div>
     </div>
   );
@@ -413,6 +473,9 @@ function RunEnding({ message }: { message: AssistantMessageType }) {
 
 const MessageItem = memo(function MessageItem({
   message,
+  entryId,
+  permalink,
+  highlighted,
   toolResultsById,
   pendingToolCalls,
   nestedTools,
@@ -426,6 +489,9 @@ const MessageItem = memo(function MessageItem({
   onForkMessage,
 }: {
   message: AgentMessage;
+  entryId?: string;
+  permalink?: string;
+  highlighted?: boolean;
   toolResultsById: Map<string, ToolResultMessage>;
   pendingToolCalls: ReadonlySet<string>;
   nestedTools?: readonly NestedToolSlot[];
@@ -441,12 +507,24 @@ const MessageItem = memo(function MessageItem({
   const { i18n } = useLingui();
   if (message.role === "homeNotice") {
     const reply = collaborationReply(message);
-    if (reply) return <CollaborationReplyCard reply={reply} />;
+    if (reply)
+      return (
+        <div data-scroll-anchor data-entry-id={entryId}>
+          <CollaborationReplyCard reply={reply} />
+        </div>
+      );
     const issue = homeIssueUpdate(message);
-    if (issue) return <HomeTaskCard issue={issue} />;
+    if (issue)
+      return (
+        <div data-scroll-anchor data-entry-id={entryId}>
+          <HomeTaskCard issue={issue} />
+        </div>
+      );
     if (message.text === "New context")
       return (
         <div
+          data-scroll-anchor
+          data-entry-id={entryId}
           role="separator"
           aria-label={i18n._("New context")}
           className="flex min-w-0 items-center gap-3 py-2 text-xs text-muted-foreground"
@@ -461,18 +539,39 @@ const MessageItem = memo(function MessageItem({
     const legacySubtask = message.text.match(
       /\[Open helper\]\((\/agents\/[^\s)]+\/helpers\/\d+)\)/,
     );
-    if (legacySubtask) return <SubtaskResultLink href={legacySubtask[1]!} />;
+    if (legacySubtask)
+      return (
+        <div data-scroll-anchor data-entry-id={entryId}>
+          <SubtaskResultLink href={legacySubtask[1]!} />
+        </div>
+      );
     return (
-      <div role="status" className="py-3 text-sm text-muted-foreground">
+      <div
+        data-scroll-anchor
+        data-entry-id={entryId}
+        role="status"
+        className={cn(
+          "rounded-lg py-3 text-sm text-muted-foreground transition-colors",
+          highlighted && "bg-primary/10 px-3 ring-1 ring-primary/40",
+        )}
+      >
         <MarkdownContent content={message.text} />
       </div>
     );
   }
   if (message.role === "assistant") {
     return (
-      <div className="group flex min-w-0 flex-col gap-1">
+      <div
+        data-scroll-anchor
+        data-entry-id={hideAnswer ? undefined : entryId}
+        className={cn(
+          "group flex min-w-0 flex-col gap-1 rounded-lg transition-colors",
+          !hideAnswer && highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
+        )}
+      >
         <AssistantMessage
           messageForActions={message}
+          permalink={permalink}
           message={message as AssistantMessageType}
           toolResultsById={toolResultsById}
           pendingToolCalls={pendingToolCalls}
@@ -493,14 +592,24 @@ const MessageItem = memo(function MessageItem({
     const receipt = getUserRequestReceipt(message);
     if (receipt)
       return (
-        <UserRequestReceiptView receipt={receipt} renderCompletedSecret={renderCompletedSecret} />
+        <div data-scroll-anchor data-entry-id={entryId}>
+          <UserRequestReceiptView receipt={receipt} renderCompletedSecret={renderCompletedSecret} />
+        </div>
       );
     return (
-      <div className="group flex min-w-0 flex-col gap-1">
+      <div
+        data-scroll-anchor
+        data-entry-id={entryId}
+        className={cn(
+          "group flex min-w-0 flex-col gap-1 rounded-lg transition-colors",
+          highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
+        )}
+      >
         <UserMessage message={message} />
         <div className="flex justify-end px-3">
           <MessageActions
             message={message}
+            permalink={permalink}
             onEdit={onEditMessage}
             onRetry={onRetryMessage}
             onFork={onForkMessage}
@@ -621,6 +730,7 @@ function UserMessage({ message }: { message: AgentMessage }) {
 
 function AssistantMessage({
   messageForActions,
+  permalink,
   message,
   toolResultsById,
   pendingToolCalls,
@@ -634,6 +744,7 @@ function AssistantMessage({
   onForkMessage,
 }: {
   messageForActions: AgentMessage;
+  permalink?: string;
   message: AssistantMessageType;
   toolResultsById: Map<string, ToolResultMessage>;
   pendingToolCalls: ReadonlySet<string>;
@@ -669,6 +780,7 @@ function AssistantMessage({
                 <div className="mt-1">
                   <MessageActions
                     message={messageForActions}
+                    permalink={permalink}
                     onEdit={streaming ? undefined : onEditMessage}
                     onFork={onForkMessage}
                   />

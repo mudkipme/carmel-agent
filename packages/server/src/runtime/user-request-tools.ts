@@ -225,16 +225,23 @@ export function redactSessionSecrets(
   };
 }
 
-export function userRequestInstructions(userId: string, sessionId: string, bash: boolean) {
-  const available = bash ? readSessionSecrets(userId, sessionId) : [];
+export function userRequestInstructions(bash: boolean) {
   return [
     "For choices or clarification, use ask_user_question. Call request tools directly, outside codemode; the call waits for the user's response and returns it. Decline/expiry does not authorize repeating a request.",
     ...(bash
       ? [
           "For API keys/tokens, use request_secret, never chat or ordinary question fields. Secrets are stored separately and injected into bash; use environment variable names, never literal values. Do not print, encode, persist, commit, or send credentials except to the intended authentication service. Never use shell tracing with credentials.",
           "Credentials default to this session. For user-intended reuse across future sessions, use promote_secret with its secret reference; already-authorized reuse needs no extra confirmation. Promoted credentials on a shared agent are usable by its other runners; only its owner may promote. Never silently replace credentials.",
-          `Available credential metadata: ${JSON.stringify(available)}.`,
         ]
       : []),
   ].join("\n");
+}
+
+export function userRequestCredentialsInstruction(
+  userId: string,
+  sessionId: string,
+  bash: boolean,
+) {
+  if (!bash) return undefined;
+  return `Available credential metadata: ${JSON.stringify(readSessionSecrets(userId, sessionId))}.`;
 }

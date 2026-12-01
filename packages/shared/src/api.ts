@@ -604,6 +604,9 @@ export interface ApiSchemas {
       kind: string;
       error?: string | null;
       createdAt: number;
+      preview?: string;
+      imageCount?: number;
+      referenceCount?: number;
     }>;
   };
   HomeSummary: {
@@ -920,6 +923,13 @@ export interface ApiSchemas {
     selected: Array<string>;
     text: string;
   };
+  QueuedInputItem: {
+    id: string;
+    mode: "steer" | "followUp";
+    text: string;
+    imageCount?: number;
+    referenceCount?: number;
+  };
   SecretAnswerRequest: {
     value: string;
   };
@@ -989,6 +999,36 @@ export interface ApiSchemas {
     pinnedAt?: number | null;
     archivedAt?: number | null;
     taskId?: null | null;
+  };
+  SessionQueueInputRequest: {
+    promptInput: {
+      text: string;
+      images?: Array<{
+        type: "image";
+        data: string;
+        mimeType: string;
+      }>;
+      references?: Array<{
+        kind: "agent";
+        agentId: string;
+        label: string;
+      } | {
+        kind: "file";
+        path: string;
+      } | {
+        kind: "folder";
+        path: string;
+      } | {
+        kind: "session";
+        sessionId: string;
+        agentId: string;
+        label: string;
+      }>;
+    };
+    mode: "steer" | "followUp";
+  };
+  SessionQueueMoveRequest: {
+    direction: "up" | "down";
   };
   SessionSearchResult: {
     sessionId: string;
@@ -1351,6 +1391,36 @@ export interface ApiInputSchemas {
     pinnedAt?: number | null;
     archivedAt?: number | null;
     taskId?: null | null;
+  };
+  SessionQueueInputRequest: {
+    promptInput: {
+      text: string;
+      images?: Array<{
+        type: "image";
+        data: string;
+        mimeType: string;
+      }>;
+      references?: Array<{
+        kind: "agent";
+        agentId: string;
+        label: string;
+      } | {
+        kind: "file";
+        path: string;
+      } | {
+        kind: "folder";
+        path: string;
+      } | {
+        kind: "session";
+        sessionId: string;
+        agentId: string;
+        label: string;
+      }>;
+    };
+    mode?: "steer" | "followUp";
+  };
+  SessionQueueMoveRequest: {
+    direction: "up" | "down";
   };
   SetupRequest: {
     username: string;
@@ -2327,6 +2397,44 @@ export interface ApiOperations {
       runId?: string;
     };
   };
+  queueSessionInput: {
+    path: {
+      id: string;
+    };
+    query: never;
+    body: ApiInputSchemas["SessionQueueInputRequest"];
+    response: {
+      id: string;
+      mode: "steer" | "followUp";
+    };
+  };
+  cancelQueuedSessionInput: {
+    path: {
+      id: string;
+      itemId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
+  };
+  promoteQueuedSessionInput: {
+    path: {
+      id: string;
+      itemId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
+  };
+  moveQueuedSessionInput: {
+    path: {
+      id: string;
+      itemId: string;
+    };
+    query: never;
+    body: ApiInputSchemas["SessionQueueMoveRequest"];
+    response: ApiSchemas["OK"];
+  };
   listSessions: {
     path: never;
     query: never;
@@ -2856,6 +2964,10 @@ export const apiRoutes = {
   getSessionConnection: { method: "GET", path: "/api/sessions/{id}/connection" },
   abortSession: { method: "POST", path: "/api/sessions/{id}/abort" },
   startAgentRun: { method: "POST", path: "/api/agents/{id}/run" },
+  queueSessionInput: { method: "POST", path: "/api/sessions/{id}/queue" },
+  cancelQueuedSessionInput: { method: "DELETE", path: "/api/sessions/{id}/queue/{itemId}" },
+  promoteQueuedSessionInput: { method: "POST", path: "/api/sessions/{id}/queue/{itemId}/promote" },
+  moveQueuedSessionInput: { method: "POST", path: "/api/sessions/{id}/queue/{itemId}/move" },
   listSessions: { method: "GET", path: "/api/sessions" },
   createSession: { method: "POST", path: "/api/sessions" },
   searchSessions: { method: "GET", path: "/api/sessions/search" },

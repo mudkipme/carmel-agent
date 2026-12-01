@@ -33,6 +33,7 @@ import type {
   AgentConfig,
   ModelRef,
   ProviderConfig,
+  QueuedInputItem,
   Session,
   MessageReference,
 } from "@carmel-agent/shared";
@@ -89,11 +90,60 @@ export function PiChat({
   const homeError = homeStatus.data?.events.find(
     (event) => event.error && !dismissedHomeErrors.includes(event.id),
   );
-  const queued =
-    homeStatus.data?.events.filter(
-      (event) =>
-        event.kind === "input" && (event.status === "queued" || event.status === "preparing"),
-    ).length ?? 0;
+  const homeQueuedItems = useMemo<QueuedInputItem[]>(() => {
+    if (!session.home || !homeStatus.data?.events.length) return [];
+    return [...homeStatus.data.events]
+      .filter(
+        (event) =>
+          event.kind === "input" && (event.status === "queued" || event.status === "preparing"),
+      )
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((event) => ({
+        id: event.id,
+        mode: "followUp" as const,
+        text: event.preview ?? "",
+        ...(event.imageCount ? { imageCount: event.imageCount } : {}),
+        ...(event.referenceCount ? { referenceCount: event.referenceCount } : {}),
+      }));
+  }, [homeStatus.data?.events, session.home]);
+  const queuedItems = useMemo<QueuedInputItem[]>(() => {
+    if (!session.home) return snapshot.queuedInputs;
+    return [...snapshot.queuedInputs, ...homeQueuedItems];
+  }, [homeQueuedItems, session.home, snapshot.queuedInputs]);
+  const queued = queuedItems.length;
+  const promoteQueued = useCallback(
+    (itemId: string) => {
+      void api
+        .promoteQueuedSessionInput(session.id, itemId)
+        .then(() => {
+          if (session.home) homeStatus.refresh();
+        })
+        .catch((error) => showError(i18n._("Unable to steer with queued message"), error));
+    },
+    [homeStatus, i18n, session.home, session.id],
+  );
+  const moveQueued = useCallback(
+    (itemId: string, direction: "up" | "down") => {
+      void api
+        .moveQueuedSessionInput(session.id, itemId, direction)
+        .then(() => {
+          if (session.home) homeStatus.refresh();
+        })
+        .catch((error) => showError(i18n._("Unable to reorder queued message"), error));
+    },
+    [homeStatus, i18n, session.home, session.id],
+  );
+  const cancelQueued = useCallback(
+    (itemId: string) => {
+      void api
+        .cancelQueuedSessionInput(session.id, itemId)
+        .then(() => {
+          if (session.home) homeStatus.refresh();
+        })
+        .catch((error) => showError(i18n._("Unable to cancel queued message"), error));
+    },
+    [homeStatus, i18n, session.home, session.id],
+  );
   useEffect(() => {
     const home = homeStatus.data?.home;
     const observedAt = sessionRef.current.observedAt;
@@ -313,13 +363,6 @@ export function PiChat({
             </Trans>
           </p>
         ) : null}
-        {session.home && queued ? (
-          <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-            {i18n._("{count, plural, one {# message queued} other {# messages queued}}", {
-              count: queued,
-            })}
-          </p>
-        ) : null}
         {session.home && homeError ? (
           <ChatErrorNotice
             message={homeError.error!}
@@ -393,7 +436,11 @@ export function PiChat({
               sessionId={session.id}
               emptyState={emptyHome ? <ChatWelcome agent={agentConfig} /> : undefined}
               onAtBottomChange={setAtBottom}
-              allowQueuedInput={Boolean(session.home)}
+              allowQueuedInput={!session.issueId}
+              queuedInputs={queuedItems}
+              onPromoteQueued={promoteQueued}
+              onMoveQueued={moveQueued}
+              onCancelQueued={cancelQueued}
               canReadFiles={agentConfig.permissions.read}
               canWriteFiles={agentConfig.permissions.write}
               initialReferences={referencesDraftRef.current}
@@ -436,6 +483,8 @@ export function PiChat({
               renderCompletedSecret={renderCompletedSecret}
               scrollResetKey={session.id}
               messages={snapshot.messages}
+              messageEntryIds={snapshot.messageEntryIds}
+              highlightedEntryId={entryAnchor ?? undefined}
               streamingMessage={snapshot.streamingMessage}
               pendingToolCalls={snapshot.pendingToolCalls}
               nestedTools={snapshot.nestedTools}

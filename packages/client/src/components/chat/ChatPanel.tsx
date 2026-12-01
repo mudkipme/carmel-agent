@@ -2,6 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import { useHarnessStore } from "@/store/harness-store";
 import { cn } from "@/lib/utils";
 import { draftStorageKey } from "@/lib/session-draft";
+import { attachWebKitScrollAnchor, isAnchorScrolling } from "@/lib/scroll-anchor";
 import type {
   AgentMessage,
   Api,
@@ -9,13 +10,14 @@ import type {
   Model,
   ThinkingLevel,
 } from "@carmel-agent/shared/pi";
-import type { NestedToolSlot, MessageReference } from "@carmel-agent/shared";
+import type { NestedToolSlot, MessageReference, QueuedInputItem } from "@carmel-agent/shared";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type Ref,
 } from "react";
@@ -23,6 +25,7 @@ import type { PromptOutcome } from "@/lib/remote-agent";
 import { Button } from "@/components/ui/button";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatMessages } from "./ChatMessages";
+import { ComposeQueue } from "./ComposeQueue";
 import { AgentRequestArea } from "./AgentRequestCard";
 
 type ChatPanelProps = {
@@ -35,11 +38,17 @@ type ChatPanelProps = {
   readOnly?: boolean;
   emptyState?: ReactNode;
   allowQueuedInput?: boolean;
+  queuedInputs?: readonly QueuedInputItem[];
+  onPromoteQueued?: (id: string) => void;
+  onMoveQueued?: (id: string, direction: "up" | "down") => void;
+  onCancelQueued?: (id: string) => void;
   onAtBottomChange?: (atBottom: boolean) => void;
   onLoadEarlier?: () => Promise<void>;
   onLoadLatest?: () => Promise<void>;
   scrollResetKey: string;
   messages: AgentMessage[];
+  messageEntryIds?: readonly string[];
+  highlightedEntryId?: string;
   streamingMessage?: AgentMessage;
   pendingToolCalls: ReadonlySet<string>;
   nestedTools?: readonly NestedToolSlot[];
@@ -60,6 +69,7 @@ type ChatPanelProps = {
     text: string,
     images?: ImageContent[],
     references?: MessageReference[],
+    mode?: "followUp" | "steer",
   ) => Promise<PromptOutcome>;
   onAbort: () => void;
   onModelSelect: () => void;
@@ -78,11 +88,17 @@ export function ChatPanel({
   readOnly,
   emptyState,
   allowQueuedInput,
+  queuedInputs,
+  onPromoteQueued,
+  onMoveQueued,
+  onCancelQueued,
   onAtBottomChange,
   onLoadEarlier,
   onLoadLatest,
   scrollResetKey,
   messages,
+  messageEntryIds,
+  highlightedEntryId,
   streamingMessage,
   pendingToolCalls,
   nestedTools,
@@ -110,6 +126,8 @@ export function ChatPanel({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const autoScrollRef = useRef(true);
+  const scrolledAnchorRef = useRef<string | undefined>(undefined);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | undefined>(undefined);
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -122,11 +140,43 @@ export function ChatPanel({
   );
 
   useLayoutEffect(() => {
+    scrolledAnchorRef.current = undefined;
+    if (highlightedEntryId) return;
     autoScrollRef.current = true;
     scrollToBottom();
     const frame = window.requestAnimationFrame(scrollToBottom);
     return () => window.cancelAnimationFrame(frame);
-  }, [scrollResetKey, scrollToBottom]);
+  }, [highlightedEntryId, scrollResetKey, scrollToBottom]);
+
+  useEffect(() => {
+    if (!highlightedEntryId) {
+      scrolledAnchorRef.current = undefined;
+      setActiveHighlightId(undefined);
+      return;
+    }
+    if (scrolledAnchorRef.current === highlightedEntryId) return;
+    setActiveHighlightId(highlightedEntryId);
+    const container = scrollRef.current;
+    if (!container) return;
+    const escaped =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(highlightedEntryId)
+        : highlightedEntryId.replace(/["\\]/g, "\\$&");
+    const target = container.querySelector<HTMLElement>(`[data-entry-id="${escaped}"]`);
+    if (!target) return;
+    scrolledAnchorRef.current = highlightedEntryId;
+    autoScrollRef.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      target.scrollIntoView({ block: "center", behavior: "auto" });
+    });
+    const timer = window.setTimeout(() => {
+      setActiveHighlightId((current) => (current === highlightedEntryId ? undefined : current));
+    }, 2500);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [activeHighlightId, highlightedEntryId, messageEntryIds, messages]);
 
   useEffect(() => {
     const scrollElement = scrollRef.current;
@@ -138,7 +188,15 @@ export function ChatPanel({
     });
     observer.observe(contentElement);
     observer.observe(scrollElement);
-    return () => observer.disconnect();
+    const detachAnchor = attachWebKitScrollAnchor(
+      scrollElement,
+      contentElement,
+      () => !autoScrollRef.current,
+    );
+    return () => {
+      observer.disconnect();
+      detachAnchor();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -161,6 +219,7 @@ export function ChatPanel({
         )}
         onScroll={(event) => {
           const element = event.currentTarget;
+          if (isAnchorScrolling(element)) return;
           const distanceFromBottom =
             element.scrollHeight - element.scrollTop - element.clientHeight;
           autoScrollRef.current = distanceFromBottom < 48;
@@ -216,6 +275,8 @@ export function ChatPanel({
             agentId={agentId}
             sessionId={sessionId}
             messages={messages}
+            messageEntryIds={messageEntryIds}
+            highlightedEntryId={activeHighlightId}
             streamingMessage={streamingMessage}
             pendingToolCalls={pendingToolCalls}
             nestedTools={nestedTools}
@@ -244,6 +305,15 @@ export function ChatPanel({
               emptyState && "px-1 sm:px-5",
             )}
           >
+            {queuedInputs?.length ? (
+              <ComposeQueue
+                items={queuedInputs}
+                canSteer={isStreaming}
+                onPromote={onPromoteQueued}
+                onMove={onMoveQueued}
+                onCancel={onCancelQueued}
+              />
+            ) : null}
             <ChatInput
               draftKey={draftStorageKey(userId, "session", sessionId)}
               agentId={agentId}
@@ -258,7 +328,8 @@ export function ChatPanel({
               leadingActions={inputLeadingActions}
               currentModel={currentModel}
               thinkingLevel={thinkingLevel}
-              isStreaming={allowQueuedInput ? false : isStreaming}
+              isStreaming={isStreaming}
+              allowQueueWhileStreaming={allowQueuedInput}
               initialValue={initialInput}
               onDraftChange={onInputDraftChange}
               onThinkingLevelChange={onThinkingLevelChange}

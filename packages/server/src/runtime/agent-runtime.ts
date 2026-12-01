@@ -1,11 +1,14 @@
 import {
   CompactionEntry,
+  InboxDoc,
   type Extension,
+  type SubmissionId,
   type TaskId,
   type LiveState,
   type InboxState,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
+import type { JsonValue } from "@earendil-works/chord/json";
 import {
   PiRun,
   BACKGROUND_CONTEXT,
@@ -30,10 +33,11 @@ import { resolveModelContext } from "../services/model-context.ts";
 import {
   type AgentRunEvent,
   type PromptInput,
+  type QueuedInputItem,
   type Session,
   getMessageReferences,
 } from "@carmel-agent/shared";
-import type { Api, Model, Models } from "@earendil-works/pi-ai";
+import { clampThinkingLevel, type Api, type Model, type Models } from "@earendil-works/pi-ai";
 import { createAgentError, resolveServerModelRef } from "./model.ts";
 import { loadAgentResources } from "./resources.ts";
 import { classifyAssistantFailure, projectRunEvent } from "./run-events.ts";
@@ -153,12 +157,47 @@ export type SessionRunAddons = {
   onRunSettling?: (session: PiSession, aborted: boolean) => Promise<void>;
 };
 
-const runningConversations = new Map<string, Conversation>();
+const runningSessions = new Map<string, { conversation: Conversation; piSession: PiSession }>();
+
+function projectInboxItems(inbox?: InboxState): QueuedInputItem[] {
+  if (!inbox?.items?.length) return [];
+  const items: QueuedInputItem[] = [];
+  for (const item of inbox.items) {
+    if (item.mode !== "steer" && item.mode !== "followUp") continue;
+    const entryData =
+      item.entry?.data && typeof item.entry.data === "object"
+        ? (item.entry.data as Record<string, unknown>)
+        : undefined;
+    let text = typeof entryData?.carmelDisplayText === "string" ? entryData.carmelDisplayText : "";
+    let imageCount = 0;
+    if (typeof item.content === "string") {
+      if (!text) text = item.content;
+    } else if (Array.isArray(item.content)) {
+      for (const part of item.content) {
+        if (!part || typeof part !== "object") continue;
+        if (part.type === "image") imageCount++;
+        else if (part.type === "text" && typeof part.text === "string" && !text) text = part.text;
+      }
+    }
+    const referenceCount = Array.isArray(entryData?.carmelReferences)
+      ? entryData.carmelReferences.length
+      : 0;
+    items.push({
+      id: String(item.id),
+      mode: item.mode,
+      text: text.replace(/\s+/gu, " ").trim().slice(0, 160),
+      ...(imageCount > 0 ? { imageCount } : {}),
+      ...(referenceCount > 0 ? { referenceCount } : {}),
+    });
+  }
+  return items;
+}
+
 /** Native submission records own steering admission and queue state. */
 export async function steerAgentRun(sessionId: string, text: string) {
-  const conversation = runningConversations.get(sessionId);
-  if (!conversation) return undefined;
-  const submission = await conversation.submit(
+  const active = runningSessions.get(sessionId);
+  if (!active) return undefined;
+  const submission = await active.conversation.submit(
     { type: "input", content: text, whenBusy: "steer" },
     runContext,
   );
@@ -167,6 +206,115 @@ export async function steerAgentRun(sessionId: string, text: string) {
     entryId: record.status === "placed" ? `durable:${record.entry}` : `submission:${submission.id}`,
     pending: record.status === "queued",
   };
+}
+
+export async function queueAgentRunInput(
+  sessionId: string,
+  input: {
+    promptInput: PromptInput;
+    resolvedReferences?: ResolvedReferences;
+    mode: "steer" | "followUp";
+  },
+) {
+  const active = runningSessions.get(sessionId);
+  if (!active) return undefined;
+  const { text, images } = input.promptInput;
+  const hidden = input.resolvedReferences?.context;
+  const content =
+    hidden || images?.length
+      ? [
+          { type: "text" as const, text },
+          ...(hidden ? [{ type: "text" as const, text: hidden }] : []),
+          ...(images ?? []),
+        ]
+      : text;
+  const entry = input.resolvedReferences?.references.length
+    ? {
+        kind: "carmel.referenced-input",
+        data: {
+          carmelDisplayText: text,
+          carmelReferences: input.resolvedReferences.references,
+        } as unknown as JsonValue,
+      }
+    : undefined;
+  try {
+    const submission = await active.conversation.submit(
+      {
+        type: "input",
+        content,
+        ...(entry ? { entry } : {}),
+        whenBusy: input.mode,
+        whenIdle: "reject",
+      },
+      runContext,
+    );
+    const record = await submission.status(runContext);
+    return {
+      id: String(submission.id),
+      mode: input.mode,
+      status: record.status,
+      entryId:
+        record.status === "placed" ? `durable:${record.entry}` : `submission:${submission.id}`,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.name === "ConversationIdle") return undefined;
+    throw error;
+  }
+}
+
+export async function cancelQueuedAgentInput(sessionId: string, submissionId: string) {
+  const active = runningSessions.get(sessionId);
+  const numericId = Number(submissionId);
+  if (!active || !Number.isSafeInteger(numericId) || numericId <= 0) return false;
+  const submission = await active.piSession.native.submission(
+    numericId as SubmissionId,
+    runContext,
+  );
+  if (!submission) return false;
+  return (await submission.abort(runContext)) === "aborted";
+}
+
+export async function promoteQueuedAgentInput(sessionId: string, submissionId: string) {
+  const active = runningSessions.get(sessionId);
+  const numericId = Number(submissionId);
+  if (!active || !Number.isSafeInteger(numericId) || numericId <= 0) return false;
+  return active.conversation.commit(async (tx) => {
+    const inbox = await tx.doc(InboxDoc, active.conversation.id);
+    const item = inbox.items.find(
+      (entry) => entry.id === (numericId as SubmissionId) && entry.mode === "followUp",
+    );
+    if (!item || item.mode !== "followUp") return false;
+    item.mode = "steer";
+    return true;
+  }, runContext);
+}
+
+export async function reorderQueuedAgentInput(
+  sessionId: string,
+  submissionId: string,
+  direction: "up" | "down",
+) {
+  const active = runningSessions.get(sessionId);
+  const numericId = Number(submissionId);
+  if (!active || !Number.isSafeInteger(numericId) || numericId <= 0) return false;
+  return active.conversation.commit(async (tx) => {
+    const inbox = await tx.doc(InboxDoc, active.conversation.id);
+    const inputIndices = inbox.items.flatMap((entry, index) =>
+      entry.mode === "steer" || entry.mode === "followUp" ? [index] : [],
+    );
+    const pos = inputIndices.findIndex(
+      (index) => inbox.items[index]?.id === (numericId as SubmissionId),
+    );
+    const neighborPos = pos + (direction === "up" ? -1 : 1);
+    if (pos < 0 || neighborPos < 0 || neighborPos >= inputIndices.length) return false;
+    const a = inputIndices[pos]!;
+    const b = inputIndices[neighborPos]!;
+    const current = inbox.items[a]!;
+    const neighbor = inbox.items[b]!;
+    inbox.items[a] = neighbor;
+    inbox.items[b] = current;
+    return true;
+  }, runContext);
 }
 
 /** Everything the run body and its finalization share, fixed at run startup. */
@@ -312,24 +460,40 @@ async function startAgentRun(context: AgentRun) {
       contribCtx,
     });
     const { conversation, tools, resources } = opened;
-    runningConversations.set(session.id, conversation);
+    runningSessions.set(session.id, { conversation, piSession });
     harness = opened.harness;
     abort.attach(conversation);
+    let lastQueueKey = "[]";
+    const emitQueueIfChanged = (inbox?: InboxState) => {
+      const items = projectInboxItems(inbox);
+      const nextKey = JSON.stringify(items);
+      if (nextKey === lastQueueKey) return;
+      lastQueueKey = nextKey;
+      emitRunEvent(run, { type: "queue_update", items });
+    };
     unsubscribe = harness.observe((event: RunChange) => {
-      if (!abort.requested && event.type === "state")
+      if (!abort.requested && event.type === "state") {
+        const inbox = event.value.docs["pi.inbox"] as InboxState | undefined;
         context.sessionAddons?.onQueueUpdate?.(
-          ((event.value.docs["pi.inbox"] as InboxState | undefined)?.items ?? []).map(
-            (item) => `submission:${item.id}`,
-          ),
+          (inbox?.items ?? []).map((item) => `submission:${item.id}`),
         );
+        emitQueueIfChanged(inbox);
+      }
       retry.observe(event);
       contextReporter.observe(event);
       if (event.type === "message_end" && event.entry.model?.[0]?.role === "assistant") {
         const message = event.entry.model[0];
         const failure = contextReporter.lastTurnFailure;
+        const hasOutput = message.content.some(
+          (part) =>
+            (part.type === "text" && part.text.trim().length > 0) ||
+            part.type === "toolCall" ||
+            (part as { type: string }).type === "image",
+        );
         outcome.recordTurnEnd({
           stopReason: message.stopReason,
           detail: failure ? formatTurnFailure(failure) : message.errorMessage,
+          empty: message.stopReason === "stop" && !hasOutput,
         });
       }
       // Every event is a sign of life; only finished tool calls count against
@@ -350,6 +514,7 @@ async function startAgentRun(context: AgentRun) {
             : {}),
         });
     });
+    emitQueueIfChanged(harness.snapshot.docs["pi.inbox"] as InboxState | undefined);
     contextReporter.observe({ type: "state", value: harness.snapshot, ops: [] });
     // Catches what events cannot: a provider connection that opened and went
     // quiet, or a bash command the model launched without a timeout.
@@ -429,6 +594,7 @@ async function startAgentRun(context: AgentRun) {
         prepared.promptInput.text,
         prepared.promptInput.images,
       );
+      if (!abort.requested && !guard.stop) await harness.resume(runContext);
     }
     // Checked before the retry-abandonment test: a guard stop aborts mid-turn,
     // which is a plausible way to leave a retry unpersisted, and the guard is
@@ -440,7 +606,7 @@ async function startAgentRun(context: AgentRun) {
     await reportRunFailure(context, { log, retry, error });
   } finally {
     if (guardTimer) clearInterval(guardTimer);
-    runningConversations.delete(session.id);
+    runningSessions.delete(session.id);
     if (piSession && context.sessionAddons?.onRunSettling) {
       try {
         await context.sessionAddons.onRunSettling(piSession, abort.requested);
@@ -941,9 +1107,13 @@ async function persistSessionRun(
   // Messages are persisted incrementally during the run. Commit the session
   // record only if it still has the revision leased at run startup, so a stale
   // run can never overwrite a newer mutation that bypassed the HTTP lease.
+  const persistedThinkingLevel =
+    clampThinkingLevel(patch.model, session.thinkingLevel) === patch.thinkingLevel
+      ? session.thinkingLevel
+      : patch.thinkingLevel;
   const committedRevision = commitSessionAtRevision(session.id, session.revision, {
     modelRefId: patch.modelRefId,
-    thinkingLevel: patch.thinkingLevel,
+    thinkingLevel: persistedThinkingLevel,
     updatedAt: now(),
   });
   if (committedRevision === undefined) {

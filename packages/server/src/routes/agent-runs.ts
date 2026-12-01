@@ -8,9 +8,21 @@ import {
   jsonBody,
   success,
 } from "../openapi/routes.ts";
-import { AgentRunRequestSchema, SessionConnectionSchema } from "../openapi/schemas.ts";
+import {
+  AgentRunRequestSchema,
+  SessionConnectionSchema,
+  SessionQueueInputRequestSchema,
+  SessionQueueMoveRequestSchema,
+} from "../openapi/schemas.ts";
 import { HomeError, sessionHome } from "../services/agent-homes.ts";
-import { admitHomeInput, dispatchHome, stopHome } from "../services/home-events.ts";
+import {
+  admitHomeInput,
+  cancelQueuedHomeInput,
+  dispatchHome,
+  moveQueuedHomeInput,
+  promoteQueuedHomeInput,
+  stopHome,
+} from "../services/home-events.ts";
 import { type ActiveAgentRunSummary, type PromptInput } from "@carmel-agent/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { type Context } from "hono";
@@ -20,8 +32,12 @@ import { agentHomes, collaborations, sessions } from "../db/schema.ts";
 import {
   abortAgentRun,
   admitAgentRun,
+  cancelQueuedAgentInput,
   getActiveAgentRunForSession,
   normalizePromptInput,
+  promoteQueuedAgentInput,
+  queueAgentRunInput,
+  reorderQueuedAgentInput,
 } from "../runtime/agent-runtime.ts";
 import {
   createActiveAgentRun,
@@ -290,6 +306,174 @@ export function createAgentRunRoutes() {
           .run();
       c.header("x-agent-run-id", run.runId);
       return c.json({ runId: run.runId }, 200);
+    },
+  );
+
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/sessions/{id}/queue",
+      operationId: "queueSessionInput",
+      tags: ["Runs"],
+      request: {
+        params: z.object({ id: z.string() }),
+        body: jsonBody(SessionQueueInputRequestSchema),
+      },
+      responses: {
+        200: json(z.object({ id: z.string(), mode: z.enum(["steer", "followUp"]) })),
+        400: error,
+        404: error,
+        409: error,
+      },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const session = db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, c.req.param("id")))
+        .get();
+      if (!session || session.userId !== userId)
+        return c.json({ error: "Session not found." }, 404);
+      if (session.issueId) return c.json({ error: "Send updates from the issue." }, 409);
+      const agent = readVisibleAgent(userId, session.agentId);
+      if (!agent) return c.json({ error: "Agent not found." }, 404);
+      if (blockingUserRequest(session.id))
+        return c.json(
+          { error: "Respond to the pending request before sending another message." },
+          409,
+        );
+      if (!getActiveAgentRunForSession(userId, session.id))
+        return c.json({ error: "Session does not have an active run." }, 409);
+
+      const body = c.req.valid("json");
+      let promptInput: PromptInput | undefined;
+      let resolvedReferences: ResolvedReferences | undefined;
+      try {
+        promptInput = normalizePromptInput(body.promptInput);
+        if (!promptInput) return c.json({ error: "A message is required." }, 400);
+        if (promptInput.references?.length)
+          resolvedReferences = await resolvePromptReferences(
+            userId,
+            agent,
+            session.id,
+            promptInput.references,
+          );
+      } catch (err) {
+        return c.json({ error: errorMessage(err) }, 400);
+      }
+
+      const queued = await queueAgentRunInput(session.id, {
+        promptInput,
+        resolvedReferences,
+        mode: body.mode,
+      });
+      if (!queued) return c.json({ error: "Session does not have an active run." }, 409);
+      return c.json({ id: queued.id, mode: queued.mode }, 200);
+    },
+  );
+
+  route.openapi(
+    createRoute({
+      method: "delete",
+      path: "/sessions/{id}/queue/{itemId}",
+      operationId: "cancelQueuedSessionInput",
+      tags: ["Runs"],
+      request: { params: z.object({ id: z.string(), itemId: z.string() }) },
+      responses: { 200: success, 404: error, 409: error },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const session = db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, c.req.param("id")))
+        .get();
+      if (!session || session.userId !== userId)
+        return c.json({ error: "Session not found." }, 404);
+      const itemId = c.req.param("itemId");
+      const cancelled = sessionHome(session.id)
+        ? cancelQueuedHomeInput(session.id, itemId) ||
+          (await cancelQueuedAgentInput(session.id, itemId))
+        : await cancelQueuedAgentInput(session.id, itemId);
+      if (!cancelled) return c.json({ error: "Queued message is no longer pending." }, 409);
+      return c.json({ ok: true }, 200);
+    },
+  );
+
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/sessions/{id}/queue/{itemId}/promote",
+      operationId: "promoteQueuedSessionInput",
+      tags: ["Runs"],
+      request: { params: z.object({ id: z.string(), itemId: z.string() }) },
+      responses: { 200: success, 404: error, 409: error },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const session = db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, c.req.param("id")))
+        .get();
+      if (!session || session.userId !== userId)
+        return c.json({ error: "Session not found." }, 404);
+      const agent = readVisibleAgent(userId, session.agentId);
+      if (!agent) return c.json({ error: "Agent not found." }, 404);
+      const itemId = c.req.param("itemId");
+      let promoted = false;
+      if (sessionHome(session.id)) {
+        promoted = await promoteQueuedHomeInput(session.id, itemId, async (rawPrompt) => {
+          const promptInput = normalizePromptInput(rawPrompt);
+          if (!promptInput) return undefined;
+          const resolvedReferences = promptInput.references?.length
+            ? await resolvePromptReferences(userId, agent, session.id, promptInput.references)
+            : undefined;
+          return queueAgentRunInput(session.id, {
+            promptInput,
+            resolvedReferences,
+            mode: "steer",
+          });
+        });
+        if (!promoted) promoted = await promoteQueuedAgentInput(session.id, itemId);
+      } else {
+        promoted = await promoteQueuedAgentInput(session.id, itemId);
+      }
+      if (!promoted) return c.json({ error: "Queued message cannot be steered now." }, 409);
+      return c.json({ ok: true }, 200);
+    },
+  );
+
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/sessions/{id}/queue/{itemId}/move",
+      operationId: "moveQueuedSessionInput",
+      tags: ["Runs"],
+      request: {
+        params: z.object({ id: z.string(), itemId: z.string() }),
+        body: jsonBody(SessionQueueMoveRequestSchema),
+      },
+      responses: { 200: success, 404: error, 409: error },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const session = db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, c.req.param("id")))
+        .get();
+      if (!session || session.userId !== userId)
+        return c.json({ error: "Session not found." }, 404);
+      const itemId = c.req.param("itemId");
+      const { direction } = c.req.valid("json");
+      const moved = sessionHome(session.id)
+        ? moveQueuedHomeInput(session.id, itemId, direction) ||
+          (await reorderQueuedAgentInput(session.id, itemId, direction))
+        : await reorderQueuedAgentInput(session.id, itemId, direction);
+      if (!moved) return c.json({ error: "Queued message could not be reordered." }, 409);
+      return c.json({ ok: true }, 200);
     },
   );
 

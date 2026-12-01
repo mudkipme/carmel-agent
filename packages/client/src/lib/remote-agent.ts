@@ -188,24 +188,44 @@ export class RemoteAgent {
     input: string | AgentMessage | AgentMessage[],
     images?: ImageContent[],
     references?: PromptInput["references"],
+    mode?: "followUp" | "steer",
   ): Promise<PromptOutcome> {
-    if (this.abortController && !this.config.home)
-      throw new Error(i18n._("Agent is already processing."));
     const promptInput = normalizePromptInput(input, images);
     if (promptInput && references?.length) promptInput.references = references;
-    const pendingMessage: PendingMessage | undefined = promptInput
-      ? {
-          message: {
-            role: "user" as const,
-            content: [
-              { type: "text" as const, text: promptInput.text },
-              ...(promptInput.images ?? []),
-            ],
-            timestamp: Date.now(),
-            references: promptInput.references,
-          },
+    if (this.abortController && promptInput) {
+      if (!this.config.home || mode === "steer") {
+        try {
+          await api.queueSessionInput(this.config.sessionId, promptInput, mode ?? "followUp");
+          return { status: "accepted" };
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409 && !this.abortController) {
+            // The active run finished before the queue request landed; send normally.
+          } else if (this.config.home && error instanceof ApiError && error.status === 409) {
+            // Home run ended mid-request; fall through to durable Home queue.
+          } else {
+            this.fail(error);
+            return { status: "rejected", error: errorMessage(error) };
+          }
         }
-      : undefined;
+      }
+    } else if (this.abortController && !this.config.home) {
+      throw new Error(i18n._("Agent is already processing."));
+    }
+    const showOptimistic = Boolean(promptInput) && !(this.config.home && this.isStreaming);
+    const pendingMessage: PendingMessage | undefined =
+      showOptimistic && promptInput
+        ? {
+            message: {
+              role: "user" as const,
+              content: [
+                { type: "text" as const, text: promptInput.text },
+                ...(promptInput.images ?? []),
+              ],
+              timestamp: Date.now(),
+              references: promptInput.references,
+            },
+          }
+        : undefined;
     if (pendingMessage) {
       this.state.pendingMessages = [...this.state.pendingMessages, pendingMessage];
       this.notify();
@@ -412,6 +432,7 @@ export class RemoteAgent {
     this.abortController = controller;
     this.isStreaming = true;
     applyLiveProgress(this.state, progress?.live);
+    this.state.queuedInputs = progress?.queuedInputs ?? [];
     this.state.errorMessage = progress?.errorMessage;
     // Re-derived by every run: the new one may be on a different model, which is
     // the usual way this condition gets fixed.
@@ -434,6 +455,7 @@ export class RemoteAgent {
     this.state.streamingMessage = undefined;
     this.state.pendingToolCalls = new Set();
     this.state.nestedTools = [];
+    this.state.queuedInputs = [];
     this.abortController = undefined;
     this.runId = undefined;
     this.detachRequested = false;
