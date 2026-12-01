@@ -154,6 +154,8 @@ export const sessionsApi = {
     call("ensureAgentHome", { path: { agentId } }),
   resetHome: (agentId: string): Promise<{ ok: boolean }> =>
     call("resetAgentHome", { path: { agentId } }),
+  clearHome: (agentId: string): Promise<{ ok: boolean }> =>
+    call("clearAgentHome", { path: { agentId } }),
   homeMemory: (
     agentId: string,
     query = "",

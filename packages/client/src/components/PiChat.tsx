@@ -1,11 +1,12 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { PlayIcon, PlusIcon, SquareIcon } from "lucide-react";
+import { EraserIcon, PlayIcon, PlusIcon, SquareIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { TaskSubtasks } from "@/components/tasks/TaskSubtasks";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { confirmAction } from "@/lib/action-dialogs";
 import { errorMessage, showError } from "@/lib/errors";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -233,6 +234,22 @@ export function PiChat({
       .then(() => agent?.refreshConnection())
       .catch((error) => showError(i18n._("Unable to start a new context"), error));
   };
+  const clearConversation = async () => {
+    if (
+      !(await confirmAction({
+        title: i18n._("Clear Home history?"),
+        description: i18n._(
+          "This removes the conversation history from Home. Saved memory, tasks, and schedules are kept.",
+        ),
+        actionLabel: i18n._("Clear history"),
+      }))
+    )
+      return;
+    await api
+      .clearHome(agentConfig.id)
+      .then(() => agent?.refreshConnection())
+      .catch((error) => showError(i18n._("Unable to clear history"), error));
+  };
 
   const homeActions = session.home ? (
     <>
@@ -262,6 +279,17 @@ export function PiChat({
         <Button size="sm" variant="ghost" disabled={homeBusy} onClick={startNewContext}>
           <PlusIcon data-icon="inline-start" />
           <Trans>New context</Trans>
+        </Button>
+      ) : null}
+      {!emptyHome ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={homeBusy}
+          onClick={() => void clearConversation()}
+        >
+          <EraserIcon data-icon="inline-start" />
+          <Trans>Clear history</Trans>
         </Button>
       ) : null}
     </>
@@ -429,6 +457,13 @@ export function PiChat({
                             icon: PlusIcon,
                             disabled: homeBusy,
                             onSelect: startNewContext,
+                          },
+                          {
+                            name: "clear",
+                            label: i18n._("Clear history"),
+                            icon: EraserIcon,
+                            disabled: homeBusy,
+                            onSelect: () => void clearConversation(),
                           },
                           {
                             name: "stop",

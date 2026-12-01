@@ -1,5 +1,5 @@
 import { imBindings, imIntegrations } from "../db/im-schema.ts";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { agentHomes, homeEvents, homeMemoryCaptures, sessions } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
@@ -9,7 +9,7 @@ import {
   resolveSupportedThinkingLevel,
 } from "./agent-access.ts";
 import { insertSession } from "./session-launch.ts";
-import { withPiSession, hasPendingPiSessionWork } from "./pi-session-storage.ts";
+import { withPiSession, hasPendingPiSessionWork, navigatePiSession } from "./pi-session-storage.ts";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
 import { blockingUserRequest } from "./user-requests.ts";
@@ -85,41 +85,30 @@ export function ensureHome(userId: string, agentId: string) {
   });
 }
 
-export async function resetHome(userId: string, agentId: string) {
-  const home = readHome(userId, agentId);
-  if (!home) throw new HomeError("Home not found.", 404);
+async function assertHomeIdle(userId: string, sessionId: string, message: string) {
   if (
     db
       .select()
       .from(homeEvents)
       .where(
         and(
-          eq(homeEvents.sessionId, home.sessionId),
+          eq(homeEvents.sessionId, sessionId),
           inArray(homeEvents.status, ["preparing", "queued"]),
         ),
       )
       .get() ||
-    getActiveAgentRunForSession(userId, home.sessionId) ||
-    blockingUserRequest(home.sessionId) ||
-    (await hasPendingPiSessionWork(home.sessionId))
+    getActiveAgentRunForSession(userId, sessionId) ||
+    blockingUserRequest(sessionId) ||
+    (await hasPendingPiSessionWork(sessionId))
   )
-    throw new HomeError("Finish or stop the current reply before starting a new context.");
-  await withPiSession(home.sessionId, async (pi) => {
-    if (getActiveAgentRunForSession(userId, home.sessionId))
-      throw new HomeError("Finish the current reply first.");
-    await pi.conversation.reset(undefined, BACKGROUND_CONTEXT);
-    await pi.conversation.submit(
-      {
-        type: "write",
-        entry: { kind: "carmel.notice", data: { text: "New context", timestamp: now() } },
-      },
-      BACKGROUND_CONTEXT,
-    );
-  });
+    throw new HomeError(message);
+}
+
+function retirePendingCaptures(sessionId: string) {
   const doneEventIds = db
     .select({ id: homeEvents.id })
     .from(homeEvents)
-    .where(and(eq(homeEvents.sessionId, home.sessionId), eq(homeEvents.status, "done")))
+    .where(and(eq(homeEvents.sessionId, sessionId), eq(homeEvents.status, "done")))
     .all()
     .map((row) => row.id);
   if (doneEventIds.length) {
@@ -133,12 +122,59 @@ export async function resetHome(userId: string, agentId: string) {
       )
       .run();
   }
+}
+
+function touchSession(sessionId: string) {
   db.update(sessions)
     .set({
-      revision:
-        db.select().from(sessions).where(eq(sessions.id, home.sessionId)).get()!.revision + 1,
+      revision: db.select().from(sessions).where(eq(sessions.id, sessionId)).get()!.revision + 1,
       updatedAt: now(),
     })
-    .where(eq(sessions.id, home.sessionId))
+    .where(eq(sessions.id, sessionId))
     .run();
+}
+
+export async function resetHome(userId: string, agentId: string) {
+  const home = readHome(userId, agentId);
+  if (!home) throw new HomeError("Home not found.", 404);
+  await assertHomeIdle(
+    userId,
+    home.sessionId,
+    "Finish or stop the current reply before starting a new context.",
+  );
+  await withPiSession(home.sessionId, async (pi) => {
+    if (getActiveAgentRunForSession(userId, home.sessionId))
+      throw new HomeError("Finish the current reply first.");
+    await pi.conversation.reset(undefined, BACKGROUND_CONTEXT);
+    await pi.conversation.submit(
+      {
+        type: "write",
+        entry: { kind: "carmel.notice", data: { text: "New context", timestamp: now() } },
+      },
+      BACKGROUND_CONTEXT,
+    );
+  });
+  retirePendingCaptures(home.sessionId);
+  touchSession(home.sessionId);
+}
+
+export async function clearHome(userId: string, agentId: string) {
+  const home = readHome(userId, agentId);
+  if (!home) throw new HomeError("Home not found.", 404);
+  await assertHomeIdle(
+    userId,
+    home.sessionId,
+    "Finish or stop the current reply before clearing the conversation.",
+  );
+  await withPiSession(home.sessionId, async (pi) => {
+    if (getActiveAgentRunForSession(userId, home.sessionId))
+      throw new HomeError("Finish the current reply first.");
+    await navigatePiSession(pi, null);
+  });
+  retirePendingCaptures(home.sessionId);
+  db.update(homeEvents)
+    .set({ errorDismissedAt: now() })
+    .where(and(eq(homeEvents.sessionId, home.sessionId), isNull(homeEvents.errorDismissedAt)))
+    .run();
+  touchSession(home.sessionId);
 }

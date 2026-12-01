@@ -2505,6 +2505,14 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["OK"];
   };
+  clearAgentHome: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
+  };
   sendHomeMessage: {
     path: {
       agentId: string;
@@ -2868,6 +2876,7 @@ export const apiRoutes = {
   ensureAgentHome: { method: "POST", path: "/api/agents/{agentId}/home" },
   dismissAgentHomeError: { method: "POST", path: "/api/agents/{agentId}/home/events/{eventId}/dismiss" },
   resetAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/reset" },
+  clearAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/clear" },
   sendHomeMessage: { method: "POST", path: "/api/agents/{agentId}/home/messages" },
   stopAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/stop" },
   getHomeMemory: { method: "GET", path: "/api/agents/{agentId}/home/memory" },

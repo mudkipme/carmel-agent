@@ -279,11 +279,14 @@ test("the workspace .env is parsed into exec variables", () => {
       join(dir, ".env"),
       '# comment\nPLAIN=one\nexport QUOTED="two words"\nMULTI="a\nb"\n',
     );
-    assert.deepEqual(readWorkspaceDotEnv(dir), {
-      PLAIN: "one",
-      QUOTED: "two words",
-      MULTI: "a\nb",
-    });
+    assert.deepEqual(
+      { ...readWorkspaceDotEnv(dir) },
+      {
+        PLAIN: "one",
+        QUOTED: "two words",
+        MULTI: "a\nb",
+      },
+    );
   });
 });
 

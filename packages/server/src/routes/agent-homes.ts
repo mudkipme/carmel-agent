@@ -12,7 +12,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { agentRunRequestSchema } from "@carmel-agent/shared";
 import { z } from "zod";
 import type { AuthVariables } from "../auth.ts";
-import { ensureHome, HomeError, readHome, resetHome } from "../services/agent-homes.ts";
+import { clearHome, ensureHome, HomeError, readHome, resetHome } from "../services/agent-homes.ts";
 import { readSessionSnapshot } from "../services/session-snapshot.ts";
 
 export function createHomeRoutes() {
@@ -262,6 +262,21 @@ export function createHomeRoutes() {
     }),
     async (c) => {
       await resetHome(c.get("user").id, c.req.param("agentId"));
+      return c.json({ ok: true }, 200);
+    },
+  );
+  route.openapi(
+    createRoute({
+      method: "post",
+      path: "/agents/{agentId}/home/clear",
+      operationId: "clearAgentHome",
+      tags: ["Agents"],
+      summary: "Clear Home conversation history while keeping memory and background work",
+      request: { params: z.object({ agentId: z.string() }) },
+      responses: { 200: success, 400: error, 404: error, 409: error },
+    }),
+    async (c) => {
+      await clearHome(c.get("user").id, c.req.param("agentId"));
       return c.json({ ok: true }, 200);
     },
   );

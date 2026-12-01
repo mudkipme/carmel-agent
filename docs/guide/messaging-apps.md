@@ -50,6 +50,7 @@ Images are limited to 10 MB each and five per message. Files, voice, video, and 
 | Command   | What it does                                                                              |
 | --------- | ----------------------------------------------------------------------------------------- |
 | `/new`    | Start a fresh Home context, keeping history, memory, and background work.                 |
+| `/clear`  | Clear Home history, keeping memory and background work.                                   |
 | `/stop`   | Stop the current Home reply and clear pending messages. Tasks and schedules keep running. |
 | `/status` | Show the connection, Home reply state, and message queue.                                 |
 | `/web`    | Get a link to Home on the web. Requires `CARMEL_PUBLIC_URL` for an absolute link.         |

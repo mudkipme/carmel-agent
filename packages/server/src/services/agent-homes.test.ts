@@ -6,7 +6,7 @@ import { db, initialize } from "../db/index.ts";
 import { agents, modelRefs, sessions, users } from "../db/schema.ts";
 import { imBindings, imIntegrations } from "../db/im-schema.ts";
 import { createProviderConfig, createSession, createUser, userMessage } from "../test-support.ts";
-import { ensureHome, resetHome } from "./agent-homes.ts";
+import { clearHome, ensureHome, resetHome } from "./agent-homes.ts";
 import { replacePiSessionMessages } from "./pi-session-storage.ts";
 import { readSessionSnapshot } from "./session-snapshot.ts";
 import { createSessionRoutes } from "../routes/sessions.ts";
@@ -109,4 +109,23 @@ test("history pages have no gaps and reset preserves readable history", async ()
   const reset = (await readSessionSnapshot(fixture.userId, home.sessionId))!;
   assert.ok(reset.messages.some((message) => message.role === "user"));
   assert.equal(reset.messages.at(-1)?.role, "homeNotice");
+});
+
+test("clear empties Home history and keeps the same session", async () => {
+  const fixture = createSession();
+  const home = ensureHome(fixture.userId, fixture.agentId);
+  await replacePiSessionMessages(home.sessionId, [userMessage("forget this exchange")]);
+  const revision = db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.id, home.sessionId))
+    .get()!.revision;
+  await clearHome(fixture.userId, fixture.agentId);
+  const cleared = (await readSessionSnapshot(fixture.userId, home.sessionId))!;
+  assert.deepEqual(cleared.messages, []);
+  assert.equal(cleared.olderCursor, undefined);
+  assert.equal(ensureHome(fixture.userId, fixture.agentId).sessionId, home.sessionId);
+  assert.ok(
+    db.select().from(sessions).where(eq(sessions.id, home.sessionId)).get()!.revision > revision,
+  );
 });

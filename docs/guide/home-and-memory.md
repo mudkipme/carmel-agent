@@ -11,9 +11,10 @@ Open **Home** in the agent navigation. Home loads history page by page, so it st
 ![A Home conversation in which the agent drafts a first-day agenda for a team offsite as a table](/screenshots/home.webp){.screenshot}
 
 - **New context** starts a fresh model context while keeping the history, saved memory, and background work. Use it when a topic is finished. Finish or stop the current reply first.
+- **Clear history** removes the conversation history and starts an empty Home. Saved memory, tasks, schedules, and messaging app connections stay. Finish or stop the current reply first.
 - **Stop Home** stops the current reply and clears pending messages, across the web and messaging apps. Tasks and schedules keep running. Automated Home replies stay paused until you send another message.
 
-Both are in the command palette (<kbd>/</kbd> in an empty composer). Messaging apps offer them as `/new` and `/stop`.
+All three are in the command palette (<kbd>/</kbd> in an empty composer). Messaging apps offer them as `/new`, `/clear`, and `/stop`.
 
 Home is a coordinator. For multi-step investigation, implementation, or broad verification, ask it to create a [task](/guide/tasks) — results come back to Home with a link to the evidence. Home can also create, queue, update, and stop tasks for you.
 

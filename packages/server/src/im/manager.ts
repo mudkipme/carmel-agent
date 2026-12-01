@@ -1,4 +1,4 @@
-import { readHome, resetHome } from "../services/agent-homes.ts";
+import { clearHome, readHome, resetHome } from "../services/agent-homes.ts";
 import {
   admitHomeInput,
   dispatchHome,
@@ -72,7 +72,9 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
   const inboxId = id("im_input");
   const home = readHome(integration.userId, integration.agentId);
   const queued = home ? queuedHomeInputs(home.sessionId) : 0;
-  const control = ["help", "status", "web", "new", "stop", "start", "pair"].includes(command ?? "");
+  const control = ["help", "status", "web", "new", "clear", "stop", "start", "pair"].includes(
+    command ?? "",
+  );
   const tooLarge = event.text.length > 100_000 || event.imageKeys.length > 5;
   let admissionError: string | undefined;
   const inserted = db.transaction(() => {
@@ -127,7 +129,7 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
     case "start":
     case "pair":
       reply(
-        "Talk here or in Carmel: both use Home.\n/new — new context, retain history and jobs\n/stop — stop Home and clear pending messages across channels\n/status — connection and Home queue\n/web — open Home\n/help — commands",
+        "Talk here or in Carmel: both use Home.\n/new — new context, retain history and jobs\n/clear — clear Home history, retain memory and jobs\n/stop — stop Home and clear pending messages across channels\n/status — connection and Home queue\n/web — open Home\n/help — commands",
       );
       return;
     case "stop":
@@ -156,6 +158,20 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
           );
         } catch (error) {
           reply(errorMessage(error, "Cannot reset Home."));
+        }
+      }
+      return;
+    case "clear":
+      if (active || queued)
+        reply(
+          "Finish or stop the current Home reply and pending messages before clearing history.",
+        );
+      else {
+        try {
+          if (home) await clearHome(integration.userId, integration.agentId);
+          reply("Home history cleared. Saved memory and background jobs are retained.");
+        } catch (error) {
+          reply(errorMessage(error, "Cannot clear Home."));
         }
       }
       return;

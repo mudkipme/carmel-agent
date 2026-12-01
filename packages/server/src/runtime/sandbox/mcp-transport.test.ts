@@ -150,75 +150,82 @@ test(
   },
 );
 
-test("Docker stdio attach preserves upgrade bytes and starts an exec without a TTY", async () => {
-  const { createServer } = await import("node:http");
-  const { mkdtemp, rm } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const { attachExecStdio } = await import("./runtime-client.ts");
-  const directory = await mkdtemp(join(tmpdir(), "carmel-mcp-socket-"));
-  const path = join(directory, "podman.sock");
-  const previous = process.env.CARMEL_PODMAN_SOCKET;
-  process.env.CARMEL_PODMAN_SOCKET = path;
-  let createBody: unknown;
-  let startBody: unknown;
-  let channel: Duplex | undefined;
-  const daemon = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    createBody = JSON.parse(Buffer.concat(chunks).toString());
-    response.writeHead(201, { "content-type": "application/json" });
-    response.end('{"Id":"fixture-exec"}');
-  });
-  daemon.on("upgrade", (request, socket, head) => {
-    channel = socket;
-    let pending = head;
-    const length = Number(request.headers["content-length"]);
-    const receive = (chunk: Buffer) => {
-      pending = Buffer.concat([pending, chunk]);
-      if (pending.length < length) return;
-      startBody = JSON.parse(pending.subarray(0, length).toString());
-      socket.off("data", receive);
-      socket.write(
-        Buffer.concat([
-          Buffer.from(
-            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n",
-          ),
-          frame(1, '{"jsonrpc":"2.0","method":"fixture-ready"}\n'),
-        ]),
-      );
-    };
-    socket.on("data", receive);
-    receive(Buffer.alloc(0));
-  });
-  await new Promise<void>((resolve) => daemon.listen(path, resolve));
-  let transport: SandboxMcpTransport | undefined;
-  try {
-    const spec = { cmd: ["node", "server.js"], workingDir: "/workspace", env: ["TOKEN=fixture"] };
-    const attached = await attachExecStdio("fixture-container", spec);
-    transport = new SandboxMcpTransport(
-      async () => attached.socket,
-      () => {},
-    );
-    const message = new Promise<JsonRpcMessage>((resolve) => transport!.onMessage(resolve));
-    await transport.start();
-    assert.deepEqual(await message, { jsonrpc: "2.0", method: "fixture-ready" });
-    assert.deepEqual(createBody, {
-      AttachStdin: true,
-      AttachStdout: true,
-      AttachStderr: true,
-      Tty: false,
-      Cmd: spec.cmd,
-      WorkingDir: spec.workingDir,
-      Env: spec.env,
+test(
+  "Docker stdio attach preserves upgrade bytes and starts an exec without a TTY",
+  { timeout: 10_000 },
+  async () => {
+    const { createServer } = await import("node:http");
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { attachExecStdio } = await import("./runtime-client.ts");
+    const directory = await mkdtemp(join(tmpdir(), "carmel-mcp-socket-"));
+    const path = join(directory, "podman.sock");
+    const previous = process.env.CARMEL_PODMAN_SOCKET;
+    process.env.CARMEL_PODMAN_SOCKET = path;
+    let createBody: unknown;
+    let startBody: unknown;
+    let channel: Duplex | undefined;
+    const daemon = createServer(async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      createBody = JSON.parse(Buffer.concat(chunks).toString());
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end('{"Id":"fixture-exec"}');
     });
-    assert.deepEqual(startBody, { Detach: false, Tty: false });
-  } finally {
-    await transport?.close();
-    channel?.destroy();
-    await new Promise<void>((resolve) => daemon.close(() => resolve()));
-    if (previous === undefined) delete process.env.CARMEL_PODMAN_SOCKET;
-    else process.env.CARMEL_PODMAN_SOCKET = previous;
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+    daemon.on("upgrade", (request, socket, head) => {
+      channel = socket;
+      let pending = head;
+      const length = Number(request.headers["content-length"]);
+      const receive = (chunk: Buffer) => {
+        pending = Buffer.concat([pending, chunk]);
+        if (pending.length < length) return;
+        startBody = JSON.parse(pending.subarray(0, length).toString());
+        socket.off("data", receive);
+        request.off("data", receive);
+        socket.write(
+          Buffer.concat([
+            Buffer.from(
+              "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n",
+            ),
+            frame(1, '{"jsonrpc":"2.0","method":"fixture-ready"}\n'),
+          ]),
+        );
+      };
+      // Node 26+ delivers an upgrade request's body on the request stream instead of the socket.
+      socket.on("data", receive);
+      request.on("data", receive);
+      receive(Buffer.alloc(0));
+    });
+    await new Promise<void>((resolve) => daemon.listen(path, resolve));
+    let transport: SandboxMcpTransport | undefined;
+    try {
+      const spec = { cmd: ["node", "server.js"], workingDir: "/workspace", env: ["TOKEN=fixture"] };
+      const attached = await attachExecStdio("fixture-container", spec);
+      transport = new SandboxMcpTransport(
+        async () => attached.socket,
+        () => {},
+      );
+      const message = new Promise<JsonRpcMessage>((resolve) => transport!.onMessage(resolve));
+      await transport.start();
+      assert.deepEqual(await message, { jsonrpc: "2.0", method: "fixture-ready" });
+      assert.deepEqual(createBody, {
+        AttachStdin: true,
+        AttachStdout: true,
+        AttachStderr: true,
+        Tty: false,
+        Cmd: spec.cmd,
+        WorkingDir: spec.workingDir,
+        Env: spec.env,
+      });
+      assert.deepEqual(startBody, { Detach: false, Tty: false });
+    } finally {
+      await transport?.close();
+      channel?.destroy();
+      await new Promise<void>((resolve) => daemon.close(() => resolve()));
+      if (previous === undefined) delete process.env.CARMEL_PODMAN_SOCKET;
+      else process.env.CARMEL_PODMAN_SOCKET = previous;
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
