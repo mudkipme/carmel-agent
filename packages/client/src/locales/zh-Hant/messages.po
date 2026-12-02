@@ -8,26 +8,6 @@ msgstr ""
 "Language: zh-Hant\n"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:552
-msgid "Preview failed"
-msgstr "預覽失敗"
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:659
-msgid "Included"
-msgstr "已包含"
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:674
-msgid "Previewing…"
-msgstr "正在預覽…"
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentKnowledgePage.tsx:674
-msgid "Preview"
-msgstr "預覽"
-
-#. js-lingui-explicit-id
 #: src/App.tsx:110
 msgid "Can't reach Carmel Agent"
 msgstr "無法連線 Carmel Agent"
@@ -290,7 +270,6 @@ msgid "Connecting"
 msgstr "連線中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:197
 #: src/lib/labels.ts:28
 msgid "Connected"
 msgstr "已連線"
@@ -801,7 +780,7 @@ msgstr "{count, plural, other {# 個項目}}"
 #. js-lingui-explicit-id
 #: src/hooks/use-file-browser.ts:215
 #: src/hooks/use-model-management.ts:106
-#: src/hooks/use-provider-config-editor.ts:103
+#: src/hooks/use-provider-config-editor.ts:90
 msgid "Delete {label}?"
 msgstr "刪除 {label}？"
 
@@ -918,7 +897,7 @@ msgid "Agents and sessions using it will fall back to another available model."
 msgstr "使用此模型的智能體和工作階段將退回到其他可用模型。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:132
 #: src/hooks/use-model-management.ts:110
 msgid "Delete model"
 msgstr "刪除模型"
@@ -940,36 +919,32 @@ msgstr "無法變更思考深度"
 
 #. js-lingui-explicit-id
 #: src/hooks/use-provider-config-editor.ts:81
-msgid "{provider} config"
-msgstr "{provider} 設定"
+msgid "Unable to save provider"
+msgstr "無法儲存供應商"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:94
-msgid "Unable to save provider config"
-msgstr "無法儲存供應商設定"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:104
+#: src/hooks/use-provider-config-editor.ts:91
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "這也會移除 {length} 個模型項目。受影響的智能體和工作階段將自動退回到其他模型。"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:108
+#: src/components/harness/settings/ProviderSettings.tsx:180
+#: src/hooks/use-provider-config-editor.ts:95
 msgid "Delete provider"
 msgstr "刪除供應商"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:115
-msgid "Unable to delete provider config"
-msgstr "無法刪除供應商設定"
+#: src/hooks/use-provider-config-editor.ts:102
+msgid "Unable to delete provider"
+msgstr "無法刪除供應商"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:43
+#: src/hooks/use-provider-oauth.ts:44
 msgid "Unable to start OAuth login"
 msgstr "無法啟動 OAuth 登入"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:54
+#: src/hooks/use-provider-oauth.ts:55
 msgid "Unable to submit OAuth login"
 msgstr "無法提交 OAuth 登入"
 
@@ -1293,6 +1268,11 @@ msgid "Source actions for {name}"
 msgstr "{name} 的來源操作"
 
 #. js-lingui-explicit-id
+#: src/components/harness/AgentKnowledgePage.tsx:552
+msgid "Preview failed"
+msgstr "預覽失敗"
+
+#. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:604
 msgid "docs or /mounted-vault"
 msgstr "docs 或 /mounted-vault"
@@ -1301,6 +1281,21 @@ msgstr "docs 或 /mounted-vault"
 #: src/components/harness/AgentKnowledgePage.tsx:616
 msgid "What is this collection useful for?"
 msgstr "這個集合有甚麼用途？"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentKnowledgePage.tsx:659
+msgid "Included"
+msgstr "已包含"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentKnowledgePage.tsx:674
+msgid "Previewing…"
+msgstr "正在預覽…"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentKnowledgePage.tsx:674
+msgid "Preview"
+msgstr "預覽"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:88
@@ -2849,123 +2844,118 @@ msgid "System"
 msgstr "跟隨系統"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:48
+#: src/components/harness/settings/ModelSettings.tsx:54
 msgid "Fast task model"
 msgstr "快速任務模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:49
+#: src/components/harness/settings/ModelSettings.tsx:55
 msgid "Used for lightweight background tasks such as session title generation."
 msgstr "用於生成工作階段標題等輕量背景任務。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:85
+#: src/components/harness/settings/ModelSettings.tsx:91
 msgid "Model management"
 msgstr "模型管理"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:107
+#: src/components/harness/settings/ModelSettings.tsx:113
 msgid "Shared provider"
 msgstr "共用供應商"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:146
-#: src/components/harness/settings/ModelSettings.tsx:120
+#: src/components/harness/settings/ModelSettings.tsx:126
 msgid "Shared"
 msgstr "已共用"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:120
+#: src/components/harness/settings/ModelSettings.tsx:126
 msgid "Share"
 msgstr "共用"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:149
-#: src/components/harness/settings/ModelSettings.tsx:204
+#: src/components/harness/settings/ModelSettings.tsx:155
+#: src/components/harness/settings/ModelSettings.tsx:229
 msgid "Add model"
 msgstr "新增模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:156
+#: src/components/harness/settings/ModelSettings.tsx:177
 msgid "Model provider"
 msgstr "模型供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:157
+#: src/components/harness/settings/ModelSettings.tsx:178
+#: src/components/harness/settings/ProviderSettings.tsx:218
 msgid "Choose a provider"
 msgstr "選擇供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:194
+#: src/components/harness/settings/ModelSettings.tsx:218
 msgid "Refreshing..."
 msgstr "重新整理中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:194
+#: src/components/harness/settings/ModelSettings.tsx:219
 msgid "Refresh models"
 msgstr "重新整理模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:204
+#: src/components/harness/settings/ModelSettings.tsx:229
 msgid "Already configured"
 msgstr "已設定"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:241
+#: src/components/harness/settings/ModelSettings.tsx:267
 msgid "Search models"
 msgstr "搜尋模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:242
+#: src/components/harness/settings/ModelSettings.tsx:268
 msgid "Search {length} models..."
 msgstr "搜尋 {length} 個模型…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:66
-msgid "Delete provider config"
-msgstr "刪除供應商設定"
+#: src/components/harness/settings/ProviderSettings.tsx:108
+msgid "Edit provider"
+msgstr "編輯供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:140
-msgid "Provider label"
-msgstr "供應商名稱"
+#: src/components/harness/settings/ProviderSettings.tsx:108
+#: src/components/harness/settings/ProviderSettings.tsx:324
+msgid "Add provider"
+msgstr "新增供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:150
-msgid "Optional API base URL"
-msgstr "可選的 API 基礎 URL"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:187
-msgid "API key"
-msgstr "API 金鑰"
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:144
-#: src/components/harness/settings/ProviderSettings.tsx:197
-msgid "Not connected"
-msgstr "未連線"
-
-#. js-lingui-explicit-id
-#: src/components/harness/files/FileEditorView.tsx:110
-#: src/components/harness/settings/ProviderSettings.tsx:277
-msgid "Saved"
-msgstr "已儲存"
+#: src/components/harness/settings/ProviderSettings.tsx:143
+msgid "{modelCount, plural, one {# model} other {# models}}"
+msgstr "{modelCount, plural, other {# 個模型}}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ProviderSettings.tsx:279
-msgid "Saving"
-msgstr "正在儲存"
+msgid "Saved · enter a new key to replace it"
+msgstr "已儲存 · 輸入新金鑰以取代"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:281
-msgid "Update provider"
-msgstr "更新供應商"
+#: src/components/harness/settings/ProviderSettings.tsx:302
+msgid "Provider default"
+msgstr "供應商預設值"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
-msgid "Create provider"
-msgstr "建立供應商"
+#: src/components/harness/settings/ProviderSettings.tsx:321
+msgid "Add and sign in"
+msgstr "新增並登入"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:322
+msgid "Save and sign in"
+msgstr "儲存並登入"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:325
+msgid "Save changes"
+msgstr "儲存變更"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/UserSettings.tsx:84
@@ -3057,6 +3047,11 @@ msgstr "圖片預覽"
 #: src/components/harness/files/FileEditorView.tsx:109
 msgid "Unsaved changes"
 msgstr "未儲存的更改"
+
+#. js-lingui-explicit-id
+#: src/components/harness/files/FileEditorView.tsx:110
+msgid "Saved"
+msgstr "已儲存"
 
 #. js-lingui-explicit-id
 #: src/components/harness/files/FileEditorView.tsx:133
@@ -3515,6 +3510,11 @@ msgstr "斷開連線"
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:138
 msgid "{platform} integration"
 msgstr "{platform} 整合"
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:144
+msgid "Not connected"
+msgstr "未連線"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:237
@@ -4423,13 +4423,6 @@ msgstr "讀取檔案失敗。"
 msgid "(optional)"
 msgstr "（可選）"
 
-#. placeholder {0}: item.baseUrl ?? "default endpoint"
-#. placeholder {1}: item.authType === "oauth" ? item.hasOAuth ? "oauth connected" : "oauth not connected" : item.hasApiKey ? "key saved" : "no key"
-#. placeholder {2}: relatedModels.length
-#: src/components/harness/settings/ProviderSettings.tsx:74
-msgid "{0} · {1} · {2} models"
-msgstr "{0} · {1} · {2} 個模型"
-
 #. placeholder {0}: integration.botName
 #. placeholder {1}: integration.senderId
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:150
@@ -4529,9 +4522,22 @@ msgstr "從此智能體的工作區或掛載目錄新增 Markdown 目錄。"
 msgid "Add a model in Settings to start chatting."
 msgstr "在設定中新增模型以開始聊天。"
 
+#: src/components/harness/settings/ModelSettings.tsx:159
+msgid "Add a provider in <0>Providers</0> first."
+msgstr "請先在<0>供應商</0>中新增供應商。"
+
+#: src/components/harness/settings/ProviderSettings.tsx:172
+msgid "Add models"
+msgstr "新增模型"
+
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:314
 msgid "Add mount"
 msgstr "新增掛載"
+
+#: src/components/harness/settings/ProviderSettings.tsx:74
+#: src/components/harness/settings/ProviderSettings.tsx:98
+msgid "Add provider"
+msgstr "新增供應商"
 
 #: src/components/harness/agent-settings/EnvironmentSecretsSettings.tsx:252
 msgid "Add secret"
@@ -4572,8 +4578,8 @@ msgstr "允許的工具"
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "有一條即時訊息投遞需要處理。重新傳送前請在“整合”中檢查其狀態。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:168
-#: src/components/harness/settings/ProviderSettings.tsx:182
+#: src/components/harness/settings/ProviderSettings.tsx:259
+#: src/components/harness/settings/ProviderSettings.tsx:270
 msgid "API key"
 msgstr "API 金鑰"
 
@@ -4593,10 +4599,6 @@ msgstr "封存"
 msgid "Arguments"
 msgstr "參數"
 
-#: src/components/harness/settings/ProviderSettings.tsx:156
-msgid "Authentication"
-msgstr "身份驗證"
-
 #: src/components/chat/UserRequestCards.tsx:253
 msgid "Available to this session’s shell. The submitted value is stored separately and is not sent as a chat message."
 msgstr "可用於此工作階段的 Shell。提交的值會單獨儲存，不會作為聊天訊息傳送。"
@@ -4614,7 +4616,7 @@ msgid "Back to tasks"
 msgstr "返回任務列表"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:87
-#: src/components/harness/settings/ProviderSettings.tsx:146
+#: src/components/harness/settings/ProviderSettings.tsx:297
 msgid "Base URL"
 msgstr "基礎 URL"
 
@@ -4665,6 +4667,7 @@ msgstr "構建嵌入向量"
 #: src/components/harness/HomeMemoryPanel.tsx:422
 #: src/components/harness/schedules/TaskForm.tsx:234
 #: src/components/harness/settings/ApiKeySettings.tsx:179
+#: src/components/harness/settings/ProviderSettings.tsx:311
 #: src/components/harness/settings/UserSettings.tsx:119
 #: src/components/harness/shell/ImportSessionsDialog.tsx:113
 #: src/components/harness/tasks/TaskBriefForm.tsx:144
@@ -4700,6 +4703,7 @@ msgstr "清除歷史記錄"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "剪貼簿存取被阻止。請選中此文字並使用裝置的複製命令。"
 
+#: src/components/harness/settings/ProviderSettings.tsx:311
 #: src/components/ui/dialog.tsx:70
 msgid "Close"
 msgstr "關閉"
@@ -4715,6 +4719,10 @@ msgstr "顏色"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:287
 msgid "Command"
 msgstr "命令"
+
+#: src/components/harness/settings/ProviderSettings.tsx:68
+msgid "Connect a model provider, then add its models in Models."
+msgstr "連接模型供應商，然後在「模型」中新增其模型。"
 
 #: src/components/harness/schedules/TaskForm.tsx:224
 msgid "Connect your bot in this agent's Integrations settings first. Describe when to notify you in the prompt, including any conditions."
@@ -4740,7 +4748,7 @@ msgstr "容器路徑"
 msgid "Context"
 msgstr "上下文"
 
-#: src/components/harness/settings/ProviderSettings.tsx:256
+#: src/components/harness/settings/ProviderSettings.tsx:426
 msgid "Continue"
 msgstr "繼續"
 
@@ -4786,10 +4794,6 @@ msgstr "建立定時任務，讓此智能體按計劃執行，即使應用程式
 #: src/components/harness/settings/ApiKeySettings.tsx:190
 msgid "Create key"
 msgstr "建立金鑰"
-
-#: src/components/harness/settings/ProviderSettings.tsx:270
-msgid "Create the provider before logging in."
-msgstr "請先建立供應商，再登入。"
 
 #: src/components/harness/settings/UserSettings.tsx:187
 msgid "Create user"
@@ -4896,6 +4900,7 @@ msgid "Dismiss"
 msgstr "關閉提示"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:100
+#: src/components/harness/settings/ProviderSettings.tsx:315
 msgid "Done"
 msgstr "完成"
 
@@ -5103,10 +5108,6 @@ msgstr "知識庫已關閉"
 msgid "Knowledge settings"
 msgstr "知識庫設定"
 
-#: src/components/harness/settings/ProviderSettings.tsx:136
-msgid "Label"
-msgstr "標籤"
-
 #: src/components/harness/HomeMemoryPanel.tsx:216
 msgid "Last check"
 msgstr "上次檢查"
@@ -5182,10 +5183,6 @@ msgstr "正在載入 Markdown…"
 msgid "Loading…"
 msgstr "載入中…"
 
-#: src/components/harness/settings/ProviderSettings.tsx:206
-msgid "Login"
-msgstr "登入"
-
 #: src/components/harness/HomeMemoryPanel.tsx:162
 #: src/components/harness/HomeMemoryPanel.tsx:317
 msgid "Memory"
@@ -5200,11 +5197,11 @@ msgstr "記憶索引"
 msgid "Mention {0}"
 msgstr "引用 {0}"
 
-#: src/components/harness/settings/ModelSettings.tsx:55
+#: src/components/harness/settings/ModelSettings.tsx:61
 msgid "Model"
 msgstr "模型"
 
-#: src/components/harness/settings/ModelSettings.tsx:178
+#: src/components/harness/settings/ModelSettings.tsx:201
 msgid "Model ID"
 msgstr "模型 ID"
 
@@ -5233,6 +5230,7 @@ msgstr "移至主題"
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/schedules/TaskForm.tsx:82
 #: src/components/harness/settings/ApiKeySettings.tsx:158
+#: src/components/harness/settings/ProviderSettings.tsx:236
 msgid "Name"
 msgstr "名稱"
 
@@ -5266,10 +5264,6 @@ msgstr "新密碼（可選）"
 msgid "New password must be at least 8 characters."
 msgstr "新密碼至少需要 8 個字元。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:104
-msgid "New provider config"
-msgstr "新增供應商設定"
-
 #: src/components/harness/AgentSchedulesPage.tsx:97
 msgid "New schedule"
 msgstr "新增定時計劃"
@@ -5295,6 +5289,10 @@ msgstr "後續行"
 msgid "No activity yet."
 msgstr "暫無活動。"
 
+#: src/components/harness/settings/ProviderSettings.tsx:160
+msgid "No API key"
+msgstr "無 API 金鑰"
+
 #: src/components/harness/settings/ApiKeySettings.tsx:112
 msgid "No API keys yet."
 msgstr "暫無 API 金鑰。"
@@ -5319,9 +5317,17 @@ msgstr "沒有相符的引用。"
 msgid "No memories"
 msgstr "尚無記憶"
 
-#: src/components/harness/settings/ModelSettings.tsx:267
+#: src/components/harness/settings/ModelSettings.tsx:293
 msgid "No models found."
 msgstr "未找到模型。"
+
+#: src/components/harness/settings/ModelSettings.tsx:167
+msgid "No providers are set up yet. Ask an administrator to add one."
+msgstr "尚未設定供應商。請聯絡管理員新增。"
+
+#: src/components/harness/settings/ProviderSettings.tsx:65
+msgid "No providers yet"
+msgstr "尚無供應商"
 
 #: src/components/harness/schedules/TaskRunHistory.tsx:62
 msgid "No runs yet."
@@ -5347,6 +5353,11 @@ msgstr "尚無來源"
 msgid "No uncommitted changes."
 msgstr "沒有未提交的更改。"
 
+#: src/components/harness/settings/ProviderSettings.tsx:158
+#: src/components/harness/settings/ProviderSettings.tsx:359
+msgid "Not signed in"
+msgstr "未登入"
+
 #: src/components/harness/HomeMemoryPanel.tsx:223
 msgid "nothing new"
 msgstr "沒有新內容"
@@ -5358,14 +5369,6 @@ msgstr "沒有儲存任何內容"
 #: src/components/harness/schedules/TaskForm.tsx:194
 msgid "Notification destination"
 msgstr "通知目標"
-
-#: src/components/harness/settings/ProviderSettings.tsx:172
-msgid "OAuth login"
-msgstr "OAuth 登入"
-
-#: src/components/harness/settings/ProviderSettings.tsx:262
-msgid "OAuth login completed."
-msgstr "OAuth 登入已完成。"
 
 #: src/components/harness/agent-settings/AgentKnowledgeSettings.tsx:103
 #: src/components/harness/HomeMemoryPanel.tsx:192
@@ -5414,10 +5417,6 @@ msgstr "開啟檔案"
 msgid "Open knowledge"
 msgstr "開啟知識庫"
 
-#: src/components/harness/settings/ProviderSettings.tsx:216
-msgid "Open login page"
-msgstr "開啟登入頁面"
-
 #: src/components/harness/HomeMemoryPanel.tsx:697
 msgid "Open message"
 msgstr "開啟訊息"
@@ -5425,6 +5424,10 @@ msgstr "開啟訊息"
 #: src/components/harness/shell/SessionList.tsx:96
 msgid "Open session"
 msgstr "開啟工作階段"
+
+#: src/components/harness/settings/ProviderSettings.tsx:381
+msgid "Open sign-in page"
+msgstr "開啟登入頁面"
 
 #: src/components/chat/UserRequestCards.tsx:264
 msgid "Options"
@@ -5500,13 +5503,9 @@ msgstr "僅供你與此智慧體使用。建立新上下文時會保留這些筆
 msgid "Prompt"
 msgstr "提示詞"
 
-#: src/components/harness/settings/ProviderSettings.tsx:95
-msgid "Provider config"
-msgstr "供應商設定"
-
-#: src/components/harness/settings/ProviderSettings.tsx:117
-msgid "Provider type"
-msgstr "供應商類型"
+#: src/components/harness/settings/ProviderSettings.tsx:214
+msgid "Provider"
+msgstr "供應商"
 
 #: src/components/harness/tasks/TaskBriefForm.tsx:156
 msgid "Queue work"
@@ -5740,7 +5739,7 @@ msgstr "請選擇智能體以瀏覽檔案。"
 
 #. placeholder {0}: selectedModel.name
 #. placeholder {1}: selectedModel.id
-#: src/components/harness/settings/ModelSettings.tsx:274
+#: src/components/harness/settings/ModelSettings.tsx:300
 msgid "Selected: {0} · {1}"
 msgstr "已選擇：{0} · {1}"
 
@@ -5779,7 +5778,7 @@ msgstr "設定於 {0}"
 msgid "Share across my agents"
 msgstr "在我的代理程式之間共享"
 
-#: src/components/harness/settings/ModelSettings.tsx:102
+#: src/components/harness/settings/ModelSettings.tsx:108
 msgid "shared"
 msgstr "已共用"
 
@@ -5805,9 +5804,21 @@ msgstr "與 {sharedWith} 共用。此處的變更也會套用到它們。"
 msgid "Show {0} more"
 msgstr "再顯示 {0} 項"
 
+#: src/components/harness/settings/ProviderSettings.tsx:370
+msgid "Sign in again"
+msgstr "重新登入"
+
+#: src/components/harness/settings/ProviderSettings.tsx:262
+msgid "Sign in with account"
+msgstr "使用帳號登入"
+
 #: src/components/harness/settings/AccountSettings.tsx:52
 msgid "Sign out"
 msgstr "登出"
+
+#: src/components/harness/settings/ProviderSettings.tsx:354
+msgid "Signed in"
+msgstr "已登入"
 
 #. placeholder {0}: user.username ?? user.name
 #: src/components/harness/settings/AccountSettings.tsx:47
@@ -5987,7 +5998,7 @@ msgstr "上傳資料夾"
 msgid "Use as core"
 msgstr "設為核心"
 
-#: src/components/harness/settings/ModelSettings.tsx:70
+#: src/components/harness/settings/ModelSettings.tsx:76
 msgid "Use current session model"
 msgstr "使用當前工作階段模型"
 
@@ -6051,6 +6062,10 @@ msgstr "查看結果"
 #: src/components/chat/ChatMessages.tsx:906
 msgid "View subtask result"
 msgstr "查看子任務結果"
+
+#: src/components/harness/settings/ProviderSettings.tsx:357
+msgid "Waiting for sign-in…"
+msgstr "正在等待登入…"
 
 #: src/components/harness/SetupScreen.tsx:40
 msgid "Welcome to Carmel Agent"

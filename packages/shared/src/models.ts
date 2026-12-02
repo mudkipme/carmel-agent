@@ -86,6 +86,10 @@ export type ProviderModelSummary = {
 export type ModelProviderSummary = {
   id: string;
   name: string;
+  /** Endpoint used when a provider config leaves its base URL empty. */
+  defaultBaseUrl?: string;
+  /** Empty when the provider needs no credential, such as a local Ollama server. */
+  authTypes: Array<"api_key" | "oauth">;
 };
 
 export type ModelCatalog = {

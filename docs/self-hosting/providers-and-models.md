@@ -4,11 +4,13 @@ Carmel Agent uses your own model provider accounts. Administrators connect provi
 
 ## Providers
 
-Open **Settings → Providers** (administrators only) to add a provider. Each provider config has a type, a label, an optional API base URL, and an authentication method:
+Open **Settings → Providers** (administrators only) and choose **Add provider**. Pick a provider, optionally give it a name, and connect it:
 
-- **API key** — for Anthropic, OpenAI, and the other providers supported by [Pi](https://pi.dev), as well as OpenAI-compatible endpoints.
-- **OAuth login** — for providers whose Pi integration supports signing in with an account.
-- **A base URL** — for an Ollama server.
+- **API key** — for Anthropic, OpenAI, and the other providers supported by [Pi](https://pi.dev). For an OpenAI-compatible endpoint, choose OpenAI and set its **Base URL**.
+- **Sign in with account** — for providers whose Pi integration supports a subscription login. **Add and sign in** saves the provider and starts the login right away.
+- **A base URL** — for an Ollama server, which needs no credential.
+
+Click a provider to edit it. Providers missing an API key or sign-in are flagged in the list, and a provider with no models links to **Settings → Models** to add some.
 
 There is one shared set of providers for the instance, and any administrator can create, edit, or delete them. Stored API keys and OAuth credentials are encrypted with `CARMEL_SECRET_KEY` and never returned to a browser; the interface only shows whether a credential is present.
 

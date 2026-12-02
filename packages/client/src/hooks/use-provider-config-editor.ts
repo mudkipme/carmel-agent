@@ -1,9 +1,8 @@
 import { useLingui } from "@lingui/react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   defaultBaseUrlForProvider,
   type ModelRef,
-  type OAuthProviderSummary,
   type ProviderConfig,
 } from "@carmel-agent/shared";
 import { confirmAction } from "@/lib/action-dialogs";
@@ -12,86 +11,74 @@ import { showError } from "@/lib/errors";
 import { useHarnessStore } from "@/store/harness-store";
 import { useProviderOAuth } from "./use-provider-oauth";
 
-export function useProviderConfigEditor(
-  providerConfigs: ProviderConfig[],
-  modelRefs: ModelRef[],
-  oauthProviders: OAuthProviderSummary[],
-) {
+export type ProviderAuthType = "api_key" | "oauth";
+
+export function useProviderConfigEditor(providerConfigs: ProviderConfig[], modelRefs: ModelRef[]) {
   const { i18n } = useLingui();
   const activeUserId = useHarnessStore((state) => state.activeUserId);
   const modelCatalog = useHarnessStore((state) => state.modelCatalog);
   const upsertProviderConfig = useHarnessStore((state) => state.upsertProviderConfig);
   const deleteProviderConfig = useHarnessStore((state) => state.deleteProviderConfig);
-  const providers = modelCatalog.providers.map((provider) => provider.id);
-  const [selectedConfigId, setSelectedConfigId] = useState("new");
-  const [provider, setProvider] = useState(providers[0] ?? "openai");
-  const [authType, setAuthType] = useState<"api_key" | "oauth">("api_key");
+  const providers = [...modelCatalog.providers].sort((a, b) => a.name.localeCompare(b.name));
+  // The id is chosen when the dialog opens, so a new config that is saved
+  // before an OAuth sign-in keeps editing the same record.
+  const [configId, setConfigId] = useState<string>();
+  const [provider, setProvider] = useState("");
+  const [authType, setAuthType] = useState<ProviderAuthType>("api_key");
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const savedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
-  const selectedConfig = providerConfigs.find((item) => item.id === selectedConfigId);
-  const oauthProvider = oauthProviders.find((item) => item.id === provider);
-  const oauth = useProviderOAuth(selectedConfig);
+  const selectedConfig = providerConfigs.find((item) => item.id === configId);
+  const providerInfo = providers.find((item) => item.id === provider);
+  const authTypes = providerInfo?.authTypes ?? (["api_key"] as ProviderAuthType[]);
+  const oauth = useProviderOAuth();
 
-  const resetEditor = () => {
-    setSelectedConfigId("new");
-    setProvider(providers[0] ?? "openai");
-    setAuthType("api_key");
-    setLabel("");
-    setBaseUrl("");
+  const providerName = (id: string) => providers.find((item) => item.id === id)?.name ?? id;
+
+  const open = (config?: ProviderConfig) => {
+    setConfigId(config?.id ?? createClientId("provider"));
+    setProvider(config?.provider ?? "");
+    setAuthType(config?.authType ?? "api_key");
+    setLabel(config?.label ?? "");
+    setBaseUrl(config?.baseUrl ?? "");
     setApiKey("");
     oauth.reset();
   };
 
-  const selectConfig = (id: string) => {
-    const config = providerConfigs.find((item) => item.id === id);
-    const nextProvider = config?.provider ?? providers[0] ?? "openai";
-    setSelectedConfigId(id);
-    setProvider(nextProvider);
-    setAuthType(config?.authType ?? "api_key");
-    setLabel(config?.label ?? "");
-    setBaseUrl(config?.baseUrl ?? defaultBaseUrlForProvider(nextProvider));
-    setApiKey("");
+  const close = () => {
+    setConfigId(undefined);
     oauth.reset();
   };
 
   const selectProvider = (nextProvider: string) => {
-    const previousDefaultBaseUrl = defaultBaseUrlForProvider(provider);
+    const next = providers.find((item) => item.id === nextProvider);
     setProvider(nextProvider);
-    if (!oauthProviders.some((item) => item.id === nextProvider)) setAuthType("api_key");
-    if (!selectedConfig && (!baseUrl || baseUrl === previousDefaultBaseUrl)) {
-      setBaseUrl(defaultBaseUrlForProvider(nextProvider));
-    }
+    setAuthType(next?.authTypes[0] ?? "api_key");
+    setBaseUrl(defaultBaseUrlForProvider(nextProvider));
     oauth.reset();
   };
 
-  const save = async () => {
-    // Guard against a double click creating two configs, and report a failed
-    // save instead of leaving it as an unhandled rejection.
-    if (saving) return;
+  const save = async ({ signIn = false } = {}) => {
+    if (saving || !configId || !provider) return;
     setSaving(true);
     try {
       await upsertProviderConfig({
-        id: selectedConfig?.id ?? createClientId("provider"),
+        id: configId,
         userId: activeUserId,
-        label: label.trim() || selectedConfig?.label || i18n._("{provider} config", { provider }),
+        label: label.trim() || providerName(provider),
         provider,
-        authType,
-        apiKey: authType === "api_key" ? apiKey || selectedConfig?.apiKey : undefined,
+        authType: authTypes.includes(authType) ? authType : "api_key",
+        apiKey: authType === "api_key" && apiKey ? apiKey : undefined,
         baseUrl: baseUrl.trim() || defaultBaseUrlForProvider(provider) || undefined,
         createdAt: selectedConfig?.createdAt ?? Date.now(),
         updatedAt: Date.now(),
       });
-      resetEditor();
-      setSaved(true);
-      window.clearTimeout(savedTimer.current);
-      savedTimer.current = window.setTimeout(() => setSaved(false), 1800);
+      setApiKey("");
+      if (signIn) await oauth.start(configId);
+      else close();
     } catch (error) {
-      showError(i18n._("Unable to save provider config"), error);
+      showError(i18n._("Unable to save provider"), error);
     } finally {
       setSaving(false);
     }
@@ -110,17 +97,21 @@ export function useProviderConfigEditor(
     if (!confirmed) return;
     try {
       await deleteProviderConfig(config.id);
-      if (selectedConfigId === config.id) resetEditor();
+      if (configId === config.id) close();
     } catch (error) {
-      showError(i18n._("Unable to delete provider config"), error);
+      showError(i18n._("Unable to delete provider"), error);
     }
   };
 
   return {
+    isOpen: configId !== undefined,
+    configId,
     providers,
-    selectedConfigId,
+    providerName,
     selectedConfig,
     provider,
+    providerInfo,
+    authTypes,
     authType,
     setAuthType,
     label,
@@ -129,11 +120,10 @@ export function useProviderConfigEditor(
     setBaseUrl,
     apiKey,
     setApiKey,
-    saved,
     saving,
-    oauthProvider,
     oauth,
-    selectConfig,
+    open,
+    close,
     selectProvider,
     save,
     remove,

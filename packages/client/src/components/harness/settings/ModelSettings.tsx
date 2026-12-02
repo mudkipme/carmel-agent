@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { CheckIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { SectionHeader } from "@/components/harness/form-primitives";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +40,11 @@ export function ModelSettings({
 }) {
   const { i18n } = useLingui();
   const activeUserId = useHarnessStore((state) => state.activeUserId);
+  const isAdmin = useHarnessStore(
+    (state) => state.users.find((item) => item.id === state.activeUserId)?.role === "admin",
+  );
+  const catalogProviders = useHarnessStore((state) => state.modelCatalog.providers);
+  const providerName = (id: string) => catalogProviders.find((item) => item.id === id)?.name ?? id;
   const management = useModelManagement(modelRefs, providerConfigs);
 
   return (
@@ -147,63 +153,83 @@ export function ModelSettings({
 
       <section className="grid min-w-0 gap-4 border-t pt-6">
         <SectionHeader title={i18n._("Add model")} />
-        <div className="grid gap-3">
-          <Select
-            value={management.providerConfigId}
-            disabled={providerConfigs.length === 0}
-            onValueChange={management.selectProviderConfig}
-          >
-            <SelectTrigger aria-label={i18n._("Model provider")} className="w-full">
-              <SelectValue placeholder={i18n._("Choose a provider")} />
-            </SelectTrigger>
-            <SelectContent className="max-w-[calc(100vw-2rem)]">
-              <SelectGroup>
-                {providerConfigs.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.label} · {item.provider}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <ModelPicker
-            key={management.providerConfigId}
-            models={management.providerModels}
-            value={management.modelId}
-            onValueChange={management.setModelId}
-          />
-          {management.isOllamaProvider ? (
-            <Field>
-              <FieldLabel>
-                <Trans>Model ID</Trans>
-              </FieldLabel>
-              <Input
-                value={management.modelId}
-                placeholder="llama3.2:latest"
-                onChange={(event) => management.setModelId(event.target.value)}
-              />
-            </Field>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-self-start"
-            onClick={() => void management.loadProviderModels()}
-            disabled={management.loadingProviderModels || !management.selectedProviderConfig}
-          >
-            {management.loadingProviderModels ? i18n._("Refreshing...") : i18n._("Refresh models")}
-          </Button>
-          {management.providerModelsError ? (
-            <p className="text-xs text-destructive">{management.providerModelsError}</p>
-          ) : null}
-          <Button
-            className="justify-self-start"
-            onClick={() => void management.addModel()}
-            disabled={!management.modelId.trim() || !management.selectedProviderConfig}
-          >
-            {management.existingModel ? i18n._("Already configured") : i18n._("Add model")}
-          </Button>
-        </div>
+        {providerConfigs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {isAdmin ? (
+              <Trans>
+                Add a provider in{" "}
+                <Link to="/settings/providers" className="text-foreground underline">
+                  Providers
+                </Link>{" "}
+                first.
+              </Trans>
+            ) : (
+              <Trans>No providers are set up yet. Ask an administrator to add one.</Trans>
+            )}
+          </p>
+        ) : (
+          <div className="grid gap-3">
+            <Select
+              value={management.providerConfigId}
+              disabled={providerConfigs.length === 0}
+              onValueChange={management.selectProviderConfig}
+            >
+              <SelectTrigger aria-label={i18n._("Model provider")} className="w-full">
+                <SelectValue placeholder={i18n._("Choose a provider")} />
+              </SelectTrigger>
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
+                <SelectGroup>
+                  {providerConfigs.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.label === providerName(item.provider)
+                        ? item.label
+                        : `${item.label} · ${providerName(item.provider)}`}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <ModelPicker
+              key={management.providerConfigId}
+              models={management.providerModels}
+              value={management.modelId}
+              onValueChange={management.setModelId}
+            />
+            {management.isOllamaProvider ? (
+              <Field>
+                <FieldLabel>
+                  <Trans>Model ID</Trans>
+                </FieldLabel>
+                <Input
+                  value={management.modelId}
+                  placeholder="llama3.2:latest"
+                  onChange={(event) => management.setModelId(event.target.value)}
+                />
+              </Field>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => void management.loadProviderModels()}
+              disabled={management.loadingProviderModels || !management.selectedProviderConfig}
+            >
+              {management.loadingProviderModels
+                ? i18n._("Refreshing...")
+                : i18n._("Refresh models")}
+            </Button>
+            {management.providerModelsError ? (
+              <p className="text-xs text-destructive">{management.providerModelsError}</p>
+            ) : null}
+            <Button
+              className="justify-self-start"
+              onClick={() => void management.addModel()}
+              disabled={!management.modelId.trim() || !management.selectedProviderConfig}
+            >
+              {management.existingModel ? i18n._("Already configured") : i18n._("Add model")}
+            </Button>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { showError } from "@/lib/errors";
 import { useHarnessStore } from "@/store/harness-store";
-import type { OAuthLoginFlowState, ProviderConfig } from "@carmel-agent/shared";
+import type { OAuthLoginFlowState } from "@carmel-agent/shared";
 
-export function useProviderOAuth(selectedConfig?: ProviderConfig) {
+export function useProviderOAuth() {
   const { i18n } = useLingui();
   const bootstrap = useHarnessStore((state) => state.bootstrap);
   const [flow, setFlow] = useState<OAuthLoginFlowState | null>(null);
@@ -31,12 +31,13 @@ export function useProviderOAuth(selectedConfig?: ProviderConfig) {
     return () => window.clearInterval(interval);
   }, [bootstrap, flow]);
 
-  const start = async () => {
-    if (!selectedConfig) return;
+  const start = async (providerConfigId: string) => {
     setInput("");
     generation.current += 1;
+    const current = generation.current;
     try {
-      const next = await api.startProviderOAuthLogin(selectedConfig.id);
+      const next = await api.startProviderOAuthLogin(providerConfigId);
+      if (generation.current !== current) return;
       setFlow(next);
       if (next.auth?.url) window.open(next.auth.url, "_blank", "noopener,noreferrer");
     } catch (error) {

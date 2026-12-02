@@ -2457,3 +2457,50 @@ test("agent mentions select permitted collaborators and backspacing to an at sig
     { kind: "agent", agentId: fixture.secondAgentId, label: "Second agent" },
   ]);
 });
+
+test("providers are added and edited in a dialog with provider-specific fields", () => {
+  browser("open", `${fixture.url}/settings/providers`);
+  browser("wait", "--text", "No providers yet");
+  click("button", "Add provider");
+  browser("wait", '[role="dialog"]');
+  assert.equal(evaluate('document.querySelector("#provider-api-key") === null'), true);
+
+  clickSelector("#provider-type");
+  click("option", "Ollama");
+  waitForValue("#provider-base-url", "http://localhost:11434/v1");
+  assert.equal(evaluate('document.querySelector("#provider-api-key") === null'), true);
+
+  clickSelector("#provider-type");
+  click("option", "Anthropic");
+  browser("wait", "#provider-api-key");
+  assert.equal(value("#provider-base-url"), "");
+  assert.equal(
+    evaluate<string>('document.querySelector("#provider-base-url").placeholder'),
+    "https://api.anthropic.com",
+  );
+  click("radio", "Sign in with account");
+  browser("wait", "--text", "Add and sign in");
+  click("radio", "API key");
+
+  browser("fill", "#provider-label", "Browser test Anthropic");
+  browser("fill", "#provider-api-key", "sk-browser-test");
+  click("button", "Add provider");
+  browser("wait", "--fn", 'document.querySelector("[role=dialog]") === null');
+  browser("wait", "--text", "Browser test Anthropic");
+  assert.match(
+    evaluate<string>(
+      "document.querySelector('[data-settings-content]')?.innerText ?? document.body.innerText",
+    ),
+    /Anthropic · 0 models/,
+  );
+
+  click("button", "Browser test Anthropic", false);
+  browser("wait", "--text", "Edit provider");
+  assert.equal(evaluate('document.querySelector("#provider-type").disabled'), true);
+  assert.match(
+    evaluate<string>('document.querySelector("#provider-api-key").placeholder'),
+    /^Saved/,
+  );
+  click("button", "Cancel");
+  browser("wait", "--fn", 'document.querySelector("[role=dialog]") === null');
+});

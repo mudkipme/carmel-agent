@@ -1,8 +1,10 @@
-import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
+import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import type { ModelsRefreshResult, ModelsStore } from "@earendil-works/pi-ai";
 import {
+  DEFAULT_OLLAMA_BASE_URL,
   OLLAMA_PROVIDER,
   type ModelCatalog,
+  type ModelProviderSummary,
   type ProviderModelSummary,
 } from "@carmel-agent/shared";
 import { db } from "../db/index.ts";
@@ -22,12 +24,24 @@ type CatalogReadOptions = {
 const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
 
 export function readModelCatalog(): ModelCatalog {
-  return {
-    providers: Array.from(new Set([...getBuiltinProviders(), OLLAMA_PROVIDER])).map((id) => ({
-      id,
-      name: id,
-    })),
-  };
+  const providers: ModelProviderSummary[] = builtinProviders()
+    .filter((provider) => provider.id !== OLLAMA_PROVIDER)
+    .map((provider) => ({
+      id: provider.id,
+      name: provider.name,
+      defaultBaseUrl: provider.baseUrl || undefined,
+      authTypes: [
+        ...(provider.auth.apiKey ? (["api_key"] as const) : []),
+        ...(provider.auth.oauth ? (["oauth"] as const) : []),
+      ],
+    }));
+  providers.push({
+    id: OLLAMA_PROVIDER,
+    name: "Ollama",
+    defaultBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+    authTypes: [],
+  });
+  return { providers };
 }
 
 /**
