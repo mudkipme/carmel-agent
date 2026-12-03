@@ -1,13 +1,13 @@
 import { createReadTool as read } from "@earendil-works/pi-durable/tools";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
 export { createWriteTool, createEditTool, createBashTool } from "@earendil-works/pi-durable/tools";
 
-let images: ReturnType<typeof createNodePhotonImages> | undefined;
+let images: ReturnType<typeof createNodePiImages> | undefined;
 export const imageProcessor: ImageProcessor = {
   async prepare(bytes, mimeType, limits) {
-    images ??= createNodePhotonImages();
+    images ??= createNodePiImages();
     return (await images).prepare(bytes, mimeType, limits);
   },
 };

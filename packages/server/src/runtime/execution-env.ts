@@ -317,6 +317,11 @@ export class AgentExecutionEnv implements ExecutionEnv {
       this.node.flushFile(resolved, context),
     );
   }
+  async flushDir(path: string, context: Context) {
+    return this.delegatePath(path, "write", context, (resolved) =>
+      this.node.flushDir(resolved, context),
+    );
+  }
 
   async writeFile(
     path: string,
