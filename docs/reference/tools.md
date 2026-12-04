@@ -4,6 +4,8 @@ These are the tools Carmel Agent can offer an agent. Which ones appear in a run 
 
 [MCP servers](/guide/mcp) add more tools on top of these.
 
+To keep the prompt small, some rarely needed tools are loaded on demand: the model is told their names and loads them with `tool_search` before first use. These are `list_scheduled_tasks`, `update_scheduled_task`, `delete_scheduled_task`, `promote_secret`, `list_collaborators`, `read_collaboration`, `cancel_collaboration`, `list_subtasks`, `stop_subtask`, and `send_subtask_update`. When the agent can run commands, `grep`, `find`, and `ls` are left to the shell the same way; subtasks, which have no shell, still get them.
+
 ## Files and commands
 
 | Tool                   | Available with   | Purpose                                                                                             |

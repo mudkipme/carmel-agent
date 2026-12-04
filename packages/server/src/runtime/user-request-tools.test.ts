@@ -390,6 +390,7 @@ test("execution guards wrap tools natively for model calls and Codemode's nested
     name: "probe",
     description: "Return a credential-bearing value",
     parameters: { type: "object", properties: {} },
+    callers: ["model", "tools"],
     async execute() {
       return { output: [{ type: "text", text: `token=${secret}` }] };
     },

@@ -6,7 +6,7 @@ Codemode lets an agent write a short JavaScript program that calls its tools, in
 
 Open **Agent Settings → Codemode**, turn on **Enable codemode**, and **Save**. It is off by default and applies from the next run. Codemode works with or without [MCP servers](/guide/mcp).
 
-The agent keeps its direct tools too; it chooses when a script is the better fit.
+With codemode on, the model reaches most tools through scripts, and the prompt lists what scripts can call. Read-only lookups (`read`, web, knowledge, session search, built-in skills) and the tools that ask you something or hand work to another agent stay directly callable.
 
 ## What scripts can do
 

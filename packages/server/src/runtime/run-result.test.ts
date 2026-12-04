@@ -489,6 +489,7 @@ test("successive named-session runs preserve the provider request prefix without
 test("ordinary and Codemode chat calls persist a scheduled reminder and return its confirmation", async () => {
   for (const codemodeEnabled of [false, true]) {
     const firstRequest = provider.systemPrompts.length;
+    const firstPayload = provider.requests.length;
     const run = await startRun(codemodeEnabled ? "schedule-codemode" : "schedule", (sessionId) => {
       const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get()!;
       db.update(agents).set({ codemodeEnabled }).where(eq(agents.id, session.agentId)).run();
@@ -507,7 +508,10 @@ test("ordinary and Codemode chat calls persist a scheduled reminder and return i
     assert.doesNotMatch(prompt, /Current time: \d{4}-|<current_time>/);
     assert.match(prompt, /check the current time with bash if available/);
     assert.match(prompt, /browser time zone: Asia\/Singapore/);
-    assert.match(prompt, /use schedule_task/);
+    assert.match(
+      JSON.stringify(provider.requests.slice(firstPayload)),
+      /never substitute promises/,
+    );
   }
 });
 

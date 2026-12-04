@@ -238,7 +238,7 @@ export function createHelperExtension(owner: {
       defineTool({
         name: "start_subtask",
         description:
-          "Create a read-only subtask within the current task. Delegate a bounded analysis or web research question to this same agent with isolated context. Pass a self-contained task and relevant constraints. The subtask shares this agent's readable files and can search or fetch the web when network permission is enabled. It cannot edit files, run commands, drive the interactive browser, send messages, create tasks, or delegate. Up to four may work at once; each has five minutes. Foreground returns its answer. Use background=true to run independent subtasks in parallel, then wait_subtask to collect each result before reporting the parent task complete. Results and evidence stay on the parent task. wakeAt is optional UTC epoch milliseconds for a background subtask to wake later.",
+          "Delegate a bounded analysis or web research question to a read-only copy of this agent with isolated context. Give a self-contained task with its constraints. It reads this agent's files and, with network permission, searches or fetches the web; it cannot edit, run commands, use the browser, message, or delegate. Up to four at once, five minutes each. Foreground returns the answer; background=true runs in parallel, then collect each with wait_subtask before finishing. wakeAt (UTC epoch ms) delays a background subtask.",
         parameters: obj({
           name: str({ minLength: 1, maxLength: 100 }),
           task: str({ minLength: 1, maxLength: 16000 }),

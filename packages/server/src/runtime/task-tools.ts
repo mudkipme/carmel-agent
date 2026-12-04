@@ -12,33 +12,31 @@ import {
   updateAgentTask,
 } from "../services/agent-tasks.ts";
 
+const scheduleFields = {
+  notifyPlatform: imPlatformSchema.optional(),
+  name: z.string().trim().min(1),
+  prompt: z.string().trim().min(1),
+  scheduleKind: z.enum(["once", "cron", "interval"]),
+  scheduleValue: z.string().min(1),
+  timezone: timezoneSchema.optional(),
+};
+
 const scheduleTaskSchema = z
   .object({
-    notifyPlatform: imPlatformSchema
-      .optional()
-      .describe(
-        "Save a private IM notification destination for the future run. Use when the user asks for an IM reminder/alert. Include notification conditions in the prompt.",
-      ),
-    name: z.string().trim().min(1).describe("Short title for the reminder or scheduled task."),
-    prompt: z
-      .string()
-      .trim()
-      .min(1)
-      .describe(
-        "Self-contained instructions to execute when due. Include the reminder text and necessary context; the future run cannot see this conversation. Do not ask it to schedule the reminder again.",
-      ),
-    scheduleKind: z.enum(["once", "cron", "interval"]),
-    scheduleValue: z
-      .string()
-      .min(1)
-      .describe(
-        "once: ISO 8601 date-time with Z or an explicit UTC offset; cron: cron expression; interval: milliseconds, at least 30000.",
-      ),
-    timezone: timezoneSchema
-      .optional()
-      .describe(
-        "IANA time zone for calendar schedules, e.g. Asia/Singapore. Defaults to the browser time zone when known.",
-      ),
+    ...scheduleFields,
+    notifyPlatform: scheduleFields.notifyPlatform.describe(
+      "Save a private IM notification destination for the future run. Include notification conditions in the prompt.",
+    ),
+    name: scheduleFields.name.describe("Short title."),
+    prompt: scheduleFields.prompt.describe(
+      "Self-contained instructions run when due, without this conversation. It must deliver the reminder, not schedule it again.",
+    ),
+    scheduleValue: scheduleFields.scheduleValue.describe(
+      "once: ISO 8601 date-time with Z or an explicit UTC offset; cron: cron expression; interval: milliseconds, at least 30000.",
+    ),
+    timezone: scheduleFields.timezone.describe(
+      "IANA time zone for calendar schedules. Defaults to the user's browser time zone.",
+    ),
   })
   .strict();
 
@@ -51,10 +49,13 @@ type SchedulingContext = {
 };
 
 const scheduledTaskIdSchema = z.object({ taskId: z.string().min(1) }).strict();
-const scheduledTaskPatchSchema = scheduleTaskSchema.partial().extend({
-  notifyPlatform: imPlatformSchema.nullable().optional(),
-  status: z.enum(["active", "paused"]).optional(),
-});
+const scheduledTaskPatchSchema = z
+  .object(scheduleFields)
+  .partial()
+  .extend({
+    notifyPlatform: imPlatformSchema.nullable().optional(),
+    status: z.enum(["active", "paused"]).optional(),
+  });
 const updateScheduledTaskSchema = scheduledTaskIdSchema.extend({
   patch: scheduledTaskPatchSchema.refine((patch) => Object.keys(patch).length > 0, {
     message: "Provide at least one field to update.",
@@ -85,14 +86,14 @@ export function createSchedulingTools(context: SchedulingContext): ToolRegistrat
     createScheduleTaskTool(context),
     tool(
       "list_scheduled_tasks",
-      "List this user's schedules and reminders for this agent, including IDs, instructions, timing, and active/paused status. Use to identify a schedule before changing or deleting it.",
+      "List this user's schedules and reminders for this agent, with IDs, instructions, timing, and active/paused status. Use it to find the taskId before changing or deleting one; ask when the target is ambiguous.",
       z.object({}).strict(),
       () => readAgentTasks(user, context.agentId),
       true,
     ),
     tool(
       "update_scheduled_task",
-      "Edit a selected schedule or reminder. Set patch.status to paused to stop future runs, or active to resume. Only provided fields change. Pausing preserves history and does not interrupt a run already in progress. Confirm changes only after success.",
+      "Edit a schedule or reminder: timing, instructions, or notification destination, with fields as in schedule_task. Set patch.status to paused to stop future runs, or active to resume. Only provided fields change. Pausing keeps history and does not interrupt a run in progress. Confirm only after success.",
       updateScheduledTaskSchema,
       ({ taskId, patch }) => {
         const current = readAgentTask(user, context.agentId, taskId);
@@ -117,7 +118,7 @@ export function createSchedulingTools(context: SchedulingContext): ToolRegistrat
     ),
     tool(
       "delete_scheduled_task",
-      "Permanently delete a selected schedule or reminder and its run history. Prefer pausing when the user only asks to stop future runs. Deletion fails while a run is in progress. Confirm deletion only after success.",
+      "Permanently delete a schedule or reminder and its run history, only when the user asks to delete it; to only stop future runs, pause it instead. Fails while a run is in progress. Confirm only after success.",
       scheduledTaskIdSchema,
       async ({ taskId }) => {
         await deleteAgentTask(user, context.agentId, taskId);
@@ -132,7 +133,7 @@ export function createScheduleTaskTool(context: SchedulingContext): ToolRegistra
   return {
     name: "schedule_task",
     description:
-      "Create an active reminder or scheduled task when the user asks to be reminded or to run something later/repeatedly. Use once for a single reminder, cron for calendar recurrence, interval for elapsed-time recurrence. Ask about missing or ambiguous timing before calling. Runs use this agent and the current model; results appear in Tasks history. Set notifyPlatform to save an available IM destination and describe alert conditions in the prompt. Only confirm scheduling after this tool succeeds.",
+      "Create a reminder or scheduled task for anything due at a time, after a delay, or repeatedly; never substitute promises, memory saves, or waiting. Use once for a single reminder, cron for calendar recurrence, interval for elapsed-time recurrence. Ask about missing or ambiguous content or timing first. Runs use this agent and the current model; results appear in Tasks history. Confirm only after success, using the returned time, time zone, and destination.",
     parameters: z.toJSONSchema(scheduleTaskSchema),
     executionMode: "sequential",
     // A crash after the database write must not replay the creation.
@@ -174,11 +175,9 @@ export function buildSchedulingInstructions(timezone?: string, platforms: string
     timezone
       ? `User's browser time zone: ${timezoneSchema.parse(timezone)}; use for local times unless overridden.`
       : "User time zone unknown: ask before interpreting local clock times; do not assume the server's zone.",
-    "For reminders at a time, after a delay, or recurring work, use schedule_task; do not substitute promises, memory saves, or waiting/sleeping. For relative dates, check the current time with bash if available; otherwise ask the user. Clarify missing or ambiguous reminder content or times.",
-    "Future runs start fresh without this chat: give a self-contained prompt. A reminder must deliver when run, not reschedule itself. Confirm only after schedule_task succeeds, using its returned time, time zone, and destination.",
-    "Manage schedules in chat with list_scheduled_tasks, update_scheduled_task, and delete_scheduled_task. List schedules to find the correct taskId; ask when the target is ambiguous. To stop future reminders, set patch.status to paused; use active to resume. Edit timing, instructions, or notification destination with update_scheduled_task. Delete only when requested; deletion also removes run history and fails during an active run. Pausing does not interrupt a run already in progress. Confirm changes only after the tool succeeds.",
+    "For relative dates, check the current time with bash if available; otherwise ask the user.",
     platforms.length
-      ? `IM destinations: ${platforms.join(", ")}. For requested reminders/alerts, save notifyPlatform and put notification conditions in the prompt. Use the chosen platform, or ask when several are available. Future runs use send_user_message; delivery may fail independently of execution.`
+      ? `IM destinations: ${platforms.join(", ")}. For requested reminders/alerts, set notifyPlatform to the chosen platform, or ask when several are available. Future runs use send_user_message; delivery may fail independently of execution.`
       : "No proactive IM integration: results are saved in Schedules history; do not promise push/email notifications.",
   ].join("\n");
 }

@@ -344,6 +344,34 @@ test("createServerToolDefinitions maps server runtime permissions to their tool 
   );
 });
 
+test("resolved tools defer shell-covered and rare tools, and codemode keeps only subtask reads native", async () => {
+  const manage = {
+    name: "list_scheduled_tasks",
+    description: "List schedules",
+    parameters: { $schema: "https://json-schema.org/draft/2020-12/schema", type: "object" },
+    async execute() {
+      return { output: [] };
+    },
+  };
+  for (const codemodeEnabled of [false, true]) {
+    const execution = createServerExecution(
+      makeAgent({ codemodeEnabled, permissions: allPermissions(true) }),
+    );
+    try {
+      const tools = execution.resolveTools([manage]);
+      const named = (name: string) => tools.find((tool) => tool.name === name)!;
+      for (const name of ["grep", "find", "ls", "list_scheduled_tasks"])
+        assert.equal(named(name).deferred, true, name);
+      assert.equal("$schema" in (named("list_scheduled_tasks").parameters as object), false);
+      assert.ok(named("tool_search"));
+      assert.equal(named("read").callers, undefined);
+      assert.deepEqual(named("bash").callers, codemodeEnabled ? ["tools"] : undefined);
+    } finally {
+      await execution.cleanup(TEST_CONTEXT);
+    }
+  }
+});
+
 test("the built-in skill loader is permission gated and returns the registered skill without file access", async () => {
   for (const codemodeEnabled of [false, true])
     for (const bash of [false, true])

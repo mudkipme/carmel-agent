@@ -67,7 +67,7 @@ export function createUserRequestTools(context: RequestContext): ToolRegistratio
   const question: ToolRegistration = {
     name: "ask_user_question",
     description:
-      "Ask the user to select options or provide a text answer. The call waits until the user answers, declines, or the request expires, and returns the response. Call directly, outside codemode. Never ask for credentials here; use request_secret.",
+      "Ask the user to choose options or give a text answer, for choices or clarification. Waits until the user answers, declines, or the request expires, and returns the response; a decline or expiry does not authorize asking again. Call directly, outside codemode. Never ask for credentials here; use request_secret.",
     callers: ["model"],
     executionMode: "sequential",
     replay: "safe",
@@ -132,7 +132,7 @@ export function createUserRequestTools(context: RequestContext): ToolRegistratio
     {
       name: "promote_secret",
       description:
-        "Move a session credential to this agent's reusable credentials without reading its value. Use when reuse across future sessions fits the user's intent. Owner-only for shared agents; never overwrites an existing agent credential. secretRef is the id returned by request_secret or the credential-available receipt.",
+        "Move a session credential to this agent's reusable credentials without reading its value, when the user intends reuse across future sessions; already-authorized reuse needs no extra confirmation. On a shared agent only the owner may promote, and its other runners can then use the credential. Never overwrites an existing agent credential. secretRef is the id returned by request_secret or the credential-available receipt.",
       callers: ["model"],
       executionMode: "sequential",
       replay: "safe",
@@ -226,15 +226,8 @@ export function redactSessionSecrets(
 }
 
 export function userRequestInstructions(bash: boolean) {
-  return [
-    "For choices or clarification, use ask_user_question. Call request tools directly, outside codemode; the call waits for the user's response and returns it. Decline/expiry does not authorize repeating a request.",
-    ...(bash
-      ? [
-          "For API keys/tokens, use request_secret, never chat or ordinary question fields. Secrets are stored separately and injected into bash; use environment variable names, never literal values. Do not print, encode, persist, commit, or send credentials except to the intended authentication service. Never use shell tracing with credentials.",
-          "Credentials default to this session. For user-intended reuse across future sessions, use promote_secret with its secret reference; already-authorized reuse needs no extra confirmation. Promoted credentials on a shared agent are usable by its other runners; only its owner may promote. Never silently replace credentials.",
-        ]
-      : []),
-  ].join("\n");
+  if (!bash) return undefined;
+  return "Credentials come only through request_secret, never chat. Refer to them by environment variable name; never print, encode, persist, commit, or send them anywhere but their intended service, never enable shell tracing around them, and never silently replace them.";
 }
 
 export function userRequestCredentialsInstruction(
@@ -243,5 +236,6 @@ export function userRequestCredentialsInstruction(
   bash: boolean,
 ) {
   if (!bash) return undefined;
-  return `Available credential metadata: ${JSON.stringify(readSessionSecrets(userId, sessionId))}.`;
+  const secrets = readSessionSecrets(userId, sessionId);
+  return secrets.length ? `Available credential metadata: ${JSON.stringify(secrets)}.` : undefined;
 }

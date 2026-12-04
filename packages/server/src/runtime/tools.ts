@@ -13,6 +13,8 @@ import { browserControl } from "./browser-control.ts";
 import { availableBuiltinSkillNames, builtinSkillTool } from "./builtin-skills.ts";
 import { createKnowledgeTools } from "../knowledge/tools.ts";
 import { redactSessionSecrets } from "./user-request-tools.ts";
+import { helperReadTools } from "./helpers.ts";
+import { createToolSearchTool } from "@earendil-works/pi-durable/tool-search";
 import {
   collectAgentTools,
   type ToolProvider,
@@ -82,8 +84,10 @@ export function createServerExecution(
       );
       if (!consultation && availableBuiltinSkillNames(agent).length)
         available.push(builtinSkillTool(agent, userId));
-      const composed = codemode ? [...available, ...codemode.tools!] : available;
-      return agent.permissions.bash ? [...composed, browserHelpTool(agent, sessionId)] : composed;
+      if (agent.permissions.bash) available.push(browserHelpTool(agent, sessionId));
+      const exposed = available.map((tool) => exposeTool(tool, agent, Boolean(codemode)));
+      if (exposed.some(isDeferredForModel)) exposed.push(createToolSearchTool());
+      return codemode ? [...exposed, ...codemode.tools!] : exposed;
     },
     /** Carmel's policy around each resolved tool, applied natively to whichever same-named tool wins. */
     guards(resolved: readonly ToolRegistration[]): Extension {
@@ -118,6 +122,61 @@ export function createServerExecution(
       }
     },
   };
+}
+
+/** Rarely needed tools the model loads with tool_search; scripts and subtasks can still call them. */
+const deferredTools = new Set([
+  "list_scheduled_tasks",
+  "update_scheduled_task",
+  "delete_scheduled_task",
+  "promote_secret",
+  "list_collaborators",
+  "read_collaboration",
+  "cancel_collaboration",
+  "list_subtasks",
+  "stop_subtask",
+  "send_subtask_update",
+]);
+/** bash covers these for the model; subtasks, which have no shell, still get them. */
+const shellCoveredTools = new Set(["grep", "find", "ls"]);
+
+/**
+ * Codemode lists script-callable tools in its prompt section, so offering them
+ * natively too would describe every tool twice. Subtasks name their tools in
+ * `modelTools`, which only admits model-callable tools, so theirs stay offered.
+ */
+function exposeTool(tool: ToolRegistration, agent: AgentRecord, codemode: boolean) {
+  const deferred =
+    deferredTools.has(tool.name) || (agent.permissions.bash && shellCoveredTools.has(tool.name));
+  const scriptOnly = codemode && !tool.callers && !helperReadTools.has(tool.name);
+  const parameters = withoutSchemaDialect(tool.parameters);
+  if (!deferred && !scriptOnly && parameters === tool.parameters) return tool;
+  return {
+    ...tool,
+    parameters,
+    ...(deferred ? { deferred: true as const } : {}),
+    ...(scriptOnly ? { callers: ["tools"] as const } : {}),
+  };
+}
+
+function isDeferredForModel(tool: ToolRegistration) {
+  return tool.deferred && (!tool.callers || tool.callers.includes("model"));
+}
+
+export function deferredToolsInstruction(tools: readonly ToolRegistration[]) {
+  const names = tools
+    .filter((tool) => isDeferredForModel(tool) && !shellCoveredTools.has(tool.name))
+    .map((tool) => tool.name);
+  return names.length
+    ? `Load these with tool_search before calling them: ${names.join(", ")}.`
+    : undefined;
+}
+
+function withoutSchemaDialect(parameters: ToolRegistration["parameters"]) {
+  if (!parameters || typeof parameters !== "object" || !("$schema" in parameters))
+    return parameters;
+  const { $schema: _, ...rest } = parameters as Record<string, unknown>;
+  return rest as ToolRegistration["parameters"];
 }
 
 /**

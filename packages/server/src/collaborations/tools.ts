@@ -12,12 +12,12 @@ import {
   type CollaborationOwner,
 } from "./service.ts";
 
-export function buildCollaborationInstructions(owner: CollaborationOwner): string {
+export function buildCollaborationInstructions(owner: CollaborationOwner): string | undefined {
   const collaborators = listCollaborators(owner).sort(
     (left, right) =>
       left.name.localeCompare(right.name) || left.agentId.localeCompare(right.agentId),
   );
-  if (!collaborators.length) return "No agents are currently available for collaboration.";
+  if (!collaborators.length) return undefined;
   return [
     "Consider asking these agents when their expertise would help with the user's request. Call ask_agent directly for bounded questions or delegate_task for substantial work, using the listed agentId and permitted capabilities. queueTask also requires createTask. No discovery call is needed; list_collaborators can refresh this catalog if connections change during a run.",
     "Replies are pushed automatically. Normal ask_agent calls yield this run until the reply arrives. Use background=true only to do independent work or launch parallel calls, then wait_for_collaboration to yield. Never poll read_collaboration, run bash sleep loops, or keep calling tools just to wait. Handoff tools must be called directly, outside codemode; a yielding call must be the only tool in its turn.",
@@ -96,6 +96,7 @@ export function createCollaborationTools(
     ),
   ];
   if (receiver) return common;
+  if (!listCollaborators(owner).length) return [];
   return [
     tool(
       "list_collaborators",

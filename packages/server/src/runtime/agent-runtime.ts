@@ -52,7 +52,7 @@ import {
   isPlaceholderTitle,
   shouldGenerateSessionTitle,
 } from "./session-title.ts";
-import { createServerExecution } from "./tools.ts";
+import { createServerExecution, deferredToolsInstruction } from "./tools.ts";
 import { dispatchPrompt, type PromptDispatch } from "../effectors/dispatch-prompt.ts";
 import { createPiSessionLog } from "../effectors/pi-durable/session-log.ts";
 import {
@@ -766,6 +766,7 @@ async function openRunHarness(
           includeSkills: activeToolNames.includes("read"),
         }),
         ...sectionsAfterBase,
+        deferred_tools: deferredToolsInstruction(tools),
         issue: sessionAddons?.instructions,
       },
       tools,
