@@ -97,6 +97,7 @@ export function serializeProviderConfig(
     hasApiKey: Boolean(providerConfig.apiKey),
     hasOAuth: Boolean(providerConfig.oauthCredential),
     baseUrl: providerConfig.baseUrl ?? undefined,
+    api: providerConfig.api ?? undefined,
     createdAt: providerConfig.createdAt,
     updatedAt: providerConfig.updatedAt,
   };

@@ -37,7 +37,13 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProviderConfigEditor, type ProviderAuthType } from "@/hooks/use-provider-config-editor";
-import type { ModelRef, OAuthProviderSummary, ProviderConfig } from "@carmel-agent/shared";
+import {
+  OPENAI_COMPATIBLE_PROVIDER,
+  type ModelRef,
+  type OAuthProviderSummary,
+  type OpenAICompatibleApi,
+  type ProviderConfig,
+} from "@carmel-agent/shared";
 
 type Editor = ReturnType<typeof useProviderConfigEditor>;
 
@@ -116,6 +122,7 @@ export function ProviderSettings({
 }
 
 function needsCredential(config: ProviderConfig, editor: Editor) {
+  if (config.provider === OPENAI_COMPATIBLE_PROVIDER) return false;
   const info = editor.providers.find((item) => item.id === config.provider);
   if (info && info.authTypes.length === 0) return false;
   return config.authType === "oauth" ? !config.hasOAuth : !config.hasApiKey;
@@ -277,7 +284,9 @@ function ProviderForm({
                 placeholder={
                   selectedConfig?.hasApiKey
                     ? i18n._("Saved · enter a new key to replace it")
-                    : undefined
+                    : editor.isOpenAICompatible
+                      ? i18n._("Optional")
+                      : undefined
                 }
                 onChange={(event) => editor.setApiKey(event.target.value)}
               />
@@ -299,10 +308,41 @@ function ProviderForm({
             <Input
               id="provider-base-url"
               value={editor.baseUrl}
-              placeholder={providerInfo?.defaultBaseUrl ?? i18n._("Provider default")}
+              required={editor.isOpenAICompatible}
+              placeholder={
+                editor.isOpenAICompatible
+                  ? "https://example.com/v1"
+                  : (providerInfo?.defaultBaseUrl ?? i18n._("Provider default"))
+              }
               onChange={(event) => editor.setBaseUrl(event.target.value)}
             />
           </Field>
+
+          {editor.isOpenAICompatible ? (
+            <Field>
+              <FieldLabel htmlFor="provider-api">
+                <Trans>API</Trans>
+              </FieldLabel>
+              <Select
+                value={editor.api}
+                onValueChange={(value) => editor.setApi(value as OpenAICompatibleApi)}
+              >
+                <SelectTrigger id="provider-api" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="openai-completions">
+                      <Trans>Chat Completions</Trans>
+                    </SelectItem>
+                    <SelectItem value="openai-responses">
+                      <Trans>Responses</Trans>
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
         </>
       ) : null}
 
@@ -315,7 +355,7 @@ function ProviderForm({
             <Trans>Done</Trans>
           </Button>
         ) : (
-          <Button type="submit" disabled={!provider || editor.saving || signingIn}>
+          <Button type="submit" disabled={!editor.canSave || editor.saving || signingIn}>
             {usesOAuth && !selectedConfig?.hasOAuth
               ? isNew
                 ? i18n._("Add and sign in")

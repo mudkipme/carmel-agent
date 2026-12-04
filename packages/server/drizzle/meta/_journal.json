@@ -113,6 +113,13 @@
       "when": 1796129485903,
       "tag": "0015_clean_lord_hawal",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796411851657,
+      "tag": "0016_openai_compatible_provider",
+      "breakpoints": true
     }
   ]
 }

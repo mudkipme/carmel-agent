@@ -14,6 +14,7 @@ import type {
   AgentMount,
   AgentPermissions,
   AgentThinkingLevel,
+  OpenAICompatibleApi,
   PromptTemplate,
   UserRole,
 } from "@carmel-agent/shared";
@@ -148,6 +149,7 @@ export const providerConfigs = sqliteTable(
     apiKey: text("api_key"),
     oauthCredential: text("oauth_credential", { mode: "json" }).$type<Credential>(),
     baseUrl: text("base_url"),
+    api: text("api").$type<OpenAICompatibleApi>(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

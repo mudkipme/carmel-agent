@@ -2,7 +2,9 @@ import { useLingui } from "@lingui/react";
 import { useState } from "react";
 import {
   defaultBaseUrlForProvider,
+  OPENAI_COMPATIBLE_PROVIDER,
   type ModelRef,
+  type OpenAICompatibleApi,
   type ProviderConfig,
 } from "@carmel-agent/shared";
 import { confirmAction } from "@/lib/action-dialogs";
@@ -28,10 +30,13 @@ export function useProviderConfigEditor(providerConfigs: ProviderConfig[], model
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [api, setApi] = useState<OpenAICompatibleApi>("openai-completions");
   const [saving, setSaving] = useState(false);
   const selectedConfig = providerConfigs.find((item) => item.id === configId);
   const providerInfo = providers.find((item) => item.id === provider);
   const authTypes = providerInfo?.authTypes ?? (["api_key"] as ProviderAuthType[]);
+  const isOpenAICompatible = provider === OPENAI_COMPATIBLE_PROVIDER;
+  const canSave = Boolean(provider) && (!isOpenAICompatible || Boolean(baseUrl.trim()));
   const oauth = useProviderOAuth();
 
   const providerName = (id: string) => providers.find((item) => item.id === id)?.name ?? id;
@@ -43,6 +48,7 @@ export function useProviderConfigEditor(providerConfigs: ProviderConfig[], model
     setLabel(config?.label ?? "");
     setBaseUrl(config?.baseUrl ?? "");
     setApiKey("");
+    setApi(config?.api ?? "openai-completions");
     oauth.reset();
   };
 
@@ -60,7 +66,7 @@ export function useProviderConfigEditor(providerConfigs: ProviderConfig[], model
   };
 
   const save = async ({ signIn = false } = {}) => {
-    if (saving || !configId || !provider) return;
+    if (saving || !configId || !canSave) return;
     setSaving(true);
     try {
       await upsertProviderConfig({
@@ -71,6 +77,7 @@ export function useProviderConfigEditor(providerConfigs: ProviderConfig[], model
         authType: authTypes.includes(authType) ? authType : "api_key",
         apiKey: authType === "api_key" && apiKey ? apiKey : undefined,
         baseUrl: baseUrl.trim() || defaultBaseUrlForProvider(provider) || undefined,
+        api: isOpenAICompatible ? api : undefined,
         createdAt: selectedConfig?.createdAt ?? Date.now(),
         updatedAt: Date.now(),
       });
@@ -120,6 +127,10 @@ export function useProviderConfigEditor(providerConfigs: ProviderConfig[], model
     setBaseUrl,
     apiKey,
     setApiKey,
+    api,
+    setApi,
+    isOpenAICompatible,
+    canSave,
     saving,
     oauth,
     open,

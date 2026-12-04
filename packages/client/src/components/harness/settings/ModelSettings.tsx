@@ -7,6 +7,7 @@ import { SectionHeader } from "@/components/harness/form-primitives";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -195,17 +196,21 @@ export function ModelSettings({
               value={management.modelId}
               onValueChange={management.setModelId}
             />
-            {management.isOllamaProvider ? (
+            {management.acceptsAnyModelId ? (
               <Field>
-                <FieldLabel>
+                <FieldLabel htmlFor="custom-model-id">
                   <Trans>Model ID</Trans>
                 </FieldLabel>
                 <Input
+                  id="custom-model-id"
                   value={management.modelId}
-                  placeholder="llama3.2:latest"
+                  placeholder={management.isOpenAICompatible ? undefined : "llama3.2:latest"}
                   onChange={(event) => management.setModelId(event.target.value)}
                 />
               </Field>
+            ) : null}
+            {management.isOpenAICompatible ? (
+              <CustomModelDetails details={management.modelDetails} />
             ) : null}
             <Button
               type="button"
@@ -231,6 +236,69 @@ export function ModelSettings({
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+function CustomModelDetails({
+  details,
+}: {
+  details: ReturnType<typeof useModelManagement>["modelDetails"];
+}) {
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="custom-model-context-window">
+            <Trans>Context window</Trans>
+          </FieldLabel>
+          <Input
+            id="custom-model-context-window"
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={details.contextWindow}
+            placeholder={details.contextWindowPlaceholder}
+            onChange={(event) => details.setContextWindow(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="custom-model-max-tokens">
+            <Trans>Max output tokens</Trans>
+          </FieldLabel>
+          <Input
+            id="custom-model-max-tokens"
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={details.maxTokens}
+            placeholder={details.maxTokensPlaceholder}
+            onChange={(event) => details.setMaxTokens(event.target.value)}
+          />
+        </Field>
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        <Field orientation="horizontal" className="w-auto">
+          <Checkbox
+            id="custom-model-reasoning"
+            checked={details.reasoning}
+            onCheckedChange={(checked) => details.setReasoning(checked === true)}
+          />
+          <FieldLabel htmlFor="custom-model-reasoning" className="font-normal">
+            <Trans>Reasoning</Trans>
+          </FieldLabel>
+        </Field>
+        <Field orientation="horizontal" className="w-auto">
+          <Checkbox
+            id="custom-model-image-input"
+            checked={details.imageInput}
+            onCheckedChange={(checked) => details.setImageInput(checked === true)}
+          />
+          <FieldLabel htmlFor="custom-model-image-input" className="font-normal">
+            <Trans>Image input</Trans>
+          </FieldLabel>
+        </Field>
+      </div>
     </div>
   );
 }

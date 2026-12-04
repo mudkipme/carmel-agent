@@ -11,7 +11,7 @@ import { resolveServerModelRef } from "../runtime/model.ts";
 import { revealSecret } from "../security.ts";
 import { serializeModelRef } from "../serializers.ts";
 import { readUsableModelRef, resolveSupportedThinkingLevel } from "./agent-access.ts";
-import { ensureOptionalProviderAuth, hasProviderAuth } from "./provider-auth.ts";
+import { ensureCustomEndpointProvider, hasProviderAuth } from "./provider-auth.ts";
 
 type ModelRefRecord = typeof modelRefs.$inferSelect;
 
@@ -63,11 +63,10 @@ export async function resolveModelContext(
       );
     }
   }
-  await ensureOptionalProviderAuth(
-    modelRuntime,
-    modelRef.provider,
-    providerConfig?.baseUrl ?? modelRef.baseUrl ?? undefined,
-  );
+  await ensureCustomEndpointProvider(modelRuntime, modelRef.provider, {
+    baseUrl: providerConfig?.baseUrl ?? modelRef.baseUrl ?? undefined,
+    api: providerConfig?.api ?? undefined,
+  });
   if (!(await hasProviderAuth(modelRuntime, modelRef.provider))) {
     return { ok: false, reason: "no_auth" };
   }

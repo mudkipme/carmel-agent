@@ -2,7 +2,11 @@ import { i18n as globalI18n } from "@lingui/core";
 import { useLingui } from "@lingui/react";
 import { useEffect, useState } from "react";
 import {
+  DEFAULT_MODEL_CONTEXT_WINDOW,
+  DEFAULT_MODEL_MAX_TOKENS,
+  isCustomEndpointProvider,
   OLLAMA_PROVIDER,
+  OPENAI_COMPATIBLE_PROVIDER,
   type ModelRef,
   type ProviderConfig,
   type ProviderModelSummary,
@@ -24,10 +28,16 @@ export function useModelManagement(modelRefs: ModelRef[], providerConfigs: Provi
   const [providerModelsError, setProviderModelsError] = useState("");
   const [loadingProviderModels, setLoadingProviderModels] = useState(false);
   const [modelId, setModelId] = useState("");
+  const [contextWindow, setContextWindow] = useState("");
+  const [maxTokens, setMaxTokens] = useState("");
+  const [reasoning, setReasoning] = useState(false);
+  const [imageInput, setImageInput] = useState(false);
   const selectedProviderConfig = providerConfigs.find((item) => item.id === providerConfigId);
   const provider = selectedProviderConfig?.provider ?? modelCatalog.providers[0]?.id ?? "openai";
   const selectedProviderConfigRecordId = selectedProviderConfig?.id;
   const isOllamaProvider = provider === OLLAMA_PROVIDER;
+  const isOpenAICompatible = provider === OPENAI_COMPATIBLE_PROVIDER;
+  const acceptsAnyModelId = isCustomEndpointProvider(provider);
   const existingModel = modelRefs.find(
     (model) => model.providerConfigId === selectedProviderConfig?.id && model.modelId === modelId,
   );
@@ -81,24 +91,40 @@ export function useModelManagement(modelRefs: ModelRef[], providerConfigs: Provi
     setProviderModels([]);
     setProviderModelsError("");
     setModelId("");
+    resetModelDetails();
+  };
+
+  const resetModelDetails = () => {
+    setContextWindow("");
+    setMaxTokens("");
+    setReasoning(false);
+    setImageInput(false);
   };
 
   const addModel = async () => {
     const trimmedModelId = modelId.trim();
     if (existingModel || !trimmedModelId || !selectedProviderConfig) return;
     const selectedModel = providerModels.find((model) => model.id === trimmedModelId);
-    const summary =
-      selectedModel ??
-      ({
-        id: trimmedModelId,
-        name: trimmedModelId,
-        api: isOllamaProvider ? "openai-completions" : undefined,
-        input: ["text"],
-      } satisfies ProviderModelSummary);
+    const summary: ProviderModelSummary = isOpenAICompatible
+      ? {
+          id: trimmedModelId,
+          name: selectedModel?.name ?? trimmedModelId,
+          contextWindow: positiveInteger(contextWindow) ?? selectedModel?.contextWindow,
+          maxTokens: positiveInteger(maxTokens),
+          reasoning,
+          input: imageInput ? ["text", "image"] : ["text"],
+        }
+      : (selectedModel ?? {
+          id: trimmedModelId,
+          name: trimmedModelId,
+          api: isOllamaProvider ? "openai-completions" : undefined,
+          input: ["text"],
+        });
     await upsertModelRef({
       ...makeModelRef(provider, trimmedModelId, selectedProviderConfig.id, summary),
       ownerUserId: activeUserId,
     });
+    resetModelDetails();
   };
 
   const removeModel = async (model: ModelRef) => {
@@ -125,11 +151,32 @@ export function useModelManagement(modelRefs: ModelRef[], providerConfigs: Provi
     modelId,
     setModelId,
     selectedProviderConfig,
-    isOllamaProvider,
+    acceptsAnyModelId,
+    isOpenAICompatible,
+    modelDetails: {
+      contextWindow,
+      setContextWindow,
+      contextWindowPlaceholder: String(
+        providerModels.find((model) => model.id === modelId.trim())?.contextWindow ??
+          DEFAULT_MODEL_CONTEXT_WINDOW,
+      ),
+      maxTokens,
+      setMaxTokens,
+      maxTokensPlaceholder: String(DEFAULT_MODEL_MAX_TOKENS),
+      reasoning,
+      setReasoning,
+      imageInput,
+      setImageInput,
+    },
     existingModel,
     selectProviderConfig,
     loadProviderModels,
     addModel,
     removeModel,
   };
+}
+
+function positiveInteger(value: string) {
+  const parsed = Number(value.trim());
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }

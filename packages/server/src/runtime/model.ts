@@ -35,6 +35,7 @@ export function resolveServerModelRef(
       getCachedCatalogModel(modelRef.provider, modelRef.modelId) ??
       getBuiltinModel(modelRef.provider as never, modelRef.modelId as never),
     baseUrl: providerConfig?.baseUrl ?? undefined,
+    api: providerConfig?.api ?? undefined,
   });
 }
 

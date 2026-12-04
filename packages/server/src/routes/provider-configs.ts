@@ -10,9 +10,12 @@ import {
   ProviderRequestSchema,
 } from "../openapi/schemas.ts";
 import {
+  DEFAULT_MODEL_API,
   DEFAULT_OLLAMA_BASE_URL,
   oauthInputRequestSchema,
   OLLAMA_PROVIDER,
+  OPENAI_COMPATIBLE_PROVIDER,
+  type OpenAICompatibleApi,
 } from "@carmel-agent/shared";
 import { eq } from "drizzle-orm";
 import { requireAdmin, type AuthVariables } from "../auth.ts";
@@ -26,14 +29,14 @@ import {
   submitOAuthLoginFlowInput,
 } from "../runtime/oauth-flows.ts";
 import { serializeProviderConfig } from "../serializers.ts";
-import { protectJsonSecret, protectSecret } from "../security.ts";
+import { protectJsonSecret, protectSecret, revealSecret } from "../security.ts";
 import {
   readAffectedModelUserIds,
   readFallbackModelForUser,
   reassignModelReferences,
 } from "../services/agent-access.ts";
 import { readBootstrapPayload } from "../services/bootstrap.ts";
-import { listOllamaModels } from "../services/provider-auth.ts";
+import { listOllamaModels, listOpenAICompatibleModels } from "../services/provider-auth.ts";
 import { readProviderModels } from "../services/model-catalog.ts";
 import { readActiveRunLeaseForProviderConfig } from "../services/active-run-lease.ts";
 import { activeRunConflictResponse } from "./active-run-conflict.ts";
@@ -50,11 +53,18 @@ export function createProviderConfigRoutes() {
       tags: ["Providers"],
       middleware: [requireAdmin] as const,
       request: { params: z.object({ id: z.string() }), body: jsonBody(ProviderRequestSchema) },
-      responses: { 200: json(ProviderConfigSchema, "Provider"), 409: error },
+      responses: { 200: json(ProviderConfigSchema, "Provider"), 400: error, 409: error },
     }),
     async (c) => {
       const currentUserId = c.get("user").id;
       const providerConfig = c.req.valid("json");
+      const openAICompatible = providerConfig.provider === OPENAI_COMPATIBLE_PROVIDER;
+      if (openAICompatible && !providerConfig.baseUrl?.trim()) {
+        return c.json({ error: "An OpenAI-compatible provider needs a base URL." }, 400);
+      }
+      const api: OpenAICompatibleApi | null = openAICompatible
+        ? (providerConfig.api ?? (DEFAULT_MODEL_API as OpenAICompatibleApi))
+        : null;
       const timestamp = now();
       const current = db
         .select()
@@ -76,6 +86,7 @@ export function createProviderConfigRoutes() {
           ...providerConfig,
           id: c.req.param("id"),
           userId: currentUserId,
+          api,
           authType,
           apiKey,
           oauthCredential,
@@ -92,6 +103,7 @@ export function createProviderConfigRoutes() {
             apiKey,
             oauthCredential,
             baseUrl: providerConfig.baseUrl,
+            api,
             updatedAt: timestamp,
           },
         })
@@ -130,7 +142,10 @@ export function createProviderConfigRoutes() {
       if (!providerConfig) {
         return c.json({ error: "Provider config not found." }, 404);
       }
-      if (providerConfig.provider !== OLLAMA_PROVIDER) {
+      if (
+        providerConfig.provider !== OLLAMA_PROVIDER &&
+        providerConfig.provider !== OPENAI_COMPATIBLE_PROVIDER
+      ) {
         const refresh = c.req.query("refresh") === "true";
         return c.json(
           await readProviderModels(
@@ -143,7 +158,12 @@ export function createProviderConfigRoutes() {
 
       try {
         return c.json(
-          await listOllamaModels(providerConfig.baseUrl ?? DEFAULT_OLLAMA_BASE_URL),
+          providerConfig.provider === OLLAMA_PROVIDER
+            ? await listOllamaModels(providerConfig.baseUrl ?? DEFAULT_OLLAMA_BASE_URL)
+            : await listOpenAICompatibleModels(
+                providerConfig.baseUrl ?? "",
+                revealSecret(providerConfig.apiKey),
+              ),
           200,
         );
       } catch (error) {

@@ -779,8 +779,8 @@ msgstr "{count, plural, other {#件の項目}}"
 
 #. js-lingui-explicit-id
 #: src/hooks/use-file-browser.ts:215
-#: src/hooks/use-model-management.ts:106
-#: src/hooks/use-provider-config-editor.ts:90
+#: src/hooks/use-model-management.ts:132
+#: src/hooks/use-provider-config-editor.ts:97
 msgid "Delete {label}?"
 msgstr "「{label}」を削除しますか？"
 
@@ -887,23 +887,23 @@ msgid "Unable to fork session"
 msgstr "セッションをフォークできません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:47
+#: src/hooks/use-model-management.ts:57
 msgid "Unable to load provider models"
 msgstr "プロバイダーのモデルを読み込めません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:107
+#: src/hooks/use-model-management.ts:133
 msgid "Agents and sessions using it will fall back to another available model."
 msgstr "これを使用しているエージェントやセッションは、利用可能な別のモデルにフォールバックします。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:132
-#: src/hooks/use-model-management.ts:110
+#: src/components/harness/settings/ModelSettings.tsx:133
+#: src/hooks/use-model-management.ts:136
 msgid "Delete model"
 msgstr "モデルを削除"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:116
+#: src/hooks/use-model-management.ts:142
 msgid "Unable to delete model"
 msgstr "モデルを削除できません"
 
@@ -918,23 +918,23 @@ msgid "Unable to change thinking level"
 msgstr "思考レベルを変更できません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:81
+#: src/hooks/use-provider-config-editor.ts:88
 msgid "Unable to save provider"
 msgstr "プロバイダーを保存できません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:91
+#: src/hooks/use-provider-config-editor.ts:98
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "これにより {length} 件のモデル登録も削除されます。影響を受けるエージェントやセッションは自動的にフォールバックします。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:180
-#: src/hooks/use-provider-config-editor.ts:95
+#: src/components/harness/settings/ProviderSettings.tsx:187
+#: src/hooks/use-provider-config-editor.ts:102
 msgid "Delete provider"
 msgstr "プロバイダーを削除"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:102
+#: src/hooks/use-provider-config-editor.ts:109
 msgid "Unable to delete provider"
 msgstr "プロバイダーを削除できません"
 
@@ -2844,116 +2844,121 @@ msgid "System"
 msgstr "システム"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:54
+#: src/components/harness/settings/ModelSettings.tsx:55
 msgid "Fast task model"
 msgstr "高速タスクモデル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:55
+#: src/components/harness/settings/ModelSettings.tsx:56
 msgid "Used for lightweight background tasks such as session title generation."
 msgstr "セッションタイトルの生成など、軽量なバックグラウンドタスクに使用されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:91
+#: src/components/harness/settings/ModelSettings.tsx:92
 msgid "Model management"
 msgstr "モデル管理"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:113
+#: src/components/harness/settings/ModelSettings.tsx:114
 msgid "Shared provider"
 msgstr "共有プロバイダー"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:146
-#: src/components/harness/settings/ModelSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:127
 msgid "Shared"
 msgstr "共有中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:127
 msgid "Share"
 msgstr "共有"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:155
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:156
+#: src/components/harness/settings/ModelSettings.tsx:234
 msgid "Add model"
 msgstr "モデルを追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:177
+#: src/components/harness/settings/ModelSettings.tsx:178
 msgid "Model provider"
 msgstr "モデルプロバイダー"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:178
-#: src/components/harness/settings/ProviderSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:179
+#: src/components/harness/settings/ProviderSettings.tsx:225
 msgid "Choose a provider"
 msgstr "プロバイダーを選択"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:223
 msgid "Refreshing..."
 msgstr "更新中..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:219
+#: src/components/harness/settings/ModelSettings.tsx:224
 msgid "Refresh models"
 msgstr "モデルを更新"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:234
 msgid "Already configured"
 msgstr "設定済み"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:267
+#: src/components/harness/settings/ModelSettings.tsx:335
 msgid "Search models"
 msgstr "モデルを検索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:268
+#: src/components/harness/settings/ModelSettings.tsx:336
 msgid "Search {length} models..."
 msgstr "{length} 件のモデルを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:108
+#: src/components/harness/settings/ProviderSettings.tsx:114
 msgid "Edit provider"
 msgstr "プロバイダーを編集"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:108
-#: src/components/harness/settings/ProviderSettings.tsx:324
+#: src/components/harness/settings/ProviderSettings.tsx:114
+#: src/components/harness/settings/ProviderSettings.tsx:364
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:143
+#: src/components/harness/settings/ProviderSettings.tsx:150
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, other {# 個のモデル}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:279
+#: src/components/harness/settings/ProviderSettings.tsx:286
 msgid "Saved · enter a new key to replace it"
 msgstr "保存済み · 置き換えるには新しいキーを入力"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:302
+#: src/components/harness/settings/ProviderSettings.tsx:288
+msgid "Optional"
+msgstr "任意"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:315
 msgid "Provider default"
 msgstr "プロバイダーの既定値"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:321
+#: src/components/harness/settings/ProviderSettings.tsx:361
 msgid "Add and sign in"
 msgstr "追加してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:322
+#: src/components/harness/settings/ProviderSettings.tsx:362
 msgid "Save and sign in"
 msgstr "保存してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:325
+#: src/components/harness/settings/ProviderSettings.tsx:365
 msgid "Save changes"
 msgstr "変更を保存"
 
@@ -4522,11 +4527,11 @@ msgstr "このエージェントのワークスペースまたはマウントか
 msgid "Add a model in Settings to start chatting."
 msgstr "チャットを始めるには、設定からモデルを追加してください。"
 
-#: src/components/harness/settings/ModelSettings.tsx:159
+#: src/components/harness/settings/ModelSettings.tsx:160
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "先に<0>プロバイダー</0>でプロバイダーを追加してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:172
+#: src/components/harness/settings/ProviderSettings.tsx:179
 msgid "Add models"
 msgstr "モデルを追加"
 
@@ -4534,8 +4539,8 @@ msgstr "モデルを追加"
 msgid "Add mount"
 msgstr "マウントを追加"
 
-#: src/components/harness/settings/ProviderSettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:98
+#: src/components/harness/settings/ProviderSettings.tsx:80
+#: src/components/harness/settings/ProviderSettings.tsx:104
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
@@ -4578,8 +4583,12 @@ msgstr "許可されたツール"
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "IM 配信に確認が必要です。再送する前に「外部連携」で状態を確認してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:259
-#: src/components/harness/settings/ProviderSettings.tsx:270
+#: src/components/harness/settings/ProviderSettings.tsx:324
+msgid "API"
+msgstr "API"
+
+#: src/components/harness/settings/ProviderSettings.tsx:266
+#: src/components/harness/settings/ProviderSettings.tsx:277
 msgid "API key"
 msgstr "API キー"
 
@@ -4616,7 +4625,7 @@ msgid "Back to tasks"
 msgstr "タスク一覧に戻る"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:87
-#: src/components/harness/settings/ProviderSettings.tsx:297
+#: src/components/harness/settings/ProviderSettings.tsx:306
 msgid "Base URL"
 msgstr "ベース URL"
 
@@ -4667,7 +4676,7 @@ msgstr "埋め込みを生成"
 #: src/components/harness/HomeMemoryPanel.tsx:422
 #: src/components/harness/schedules/TaskForm.tsx:234
 #: src/components/harness/settings/ApiKeySettings.tsx:179
-#: src/components/harness/settings/ProviderSettings.tsx:311
+#: src/components/harness/settings/ProviderSettings.tsx:351
 #: src/components/harness/settings/UserSettings.tsx:119
 #: src/components/harness/shell/ImportSessionsDialog.tsx:113
 #: src/components/harness/tasks/TaskBriefForm.tsx:144
@@ -4682,6 +4691,10 @@ msgstr "セットアップをキャンセル"
 #: src/components/harness/tasks/TaskView.tsx:383
 msgid "Cancel task"
 msgstr "タスクをキャンセル"
+
+#: src/components/harness/settings/ProviderSettings.tsx:336
+msgid "Chat Completions"
+msgstr "Chat Completions"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:463
 msgid "Check bot configuration"
@@ -4703,7 +4716,7 @@ msgstr "履歴を消去"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "クリップボードへのアクセスがブロックされています。このテキストを選択し、お使いのデバイスのコピー操作でコピーしてください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:311
+#: src/components/harness/settings/ProviderSettings.tsx:351
 #: src/components/ui/dialog.tsx:70
 msgid "Close"
 msgstr "閉じる"
@@ -4720,7 +4733,7 @@ msgstr "カラー"
 msgid "Command"
 msgstr "コマンド"
 
-#: src/components/harness/settings/ProviderSettings.tsx:68
+#: src/components/harness/settings/ProviderSettings.tsx:74
 msgid "Connect a model provider, then add its models in Models."
 msgstr "モデルプロバイダーを接続してから、「モデル」でモデルを追加します。"
 
@@ -4748,7 +4761,11 @@ msgstr "コンテナーパス"
 msgid "Context"
 msgstr "コンテキスト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:426
+#: src/components/harness/settings/ModelSettings.tsx:253
+msgid "Context window"
+msgstr "コンテキストウィンドウ"
+
+#: src/components/harness/settings/ProviderSettings.tsx:466
 msgid "Continue"
 msgstr "続行"
 
@@ -4900,7 +4917,7 @@ msgid "Dismiss"
 msgstr "閉じる"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:100
-#: src/components/harness/settings/ProviderSettings.tsx:315
+#: src/components/harness/settings/ProviderSettings.tsx:355
 msgid "Done"
 msgstr "完了"
 
@@ -5060,6 +5077,10 @@ msgstr "アイコン"
 msgid "Ignore patterns"
 msgstr "除外パターン"
 
+#: src/components/harness/settings/ModelSettings.tsx:298
+msgid "Image input"
+msgstr "画像入力"
+
 #: src/components/chat/ToolCallView.tsx:165
 msgid "Images"
 msgstr "画像"
@@ -5183,6 +5204,10 @@ msgstr "Markdown を読み込み中…"
 msgid "Loading…"
 msgstr "読み込み中…"
 
+#: src/components/harness/settings/ModelSettings.tsx:267
+msgid "Max output tokens"
+msgstr "最大出力トークン数"
+
 #: src/components/harness/HomeMemoryPanel.tsx:162
 #: src/components/harness/HomeMemoryPanel.tsx:317
 msgid "Memory"
@@ -5197,11 +5222,11 @@ msgstr "メモリインデックス"
 msgid "Mention {0}"
 msgstr "{0} をメンション"
 
-#: src/components/harness/settings/ModelSettings.tsx:61
+#: src/components/harness/settings/ModelSettings.tsx:62
 msgid "Model"
 msgstr "モデル"
 
-#: src/components/harness/settings/ModelSettings.tsx:201
+#: src/components/harness/settings/ModelSettings.tsx:202
 msgid "Model ID"
 msgstr "モデル ID"
 
@@ -5230,7 +5255,7 @@ msgstr "トピックへ移動"
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/schedules/TaskForm.tsx:82
 #: src/components/harness/settings/ApiKeySettings.tsx:158
-#: src/components/harness/settings/ProviderSettings.tsx:236
+#: src/components/harness/settings/ProviderSettings.tsx:243
 msgid "Name"
 msgstr "名前"
 
@@ -5289,7 +5314,7 @@ msgstr "次の行"
 msgid "No activity yet."
 msgstr "まだアクティビティはありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:160
+#: src/components/harness/settings/ProviderSettings.tsx:167
 msgid "No API key"
 msgstr "API キーなし"
 
@@ -5317,15 +5342,15 @@ msgstr "一致する参照がありません。"
 msgid "No memories"
 msgstr "メモリはありません"
 
-#: src/components/harness/settings/ModelSettings.tsx:293
+#: src/components/harness/settings/ModelSettings.tsx:361
 msgid "No models found."
 msgstr "モデルが見つかりません。"
 
-#: src/components/harness/settings/ModelSettings.tsx:167
+#: src/components/harness/settings/ModelSettings.tsx:168
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "プロバイダーがまだ設定されていません。管理者に追加を依頼してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:65
+#: src/components/harness/settings/ProviderSettings.tsx:71
 msgid "No providers yet"
 msgstr "プロバイダーはまだありません"
 
@@ -5353,8 +5378,8 @@ msgstr "ソースはまだありません"
 msgid "No uncommitted changes."
 msgstr "未コミットの変更はありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:158
-#: src/components/harness/settings/ProviderSettings.tsx:359
+#: src/components/harness/settings/ProviderSettings.tsx:165
+#: src/components/harness/settings/ProviderSettings.tsx:399
 msgid "Not signed in"
 msgstr "未サインイン"
 
@@ -5425,7 +5450,7 @@ msgstr "メッセージを開く"
 msgid "Open session"
 msgstr "セッションを開く"
 
-#: src/components/harness/settings/ProviderSettings.tsx:381
+#: src/components/harness/settings/ProviderSettings.tsx:421
 msgid "Open sign-in page"
 msgstr "サインインページを開く"
 
@@ -5503,7 +5528,7 @@ msgstr "あなたとこのエージェントだけの非公開メモリです。
 msgid "Prompt"
 msgstr "プロンプト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:221
 msgid "Provider"
 msgstr "プロバイダー"
 
@@ -5518,6 +5543,10 @@ msgstr "待機中"
 #: src/components/harness/AgentKnowledgePage.tsx:293
 msgid "Read source"
 msgstr "ソースを読む"
+
+#: src/components/harness/settings/ModelSettings.tsx:288
+msgid "Reasoning"
+msgstr "推論"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:173
 msgid "Receive and send messages"
@@ -5585,6 +5614,10 @@ msgstr "変更をリクエスト"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:352
 msgid "Request timeout (seconds)"
 msgstr "リクエストタイムアウト（秒）"
+
+#: src/components/harness/settings/ProviderSettings.tsx:339
+msgid "Responses"
+msgstr "Responses"
 
 #: src/components/harness/TerminalPanel.tsx:161
 msgid "Restart"
@@ -5739,7 +5772,7 @@ msgstr "ファイルを参照するにはエージェントを選択してくだ
 
 #. placeholder {0}: selectedModel.name
 #. placeholder {1}: selectedModel.id
-#: src/components/harness/settings/ModelSettings.tsx:300
+#: src/components/harness/settings/ModelSettings.tsx:368
 msgid "Selected: {0} · {1}"
 msgstr "選択中: {0} · {1}"
 
@@ -5778,7 +5811,7 @@ msgstr "設定日時: {0}"
 msgid "Share across my agents"
 msgstr "自分のエージェント間で共有"
 
-#: src/components/harness/settings/ModelSettings.tsx:108
+#: src/components/harness/settings/ModelSettings.tsx:109
 msgid "shared"
 msgstr "共有"
 
@@ -5804,11 +5837,11 @@ msgstr "{sharedWith} と共有しています。ここでの変更はそれら�
 msgid "Show {0} more"
 msgstr "さらに {0} 件表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:370
+#: src/components/harness/settings/ProviderSettings.tsx:410
 msgid "Sign in again"
 msgstr "再度サインイン"
 
-#: src/components/harness/settings/ProviderSettings.tsx:262
+#: src/components/harness/settings/ProviderSettings.tsx:269
 msgid "Sign in with account"
 msgstr "アカウントでサインイン"
 
@@ -5816,7 +5849,7 @@ msgstr "アカウントでサインイン"
 msgid "Sign out"
 msgstr "サインアウト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:354
+#: src/components/harness/settings/ProviderSettings.tsx:394
 msgid "Signed in"
 msgstr "サインイン済み"
 
@@ -5998,7 +6031,7 @@ msgstr "フォルダーをアップロード"
 msgid "Use as core"
 msgstr "コアとして使用"
 
-#: src/components/harness/settings/ModelSettings.tsx:76
+#: src/components/harness/settings/ModelSettings.tsx:77
 msgid "Use current session model"
 msgstr "現在のセッションのモデルを使用"
 
@@ -6063,7 +6096,7 @@ msgstr "結果を表示"
 msgid "View subtask result"
 msgstr "サブタスクの結果を表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:357
+#: src/components/harness/settings/ProviderSettings.tsx:397
 msgid "Waiting for sign-in…"
 msgstr "サインインを待っています…"
 

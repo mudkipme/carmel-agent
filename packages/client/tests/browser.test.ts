@@ -2504,3 +2504,48 @@ test("providers are added and edited in a dialog with provider-specific fields",
   click("button", "Cancel");
   browser("wait", "--fn", 'document.querySelector("[role=dialog]") === null');
 });
+
+test("OpenAI-compatible providers take a base URL, an API, and described models", () => {
+  browser("open", `${fixture.url}/settings/providers`);
+  click("button", "Add provider");
+  browser("wait", '[role="dialog"]');
+  clickSelector("#provider-type");
+  click("option", "OpenAI-compatible");
+  browser("wait", "#provider-api");
+  assert.equal(
+    evaluate<string>('document.querySelector("#provider-api-key").placeholder'),
+    "Optional",
+  );
+  assert.equal(
+    evaluate('[...document.querySelectorAll("[role=dialog] button[type=submit]")].at(-1).disabled'),
+    true,
+  );
+  clickSelector("#provider-api");
+  click("option", "Responses");
+  browser("fill", "#provider-label", "Browser test vLLM");
+  browser("fill", "#provider-base-url", "http://127.0.0.1:9/v1");
+  click("button", "Add provider");
+  browser("wait", "--fn", 'document.querySelector("[role=dialog]") === null');
+  browser("wait", "--text", "Browser test vLLM");
+  assert.doesNotMatch(
+    evaluate<string>("document.querySelector('[data-settings-content]')?.innerText ?? ''"),
+    /Browser test vLLM\s*No API key/,
+  );
+
+  click("button", "Browser test vLLM", false);
+  browser("wait", "--text", "Edit provider");
+  assert.match(evaluate<string>('document.querySelector("#provider-api").innerText'), /Responses/);
+  click("button", "Cancel");
+  browser("wait", "--fn", 'document.querySelector("[role=dialog]") === null');
+
+  browser("open", `${fixture.url}/settings/models`);
+  clickSelector('[aria-label="Model provider"]');
+  click("option", "Browser test vLLM", false);
+  browser("wait", "#custom-model-context-window");
+  browser("fill", "#custom-model-id", "Qwen/Qwen3-8B");
+  browser("fill", "#custom-model-context-window", "32768");
+  clickSelector("#custom-model-reasoning");
+  click("button", "Add model");
+  browser("wait", "--text", "Qwen/Qwen3-8B");
+  assert.equal(value("#custom-model-context-window"), "");
+});

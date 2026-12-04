@@ -243,6 +243,7 @@ export interface ApiSchemas {
     hasApiKey?: boolean;
     hasOAuth?: boolean;
     baseUrl?: string;
+    api?: "openai-completions" | "openai-responses";
     createdAt: number;
     updatedAt: number;
   };
@@ -941,6 +942,7 @@ export interface ApiSchemas {
     authType?: "api_key" | "oauth";
     apiKey?: string;
     baseUrl?: string;
+    api?: "openai-completions" | "openai-responses";
   };
   QuestionAnswerRequest: {
     selected: Array<string>;
@@ -1398,6 +1400,7 @@ export interface ApiInputSchemas {
     authType?: "api_key" | "oauth";
     apiKey?: string;
     baseUrl?: string;
+    api?: "openai-completions" | "openai-responses";
   };
   QuestionAnswerRequest: {
     selected?: Array<string>;

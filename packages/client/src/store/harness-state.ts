@@ -46,6 +46,7 @@ export function toProviderConfigCommand(providerConfig: ProviderConfig): Provide
     authType: providerConfig.authType,
     apiKey: providerConfig.apiKey,
     baseUrl: providerConfig.baseUrl,
+    api: providerConfig.api,
   };
 }
 

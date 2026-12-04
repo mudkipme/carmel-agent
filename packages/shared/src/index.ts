@@ -13,6 +13,7 @@ import type { Session } from "./sessions.ts";
 import type { AgentIcon, AgentColor } from "./agent-appearance.ts";
 import type { CollaborationReply } from "./collaborations.ts";
 import type { HomeIssueUpdate } from "./home-issues.ts";
+import type { OpenAICompatibleApi } from "./models.ts";
 export * from "./agent-appearance.ts";
 export * from "./links.ts";
 export * from "./home-issues.ts";
@@ -192,6 +193,7 @@ export type ProviderConfig = {
   hasApiKey?: boolean;
   hasOAuth?: boolean;
   baseUrl?: string;
+  api?: OpenAICompatibleApi;
   createdAt: number;
   updatedAt: number;
 };

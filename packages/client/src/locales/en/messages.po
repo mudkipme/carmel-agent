@@ -779,8 +779,8 @@ msgstr "{count, plural, one {# item} other {# items}}"
 
 #. js-lingui-explicit-id
 #: src/hooks/use-file-browser.ts:215
-#: src/hooks/use-model-management.ts:106
-#: src/hooks/use-provider-config-editor.ts:90
+#: src/hooks/use-model-management.ts:132
+#: src/hooks/use-provider-config-editor.ts:97
 msgid "Delete {label}?"
 msgstr "Delete {label}?"
 
@@ -887,23 +887,23 @@ msgid "Unable to fork session"
 msgstr "Unable to fork session"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:47
+#: src/hooks/use-model-management.ts:57
 msgid "Unable to load provider models"
 msgstr "Unable to load provider models"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:107
+#: src/hooks/use-model-management.ts:133
 msgid "Agents and sessions using it will fall back to another available model."
 msgstr "Agents and sessions using it will fall back to another available model."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:132
-#: src/hooks/use-model-management.ts:110
+#: src/components/harness/settings/ModelSettings.tsx:133
+#: src/hooks/use-model-management.ts:136
 msgid "Delete model"
 msgstr "Delete model"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-management.ts:116
+#: src/hooks/use-model-management.ts:142
 msgid "Unable to delete model"
 msgstr "Unable to delete model"
 
@@ -918,23 +918,23 @@ msgid "Unable to change thinking level"
 msgstr "Unable to change thinking level"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:81
+#: src/hooks/use-provider-config-editor.ts:88
 msgid "Unable to save provider"
 msgstr "Unable to save provider"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:91
+#: src/hooks/use-provider-config-editor.ts:98
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:180
-#: src/hooks/use-provider-config-editor.ts:95
+#: src/components/harness/settings/ProviderSettings.tsx:187
+#: src/hooks/use-provider-config-editor.ts:102
 msgid "Delete provider"
 msgstr "Delete provider"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-provider-config-editor.ts:102
+#: src/hooks/use-provider-config-editor.ts:109
 msgid "Unable to delete provider"
 msgstr "Unable to delete provider"
 
@@ -2844,116 +2844,121 @@ msgid "System"
 msgstr "System"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:54
+#: src/components/harness/settings/ModelSettings.tsx:55
 msgid "Fast task model"
 msgstr "Fast task model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:55
+#: src/components/harness/settings/ModelSettings.tsx:56
 msgid "Used for lightweight background tasks such as session title generation."
 msgstr "Used for lightweight background tasks such as session title generation."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:91
+#: src/components/harness/settings/ModelSettings.tsx:92
 msgid "Model management"
 msgstr "Model management"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:113
+#: src/components/harness/settings/ModelSettings.tsx:114
 msgid "Shared provider"
 msgstr "Shared provider"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:146
-#: src/components/harness/settings/ModelSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:127
 msgid "Shared"
 msgstr "Shared"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:127
 msgid "Share"
 msgstr "Share"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:155
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:156
+#: src/components/harness/settings/ModelSettings.tsx:234
 msgid "Add model"
 msgstr "Add model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:177
+#: src/components/harness/settings/ModelSettings.tsx:178
 msgid "Model provider"
 msgstr "Model provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:178
-#: src/components/harness/settings/ProviderSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:179
+#: src/components/harness/settings/ProviderSettings.tsx:225
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:223
 msgid "Refreshing..."
 msgstr "Refreshing..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:219
+#: src/components/harness/settings/ModelSettings.tsx:224
 msgid "Refresh models"
 msgstr "Refresh models"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:234
 msgid "Already configured"
 msgstr "Already configured"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:267
+#: src/components/harness/settings/ModelSettings.tsx:335
 msgid "Search models"
 msgstr "Search models"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:268
+#: src/components/harness/settings/ModelSettings.tsx:336
 msgid "Search {length} models..."
 msgstr "Search {length} models..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:108
+#: src/components/harness/settings/ProviderSettings.tsx:114
 msgid "Edit provider"
 msgstr "Edit provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:108
-#: src/components/harness/settings/ProviderSettings.tsx:324
+#: src/components/harness/settings/ProviderSettings.tsx:114
+#: src/components/harness/settings/ProviderSettings.tsx:364
 msgid "Add provider"
 msgstr "Add provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:143
+#: src/components/harness/settings/ProviderSettings.tsx:150
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, one {# model} other {# models}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:279
+#: src/components/harness/settings/ProviderSettings.tsx:286
 msgid "Saved · enter a new key to replace it"
 msgstr "Saved · enter a new key to replace it"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:302
+#: src/components/harness/settings/ProviderSettings.tsx:288
+msgid "Optional"
+msgstr "Optional"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:315
 msgid "Provider default"
 msgstr "Provider default"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:321
+#: src/components/harness/settings/ProviderSettings.tsx:361
 msgid "Add and sign in"
 msgstr "Add and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:322
+#: src/components/harness/settings/ProviderSettings.tsx:362
 msgid "Save and sign in"
 msgstr "Save and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:325
+#: src/components/harness/settings/ProviderSettings.tsx:365
 msgid "Save changes"
 msgstr "Save changes"
 
@@ -4522,11 +4527,11 @@ msgstr "Add a Markdown directory from this agent's workspace or mounts."
 msgid "Add a model in Settings to start chatting."
 msgstr "Add a model in Settings to start chatting."
 
-#: src/components/harness/settings/ModelSettings.tsx:159
+#: src/components/harness/settings/ModelSettings.tsx:160
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "Add a provider in <0>Providers</0> first."
 
-#: src/components/harness/settings/ProviderSettings.tsx:172
+#: src/components/harness/settings/ProviderSettings.tsx:179
 msgid "Add models"
 msgstr "Add models"
 
@@ -4534,8 +4539,8 @@ msgstr "Add models"
 msgid "Add mount"
 msgstr "Add mount"
 
-#: src/components/harness/settings/ProviderSettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:98
+#: src/components/harness/settings/ProviderSettings.tsx:80
+#: src/components/harness/settings/ProviderSettings.tsx:104
 msgid "Add provider"
 msgstr "Add provider"
 
@@ -4578,8 +4583,12 @@ msgstr "Allowed tools"
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "An IM delivery needs attention. Check Integrations for its status before resending."
 
-#: src/components/harness/settings/ProviderSettings.tsx:259
-#: src/components/harness/settings/ProviderSettings.tsx:270
+#: src/components/harness/settings/ProviderSettings.tsx:324
+msgid "API"
+msgstr "API"
+
+#: src/components/harness/settings/ProviderSettings.tsx:266
+#: src/components/harness/settings/ProviderSettings.tsx:277
 msgid "API key"
 msgstr "API key"
 
@@ -4616,7 +4625,7 @@ msgid "Back to tasks"
 msgstr "Back to tasks"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:87
-#: src/components/harness/settings/ProviderSettings.tsx:297
+#: src/components/harness/settings/ProviderSettings.tsx:306
 msgid "Base URL"
 msgstr "Base URL"
 
@@ -4667,7 +4676,7 @@ msgstr "Build embeddings"
 #: src/components/harness/HomeMemoryPanel.tsx:422
 #: src/components/harness/schedules/TaskForm.tsx:234
 #: src/components/harness/settings/ApiKeySettings.tsx:179
-#: src/components/harness/settings/ProviderSettings.tsx:311
+#: src/components/harness/settings/ProviderSettings.tsx:351
 #: src/components/harness/settings/UserSettings.tsx:119
 #: src/components/harness/shell/ImportSessionsDialog.tsx:113
 #: src/components/harness/tasks/TaskBriefForm.tsx:144
@@ -4682,6 +4691,10 @@ msgstr "Cancel setup"
 #: src/components/harness/tasks/TaskView.tsx:383
 msgid "Cancel task"
 msgstr "Cancel task"
+
+#: src/components/harness/settings/ProviderSettings.tsx:336
+msgid "Chat Completions"
+msgstr "Chat Completions"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:463
 msgid "Check bot configuration"
@@ -4703,7 +4716,7 @@ msgstr "Clear history"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 
-#: src/components/harness/settings/ProviderSettings.tsx:311
+#: src/components/harness/settings/ProviderSettings.tsx:351
 #: src/components/ui/dialog.tsx:70
 msgid "Close"
 msgstr "Close"
@@ -4720,7 +4733,7 @@ msgstr "Color"
 msgid "Command"
 msgstr "Command"
 
-#: src/components/harness/settings/ProviderSettings.tsx:68
+#: src/components/harness/settings/ProviderSettings.tsx:74
 msgid "Connect a model provider, then add its models in Models."
 msgstr "Connect a model provider, then add its models in Models."
 
@@ -4748,7 +4761,11 @@ msgstr "Container path"
 msgid "Context"
 msgstr "Context"
 
-#: src/components/harness/settings/ProviderSettings.tsx:426
+#: src/components/harness/settings/ModelSettings.tsx:253
+msgid "Context window"
+msgstr "Context window"
+
+#: src/components/harness/settings/ProviderSettings.tsx:466
 msgid "Continue"
 msgstr "Continue"
 
@@ -4900,7 +4917,7 @@ msgid "Dismiss"
 msgstr "Dismiss"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:100
-#: src/components/harness/settings/ProviderSettings.tsx:315
+#: src/components/harness/settings/ProviderSettings.tsx:355
 msgid "Done"
 msgstr "Done"
 
@@ -5060,6 +5077,10 @@ msgstr "Icon"
 msgid "Ignore patterns"
 msgstr "Ignore patterns"
 
+#: src/components/harness/settings/ModelSettings.tsx:298
+msgid "Image input"
+msgstr "Image input"
+
 #: src/components/chat/ToolCallView.tsx:165
 msgid "Images"
 msgstr "Images"
@@ -5183,6 +5204,10 @@ msgstr "Loading Markdown…"
 msgid "Loading…"
 msgstr "Loading…"
 
+#: src/components/harness/settings/ModelSettings.tsx:267
+msgid "Max output tokens"
+msgstr "Max output tokens"
+
 #: src/components/harness/HomeMemoryPanel.tsx:162
 #: src/components/harness/HomeMemoryPanel.tsx:317
 msgid "Memory"
@@ -5197,11 +5222,11 @@ msgstr "Memory indexing"
 msgid "Mention {0}"
 msgstr "Mention {0}"
 
-#: src/components/harness/settings/ModelSettings.tsx:61
+#: src/components/harness/settings/ModelSettings.tsx:62
 msgid "Model"
 msgstr "Model"
 
-#: src/components/harness/settings/ModelSettings.tsx:201
+#: src/components/harness/settings/ModelSettings.tsx:202
 msgid "Model ID"
 msgstr "Model ID"
 
@@ -5230,7 +5255,7 @@ msgstr "Move to topics"
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/schedules/TaskForm.tsx:82
 #: src/components/harness/settings/ApiKeySettings.tsx:158
-#: src/components/harness/settings/ProviderSettings.tsx:236
+#: src/components/harness/settings/ProviderSettings.tsx:243
 msgid "Name"
 msgstr "Name"
 
@@ -5289,7 +5314,7 @@ msgstr "Next lines"
 msgid "No activity yet."
 msgstr "No activity yet."
 
-#: src/components/harness/settings/ProviderSettings.tsx:160
+#: src/components/harness/settings/ProviderSettings.tsx:167
 msgid "No API key"
 msgstr "No API key"
 
@@ -5317,15 +5342,15 @@ msgstr "No matching references."
 msgid "No memories"
 msgstr "No memories"
 
-#: src/components/harness/settings/ModelSettings.tsx:293
+#: src/components/harness/settings/ModelSettings.tsx:361
 msgid "No models found."
 msgstr "No models found."
 
-#: src/components/harness/settings/ModelSettings.tsx:167
+#: src/components/harness/settings/ModelSettings.tsx:168
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "No providers are set up yet. Ask an administrator to add one."
 
-#: src/components/harness/settings/ProviderSettings.tsx:65
+#: src/components/harness/settings/ProviderSettings.tsx:71
 msgid "No providers yet"
 msgstr "No providers yet"
 
@@ -5353,8 +5378,8 @@ msgstr "No sources yet"
 msgid "No uncommitted changes."
 msgstr "No uncommitted changes."
 
-#: src/components/harness/settings/ProviderSettings.tsx:158
-#: src/components/harness/settings/ProviderSettings.tsx:359
+#: src/components/harness/settings/ProviderSettings.tsx:165
+#: src/components/harness/settings/ProviderSettings.tsx:399
 msgid "Not signed in"
 msgstr "Not signed in"
 
@@ -5425,7 +5450,7 @@ msgstr "Open message"
 msgid "Open session"
 msgstr "Open session"
 
-#: src/components/harness/settings/ProviderSettings.tsx:381
+#: src/components/harness/settings/ProviderSettings.tsx:421
 msgid "Open sign-in page"
 msgstr "Open sign-in page"
 
@@ -5503,7 +5528,7 @@ msgstr "Private to you and this agent. New context keeps these notes."
 msgid "Prompt"
 msgstr "Prompt"
 
-#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:221
 msgid "Provider"
 msgstr "Provider"
 
@@ -5518,6 +5543,10 @@ msgstr "Queued"
 #: src/components/harness/AgentKnowledgePage.tsx:293
 msgid "Read source"
 msgstr "Read source"
+
+#: src/components/harness/settings/ModelSettings.tsx:288
+msgid "Reasoning"
+msgstr "Reasoning"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:173
 msgid "Receive and send messages"
@@ -5585,6 +5614,10 @@ msgstr "Request changes"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:352
 msgid "Request timeout (seconds)"
 msgstr "Request timeout (seconds)"
+
+#: src/components/harness/settings/ProviderSettings.tsx:339
+msgid "Responses"
+msgstr "Responses"
 
 #: src/components/harness/TerminalPanel.tsx:161
 msgid "Restart"
@@ -5739,7 +5772,7 @@ msgstr "Select an agent to browse files."
 
 #. placeholder {0}: selectedModel.name
 #. placeholder {1}: selectedModel.id
-#: src/components/harness/settings/ModelSettings.tsx:300
+#: src/components/harness/settings/ModelSettings.tsx:368
 msgid "Selected: {0} · {1}"
 msgstr "Selected: {0} · {1}"
 
@@ -5778,7 +5811,7 @@ msgstr "Set {0}"
 msgid "Share across my agents"
 msgstr "Share across my agents"
 
-#: src/components/harness/settings/ModelSettings.tsx:108
+#: src/components/harness/settings/ModelSettings.tsx:109
 msgid "shared"
 msgstr "shared"
 
@@ -5804,11 +5837,11 @@ msgstr "Shared with {sharedWith}. Changes here apply to them too."
 msgid "Show {0} more"
 msgstr "Show {0} more"
 
-#: src/components/harness/settings/ProviderSettings.tsx:370
+#: src/components/harness/settings/ProviderSettings.tsx:410
 msgid "Sign in again"
 msgstr "Sign in again"
 
-#: src/components/harness/settings/ProviderSettings.tsx:262
+#: src/components/harness/settings/ProviderSettings.tsx:269
 msgid "Sign in with account"
 msgstr "Sign in with account"
 
@@ -5816,7 +5849,7 @@ msgstr "Sign in with account"
 msgid "Sign out"
 msgstr "Sign out"
 
-#: src/components/harness/settings/ProviderSettings.tsx:354
+#: src/components/harness/settings/ProviderSettings.tsx:394
 msgid "Signed in"
 msgstr "Signed in"
 
@@ -5998,7 +6031,7 @@ msgstr "Upload folder"
 msgid "Use as core"
 msgstr "Use as core"
 
-#: src/components/harness/settings/ModelSettings.tsx:76
+#: src/components/harness/settings/ModelSettings.tsx:77
 msgid "Use current session model"
 msgstr "Use current session model"
 
@@ -6063,7 +6096,7 @@ msgstr "View result"
 msgid "View subtask result"
 msgstr "View subtask result"
 
-#: src/components/harness/settings/ProviderSettings.tsx:357
+#: src/components/harness/settings/ProviderSettings.tsx:397
 msgid "Waiting for sign-in…"
 msgstr "Waiting for sign-in…"
 

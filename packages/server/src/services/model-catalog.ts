@@ -2,7 +2,9 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import type { ModelsRefreshResult, ModelsStore } from "@earendil-works/pi-ai";
 import {
   DEFAULT_OLLAMA_BASE_URL,
+  isCustomEndpointProvider,
   OLLAMA_PROVIDER,
+  OPENAI_COMPATIBLE_PROVIDER,
   type ModelCatalog,
   type ModelProviderSummary,
   type ProviderModelSummary,
@@ -35,12 +37,19 @@ export function readModelCatalog(): ModelCatalog {
         ...(provider.auth.oauth ? (["oauth"] as const) : []),
       ],
     }));
-  providers.push({
-    id: OLLAMA_PROVIDER,
-    name: "Ollama",
-    defaultBaseUrl: DEFAULT_OLLAMA_BASE_URL,
-    authTypes: [],
-  });
+  providers.push(
+    {
+      id: OLLAMA_PROVIDER,
+      name: "Ollama",
+      defaultBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+      authTypes: [],
+    },
+    {
+      id: OPENAI_COMPATIBLE_PROVIDER,
+      name: "OpenAI-compatible",
+      authTypes: ["api_key"],
+    },
+  );
   return { providers };
 }
 
@@ -89,7 +98,7 @@ export async function refreshConfiguredModelCatalogs(): Promise<Map<string, Erro
   const errors = new Map<string, Error>();
   const configsByProvider = new Map<string, ProviderConfigRecord[]>();
   for (const config of db.select().from(providerConfigs).all()) {
-    if (config.provider === OLLAMA_PROVIDER) continue;
+    if (isCustomEndpointProvider(config.provider)) continue;
     const key = catalogRefreshKey(config);
     configsByProvider.set(key, [...(configsByProvider.get(key) ?? []), config]);
   }

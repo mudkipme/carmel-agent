@@ -6,9 +6,9 @@ Carmel Agent uses your own model provider accounts. Administrators connect provi
 
 Open **Settings → Providers** (administrators only) and choose **Add provider**. Pick a provider, optionally give it a name, and connect it:
 
-- **API key** — for Anthropic, OpenAI, and the other providers supported by [Pi](https://pi.dev). For an OpenAI-compatible endpoint, choose OpenAI and set its **Base URL**.
+- **API key** — for Anthropic, OpenAI, and the other providers supported by [Pi](https://pi.dev). To send a built-in provider's models through a proxy, set its **Base URL**.
 - **Sign in with account** — for providers whose Pi integration supports a subscription login. **Add and sign in** saves the provider and starts the login right away.
-- **A base URL** — for an Ollama server, which needs no credential.
+- **A base URL** — for an [OpenAI-compatible endpoint](#openai-compatible-endpoints) or an Ollama server.
 
 Click a provider to edit it. Providers missing an API key or sign-in are flagged in the list, and a provider with no models links to **Settings → Models** to add some.
 
@@ -24,9 +24,27 @@ http://localhost:11434/v1
 
 When Carmel Agent runs in a container, `localhost` is the container itself — use an address the server container can reach, such as the host's LAN address. Once configured, Carmel Agent can list the models available at that URL.
 
+### OpenAI-compatible endpoints
+
+Choose **OpenAI-compatible** for any server that speaks the OpenAI API, such as vLLM, LM Studio, llama.cpp, SGLang, LiteLLM, or a hosted gateway:
+
+- **Base URL** — the API root, usually ending in `/v1`, for example `http://192.168.1.20:8000/v1`.
+- **API key** — optional. Leave it empty for servers that need none.
+- **API** — **Chat Completions** (`/chat/completions`) works with nearly every server. Choose **Responses** only if the server implements OpenAI's `/responses` API.
+
+Carmel Agent lists the endpoint's models from its `/models` route. If the server has no such route, type the **Model ID** when adding a model.
+
+Models from these endpoints are not in Pi's catalog, so describe them when you add one in **Settings → Models**:
+
+- **Context window** and **Max output tokens** — the limits the server enforces. Context window defaults to the value the endpoint reports, or 128,000; max output tokens defaults to 8,192.
+- **Reasoning** — turn on for thinking models so sessions offer thinking levels.
+- **Image input** — turn on for vision models so images are sent to them.
+
+Changing a provider's base URL, key, or API applies to all its models. To change a model's limits, delete it and add it again.
+
 ### Model catalogs
 
-Model lists for configured providers are refreshed when the server starts and cached in the database, so they stay current without a manual step. Use **Refresh models** to update them on demand. Refresh failures are logged and never block startup.
+Model lists for Pi's providers are refreshed when the server starts and cached in the database, so they stay current without a manual step. Use **Refresh models** to update them on demand. Refresh failures are logged and never block startup.
 
 ## Models
 

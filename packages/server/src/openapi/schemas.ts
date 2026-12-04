@@ -48,6 +48,7 @@ import {
   agentPermissionsSchema,
   collaborationGrantSchema,
   agentMcpServerSchema,
+  OPENAI_COMPATIBLE_APIS,
 } from "@carmel-agent/shared";
 
 export const AccountRequestSchema = accountUpdateRequestSchema.meta({ id: "AccountRequest" });
@@ -188,6 +189,7 @@ export const ProviderConfigSchema = z
     hasApiKey: z.boolean().optional(),
     hasOAuth: z.boolean().optional(),
     baseUrl: z.string().optional(),
+    api: z.enum(OPENAI_COMPATIBLE_APIS).optional(),
     createdAt: z.number(),
     updatedAt: z.number(),
   })

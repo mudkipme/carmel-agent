@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentIconSchema, agentColorSchema } from "./agent-appearance.ts";
+import { OPENAI_COMPATIBLE_APIS } from "./models.ts";
 
 export const emptyStringToUndefined = (value: unknown) => (value === "" ? undefined : value);
 export const optionalStringSchema = z.preprocess(emptyStringToUndefined, z.string().optional());
@@ -171,6 +172,7 @@ export const providerConfigRequestSchema = z
     authType: z.enum(["api_key", "oauth"]).optional(),
     apiKey: optionalStringSchema,
     baseUrl: optionalStringSchema,
+    api: z.enum(OPENAI_COMPATIBLE_APIS).optional(),
   })
   .strict();
 export const oauthInputRequestSchema = z.object({ value: optionalStringSchema }).strict();

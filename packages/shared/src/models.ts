@@ -7,6 +7,14 @@ import type { Api, Model, ThinkingLevelMap } from "@earendil-works/pi-ai";
 
 export const OLLAMA_PROVIDER = "ollama";
 export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
+export const OPENAI_COMPATIBLE_PROVIDER = "openai-compatible";
+export const OPENAI_COMPATIBLE_APIS = ["openai-completions", "openai-responses"] as const;
+export type OpenAICompatibleApi = (typeof OPENAI_COMPATIBLE_APIS)[number];
+
+/** Providers Carmel registers with Pi itself, whose models come from the endpoint rather than Pi's catalog. */
+export function isCustomEndpointProvider(provider: string) {
+  return provider === OLLAMA_PROVIDER || provider === OPENAI_COMPATIBLE_PROVIDER;
+}
 
 /** Fallbacks for model entries the Pi catalog does not know (custom endpoints, Ollama tags). */
 export const DEFAULT_MODEL_API: Api = "openai-completions";
@@ -105,6 +113,8 @@ export type ResolveModelRefOptions = {
   catalogModel?: Model<Api>;
   /** Provider-config base URL, which overrides the one stored on the model entry. */
   baseUrl?: string;
+  /** Provider-config API, which overrides the one stored on the model entry. */
+  api?: Api;
 };
 
 export function resolveModelRef(
@@ -133,7 +143,7 @@ export function resolveModelRef(
   return {
     id: modelRef.modelId,
     name: modelRef.label,
-    api: modelRef.api ?? DEFAULT_MODEL_API,
+    api: options.api ?? modelRef.api ?? DEFAULT_MODEL_API,
     provider: modelRef.provider,
     baseUrl,
     reasoning: modelRef.reasoning || ollamaModel,
