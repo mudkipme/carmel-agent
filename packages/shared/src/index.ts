@@ -2,18 +2,10 @@ import type { Op } from "@earendil-works/chord/delta";
 export type { NestedToolSlot } from "@earendil-works/pi-durable";
 export type { CodemodeToolDetails, CodemodeNestedCall } from "@earendil-works/pi-durable/codemode";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type {
-  AgentMcpServer,
-  AgentMount,
-  AgentPermissions,
-  AgentThinkingLevel,
-  PromptTemplate,
-} from "./schemas.ts";
-import type { Session } from "./sessions.ts";
-import type { AgentIcon, AgentColor } from "./agent-appearance.ts";
+import type { ApiSchemas } from "./api.ts";
 import type { CollaborationReply } from "./collaborations.ts";
 import type { HomeIssueUpdate } from "./home-issues.ts";
-import type { OpenAICompatibleApi } from "./models.ts";
+import type { Session } from "./sessions.ts";
 export * from "./agent-appearance.ts";
 export * from "./links.ts";
 export * from "./home-issues.ts";
@@ -82,25 +74,8 @@ export * from "./schemas.ts";
 export * from "./sessions.ts";
 
 export type UserRole = "admin" | "user";
-
-export type User = {
-  id: string;
-  username?: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  fastTaskModelRefId?: string;
-  /** False for accounts that only sign in through OIDC. */
-  hasPassword?: boolean;
-};
-
-export type SetupStatus = {
-  needsSetup: boolean;
-  /** Whether username/password sign-in (and the setup form) is available. */
-  passwordLogin: boolean;
-  /** Present when OpenID Connect sign-in is configured. */
-  oidc?: { providerName: string };
-};
+export type User = ApiSchemas["User"];
+export type SetupStatus = ApiSchemas["SetupStatus"];
 
 /**
  * Why an OIDC sign-in was refused. Sent back to the login page as
@@ -183,37 +158,11 @@ export type SessionConnection = {
   userRequests?: import("./user-requests.ts").UserRequest[];
 };
 
-export type ProviderConfig = {
-  id: string;
-  userId: string;
-  label: string;
-  provider: string;
-  authType?: "api_key" | "oauth";
-  apiKey?: string;
-  hasApiKey?: boolean;
-  hasOAuth?: boolean;
-  baseUrl?: string;
-  api?: OpenAICompatibleApi;
-  createdAt: number;
-  updatedAt: number;
-};
+export type ProviderConfig = ApiSchemas["ProviderConfig"] & { apiKey?: string };
+export type OAuthProviderSummary = ApiSchemas["OAuthProvider"];
 
-export type OAuthProviderSummary = {
-  id: string;
-  name: string;
-  usesCallbackServer?: boolean;
-};
-
-export type OAuthLoginFlowState = {
-  id: string;
-  providerConfigId: string;
-  provider: string;
-  providerName: string;
-  status: "pending" | "auth" | "input" | "success" | "error";
-  auth?: {
-    url: string;
-    instructions?: string;
-  };
+export type OAuthLoginFlowState = ApiSchemas["OAuthFlow"] & {
+  auth?: { url: string; instructions?: string };
   prompt?: {
     kind: "prompt" | "manual_code" | "select";
     message: string;
@@ -225,281 +174,44 @@ export type OAuthLoginFlowState = {
   error?: string;
 };
 
-export type AgentConfig = {
-  id: string;
-  ownerUserId: string;
-  shared: boolean;
-  name: string;
-  icon?: AgentIcon;
-  color?: AgentColor;
-  description: string;
-  environmentId: string;
-  /** A folder inside one of the environment's mounts; empty for the agent's default folder. */
-  workingDir: string;
-  systemPrompt: string;
-  promptTemplates: PromptTemplate[];
-  permissions: AgentPermissions;
+export type AgentConfig = Omit<ApiSchemas["AgentConfig"], "codemodeEnabled"> & {
   codemodeEnabled?: boolean;
-  mcpServers?: AgentMcpServer[];
-  defaultModelRefId: string;
-  defaultThinkingLevel: AgentThinkingLevel;
-  createdAt: number;
-  updatedAt: number;
 };
-
 export type AgentMcpTestResult = { tools: Array<{ name: string; label: string }> };
-
-/**
- * Where agents run, like a machine they share: runner home and scratch, mounts,
- * secrets, and the sandbox network. Each agent keeps its own working folder.
- */
-export type Environment = {
-  id: string;
-  ownerUserId: string;
-  name: string;
-  mounts: AgentMount[];
-  network: boolean;
-  agents: Array<{ id: string; name: string }>;
-  createdAt: number;
-  updatedAt: number;
-};
-
-/**
- * A secret as the browser is allowed to see it: the name and when it changed,
- * never the value. Values are supplied only to the environment's sandbox or the
- * MCP connections its agents configure.
- */
-export type EnvironmentSecret = {
-  environmentId: string;
-  name: string;
-  updatedAt: number;
-};
-
-/**
- * A key for the OpenAI-compatible `/v1` API as a list shows it. The key itself
- * is returned exactly once, on creation, as `ApiKeyCreated.key`.
- */
-export type ApiKey = {
-  id: string;
-  name: string;
-  /** The first characters of the key, enough to tell keys apart. */
-  prefix: string;
-  lastUsedAt?: number;
-  createdAt: number;
-};
-
-export type ApiKeyCreated = ApiKey & { key: string };
+export type Environment = ApiSchemas["Environment"];
+export type EnvironmentSecret = ApiSchemas["EnvironmentSecret"];
+export type ApiKey = ApiSchemas["ApiKey"];
+export type ApiKeyCreated = ApiSchemas["ApiKeyCreated"];
 
 export type TaskScheduleKind = "cron" | "interval" | "once";
 export type AgentTaskStatus = "active" | "paused" | "completed" | "disabled";
-/**
- * A firing either ran, ending the way any run ends (`missed` and `skipped` are
- * recorded like any other result), or never ran at all.
- */
 export type AgentTaskOutcome = AgentRunOutcome | "missed" | "skipped";
-/** A run is logged when it starts, so the log can link its session while it is still going. */
 export type AgentTaskRunOutcome = AgentTaskOutcome | "running";
+export type AgentTask = ApiSchemas["AgentTask"];
+export type AgentTaskRun = ApiSchemas["AgentTaskRun"];
 
-export type AgentTask = {
-  id: string;
-  agentId: string;
-  userId: string;
-  name: string;
-  prompt: string;
-  modelRefId?: string;
-  thinkingLevel?: AgentThinkingLevel;
-  scheduleKind: TaskScheduleKind;
-  scheduleValue: string;
-  timezone?: string;
-  notifyPlatform?: import("./im.ts").ImPlatform;
-  status: AgentTaskStatus;
-  nextRunAt?: number;
-  lastRunAt?: number;
-  lastOutcome?: AgentTaskOutcome;
-  lastError?: string;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type AgentTaskRun = {
-  id: string;
-  taskId: string;
-  scheduledFor: number;
-  startedAt: number;
-  finishedAt?: number;
-  outcome: AgentTaskRunOutcome;
-  detail?: string;
-  /** The run's own session. Absent for firings that never ran. */
-  sessionId?: string;
-  deliveries?: import("./im.ts").ImDelivery[];
-};
-
-/** Durable work owned by one agent; runs share a conversation unless explicitly started fresh. */
-export type IssueStatus =
-  | "backlog"
-  | "todo"
-  | "queued"
-  | "in_progress"
-  | "waiting"
-  | "needs_input"
-  | "blocked"
-  | "in_review"
-  | "done"
-  | "cancelled";
-export type IssueVerdict = "done" | "needs_input" | "blocked" | "waiting";
-export type IssuePriority = "low" | "normal" | "high" | "urgent";
-export type Issue = {
-  notifyPlatform?: import("./im.ts").ImPlatform;
-  id: string;
-  agentId: string;
-  userId: string;
-  sessionId?: string;
-  title: string;
-  description: string;
-  criteria: string[];
-  priority: IssuePriority;
-  status: IssueStatus;
-  running: boolean;
-  queuePosition?: number;
-  queuedInstructions?: string;
-  lastRunOutcome?: AgentRunOutcome;
-  lastRunDetail?: string;
-  verdict?: IssueVerdict;
-  verdictSummary?: string;
-  closedAt?: number;
-  createdAt: number;
-  updatedAt: number;
-};
-export type IssueAttempt = {
-  id: string;
-  issueId: string;
-  sessionId: string | null;
-  instructions: string;
-  brief: string;
-  outcome: AgentRunOutcome | "running";
-  summary: string | null;
-  evidence: string | null;
-  snapshot?: IssueResultSnapshot | null;
-  createdAt: number;
-  finishedAt: number | null;
-};
-export type IssueNote = {
-  id: string;
-  issueId: string;
-  kind: "note" | "action" | "result";
-  body: string;
-  delivery?: "queued" | "delivered" | "not_delivered" | null;
-  entryId?: string | null;
-  createdAt: number;
-};
+export type IssueStatus = ApiSchemas["Issue"]["status"];
+export type IssueVerdict = NonNullable<ApiSchemas["Issue"]["verdict"]>;
+export type IssuePriority = ApiSchemas["Issue"]["priority"];
+export type Issue = ApiSchemas["Issue"];
+export type IssueAttempt = ApiSchemas["IssueAttempt"];
+export type IssueNote = ApiSchemas["IssueNote"];
 export type IssueDetail = Issue & { attempts: IssueAttempt[]; notes: IssueNote[] };
-export type IssueResultSnapshot = {
-  files: {
-    path: string;
-    change: "added" | "modified" | "deleted";
-    before: string | null;
-    after: string | null;
-    omitted?: boolean;
-  }[];
-  warning?: string;
-  capturedAt: number;
-};
+export type IssueResultSnapshot = NonNullable<IssueAttempt["snapshot"]>;
 
-export type AgentFileEntry = {
-  name: string;
-  path: string;
-  type: "file" | "directory";
-  size?: number;
-  updatedAt: number;
-  hidden: boolean;
-};
+export type AgentFileEntry = ApiSchemas["FileEntry"];
+export type AgentFileList = ApiSchemas["FileList"];
+export type AgentFileContent = ApiSchemas["FileContent"];
+export type AgentFileBatchResult = ApiSchemas["FileBatchResult"];
 
-export type AgentFileList = {
-  path: string;
-  entries: AgentFileEntry[];
-};
+export type GitChangeArea = ApiSchemas["GitChange"]["area"];
+export type GitChangeKind = ApiSchemas["GitChange"]["kind"];
+export type GitChange = ApiSchemas["GitChange"];
+export type GitStatus = ApiSchemas["GitStatus"];
+export type GitDiffSide = ApiSchemas["GitDiffSide"];
+export type GitFileDiff = ApiSchemas["GitFileDiff"];
 
-export type AgentFileContent = {
-  path: string;
-  content: string;
-  updatedAt: number;
-};
-
-/** Where a change sits: in the index, only in the working tree, new, or mid-merge. */
-export type GitChangeArea = "staged" | "unstaged" | "untracked" | "conflicted";
-
-export type GitChangeKind =
-  | "added"
-  | "modified"
-  | "deleted"
-  | "renamed"
-  | "copied"
-  | "type_changed"
-  | "untracked"
-  | "conflicted";
-
-export type GitChange = {
-  /** Relative to the repository root. */
-  path: string;
-  /** The path before a rename or copy. */
-  originalPath?: string;
-  /** Workspace-relative, for opening the file; absent when the repository root is outside the workspace. */
-  workspacePath?: string;
-  area: GitChangeArea;
-  kind: GitChangeKind;
-};
-
-export type GitStatus =
-  | { repository: false }
-  | {
-      repository: true;
-      /** The branch, or undefined on a detached HEAD. */
-      branch?: string;
-      /** The commit HEAD points at; absent before the first commit. */
-      head?: string;
-      ahead?: number;
-      behind?: number;
-      changes: GitChange[];
-      /** The change list was cut off at the server's limit. */
-      truncated: boolean;
-    };
-
-/** One side of a file diff. The client computes the diff itself from the two texts. */
-export type GitDiffSide =
-  | { kind: "text"; text: string }
-  /** The file does not exist on this side: added, deleted, or untracked. */
-  | { kind: "absent" }
-  | { kind: "binary" }
-  | { kind: "too_large"; bytes: number };
-
-export type GitFileDiff = {
-  path: string;
-  originalPath?: string;
-  area: GitChangeArea;
-  original: GitDiffSide;
-  modified: GitDiffSide;
-};
-
-/**
- * Batch operations are best-effort per path: one unreadable entry must not
- * cancel the rest of the selection, so both halves are reported.
- */
-export type AgentFileBatchResult = {
-  completed: string[];
-  failed: { path: string; error: string }[];
-};
-
-export type HelperSummary = {
-  id: number;
-  name: string;
-  task: string;
-  background: boolean;
-  createdAt: number;
-  wakeAt: number;
-  deadline: number;
-  status: "working" | "sleeping" | "reporting" | "done" | "failed" | "stopped";
-  answer?: string;
-};
+export type HelperSummary = ApiSchemas["HelperSummary"];
 export type HelpersState = {
   helpers: HelperSummary[];
   error: string | null;

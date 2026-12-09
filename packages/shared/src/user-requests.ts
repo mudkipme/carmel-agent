@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { ApiSchemas } from "./api.ts";
 import { agentSecretNameError } from "./schemas.ts";
 
 export const questionInputSchema = z
@@ -65,25 +66,8 @@ export const secretAnswerSchema = z
 export type QuestionInput = z.infer<typeof questionInputSchema>;
 export type SecretRequestInput = z.infer<typeof secretRequestInputSchema>;
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
-export type SessionSecret = {
-  id: string;
-  name: string;
-  scope: "session" | "agent";
-  updatedAt: number;
-};
-export type UserRequest = {
-  id: string;
-  sessionId: string;
-  kind: "question" | "secret";
-  question?: QuestionInput;
-  secret?: SecretRequestInput;
-  status: "pending" | "answered" | "cancelled" | "expired";
-  answer?: QuestionAnswer;
-  credential?: SessionSecret;
-  delivery: "pending" | "submitted" | null;
-  createdAt: number;
-  expiresAt: number;
-};
+export type SessionSecret = ApiSchemas["SessionSecret"];
+export type UserRequest = ApiSchemas["UserRequest"];
 
 /** Display-only receipt. Credential values are never part of this metadata. */
 export type UserRequestReceipt = {

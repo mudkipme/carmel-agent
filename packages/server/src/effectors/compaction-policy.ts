@@ -8,41 +8,33 @@ import {
 } from "@earendil-works/pi-durable";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 
-/** Durable's enabled flag covers overflow recovery too; scale its policy for small model windows. */
 export function compactionSettingsForWindow(
   contextWindow: number,
   kind: "session" | "home" = "session",
   fixedTokens = 0,
 ) {
+  const d = DEFAULT_COMPACTION_POLICY;
   const policy = {
-    ...DEFAULT_COMPACTION_POLICY,
-    reserveTokens: Math.min(
-      DEFAULT_COMPACTION_POLICY.reserveTokens,
-      Math.max(1, Math.floor(contextWindow / 4)),
-    ),
-    keepRecentTokens: Math.min(
-      DEFAULT_COMPACTION_POLICY.keepRecentTokens,
-      Math.max(0, Math.floor(contextWindow / 3)),
-    ),
-    backgroundTokens: Math.min(
-      DEFAULT_COMPACTION_POLICY.backgroundTokens,
-      Math.max(0, Math.floor(contextWindow / 10)),
-    ),
+    ...d,
+    reserveTokens: Math.min(d.reserveTokens, Math.max(1, Math.floor(contextWindow / 4))),
+    keepRecentTokens: Math.min(d.keepRecentTokens, Math.max(0, Math.floor(contextWindow / 3))),
+    backgroundTokens: Math.min(d.backgroundTokens, Math.max(0, Math.floor(contextWindow / 10))),
   };
   if (kind !== "home") return policy;
   const available = Math.max(0, contextWindow - policy.reserveTokens - fixedTokens);
-  const backgroundThreshold =
-    fixedTokens + Math.min(48_000, Math.max(1, Math.floor(available / 2)));
+  const bgThreshold = fixedTokens + Math.min(48_000, Math.max(1, Math.floor(available / 2)));
   return {
     ...policy,
     keepRecentTokens: Math.min(12_000, Math.floor(available / 5)),
-    backgroundTokens: Math.max(0, contextWindow - policy.reserveTokens - backgroundThreshold),
+    backgroundTokens: Math.max(0, contextWindow - policy.reserveTokens - bgThreshold),
   };
 }
 
 export function homeCompactionExtension(contextWindow: number, fixedTokens = 0) {
-  const policy = compactionSettingsForWindow(contextWindow);
-  const available = Math.max(0, contextWindow - policy.reserveTokens - fixedTokens);
+  const available = Math.max(
+    0,
+    contextWindow - compactionSettingsForWindow(contextWindow).reserveTokens - fixedTokens,
+  );
   return defineExtension({
     name: "carmel.home-compaction",
     hooks: [
@@ -52,12 +44,11 @@ export function homeCompactionExtension(contextWindow: number, fixedTokens = 0) 
           const live = await api.snapshot(LiveDoc, api.conversationId, context);
           if (live?.compactions?.find((item) => item.taskId === api.taskId)?.blocking !== false)
             return;
-          // Fixed instructions and the previous summary cannot provide new history to compact.
           const tokens = compaction.entries
-            .filter((entry) => entry.kind !== CompactionEntry.kind)
-            .flatMap((entry) => entry.model ?? [])
-            .filter((message) => message.role !== "system")
-            .reduce((total, message) => total + estimateMessageTokens(message), 0);
+            .filter((e) => e.kind !== CompactionEntry.kind)
+            .flatMap((e) => e.model ?? [])
+            .filter((m) => m.role !== "system")
+            .reduce((total, m) => total + estimateMessageTokens(m), 0);
           if (tokens < Math.min(8_000, Math.max(1, Math.floor(available / 8))))
             return { kind: "decline" };
         },
@@ -67,17 +58,14 @@ export function homeCompactionExtension(contextWindow: number, fixedTokens = 0) 
 }
 
 export type ContextPressureLevel = "warning" | "critical";
-
 export type ContextPressureNotice = {
   readonly level: ContextPressureLevel;
   readonly message: string;
 };
 
-/** Pi compacted after an overflow and is retrying the generation. */
 export const OVERFLOW_RECOVERED =
   "This session filled its context window mid-turn. It was compacted and the request was retried.";
 
-/** A run ended on an overflow Pi could not recover. */
 export function describeUnrecoveredOverflow(piCompacted: boolean): ContextPressureNotice {
   return {
     level: "critical",
@@ -87,7 +75,6 @@ export function describeUnrecoveredOverflow(piCompacted: boolean): ContextPressu
   };
 }
 
-/** One of Pi's own compactions failed. The session may still fit; the next run tries again. */
 export function describeCompactionFailure(reason: string): ContextPressureNotice {
   return {
     level: "warning",

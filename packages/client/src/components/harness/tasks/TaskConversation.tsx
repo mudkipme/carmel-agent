@@ -1,17 +1,16 @@
+import { i18n as globalI18n } from "@lingui/core";
 import { useLingui } from "@lingui/react";
-import { i18n } from "@lingui/core";
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import type { AgentConfig, IssueNote, ModelRef, Session } from "@carmel-agent/shared";
 import type { AgentMessage } from "@carmel-agent/shared/pi";
-import { api } from "@/lib/api";
-import { useHarnessStore } from "@/store/harness-store";
-import { useSessionAgent } from "@/hooks/use-session-agent";
-import { useRemoteResource } from "@/hooks/use-remote-resource";
-import { ResourceError, ResourceLoading } from "../ResourceFeedback";
 import { ChatMessages } from "@/components/chat/ChatMessages";
 import { ContextPressureNotice } from "@/components/chat/ContextPressureNotice";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useSessionAgent } from "@/hooks/use-session-agent";
+import { api } from "@/lib/api";
+import { useHarnessStore } from "@/store/harness-store";
+import { ResourceError, ResourceLoading } from "../ResourceFeedback";
 
-/** A stable empty set, so ChatMessages' memo is not defeated on every render. */
 const NO_PENDING_TOOL_CALLS: ReadonlySet<string> = new Set();
 
 export function TaskConversation({
@@ -100,48 +99,22 @@ function ConnectedConversation({
 }
 
 function withNotes(messages: AgentMessage[], notes: IssueNote[]): AgentMessage[] {
-  const merged = messages.map((message) => {
-    if (message.role !== "user") return message;
-    const text =
-      typeof message.content === "string"
-        ? message.content
-        : message.content
-            .filter((part) => part.type === "text")
-            .map((part) => part.text)
-            .join("\n");
-    if (
-      !text.startsWith("# ") ||
-      !text.includes("## Recent activity") ||
-      !text.includes("## Previous attempts")
-    )
-      return message;
-    // Old runs embedded the app's full brief and event log in a user message.
-    // The brief and exact run input remain available in the issue's history.
-    const instructions = text.split(/## Instructions for (?:this attempt|this run)/)[1]?.trim();
-    return {
-      ...message,
-      content:
-        instructions && instructions !== "Carry out the brief."
-          ? instructions
-          : i18n._("Work on this task."),
-    };
-  });
+  const merged = [...messages];
   for (const note of notes.filter((n) => n.kind === "note" && n.delivery !== "delivered")) {
     const label =
       note.delivery === "queued"
-        ? i18n._("Update queued")
+        ? globalI18n._("Update queued")
         : note.delivery === "not_delivered"
-          ? i18n._("Update saved · Not delivered")
-          : i18n._("Saved note");
-    const message: AgentMessage = {
-      role: "user",
-      content: `${label}\n\n${note.body}`,
-      timestamp: note.createdAt,
-    };
+          ? globalI18n._("Update saved · Not delivered")
+          : globalI18n._("Saved note");
     const index = merged.findIndex(
       (m) => "timestamp" in m && typeof m.timestamp === "number" && m.timestamp > note.createdAt,
     );
-    merged.splice(index < 0 ? merged.length : index, 0, message);
+    merged.splice(index < 0 ? merged.length : index, 0, {
+      role: "user",
+      content: `${label}\n\n${note.body}`,
+      timestamp: note.createdAt,
+    });
   }
   return merged;
 }
@@ -158,9 +131,9 @@ function TaskTranscript(props: ComponentProps<typeof ChatMessages>) {
       data-task-conversation
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={() => {
-        const element = scroll.current;
-        if (element && element.clientHeight > 0)
-          following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+        const el = scroll.current;
+        if (el && el.clientHeight > 0)
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
       }}
     >
       <div className="mx-auto w-full max-w-[var(--line-width)] px-4 py-5">

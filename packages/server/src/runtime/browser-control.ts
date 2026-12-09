@@ -10,7 +10,6 @@ import {
 
 type SavedState = { paused: boolean; reason?: string; revision: number };
 
-/** Server authority for handoffs. Input leases are per connection, never client supplied. */
 export class BrowserControl {
   private paused: boolean;
   private reason?: string;
@@ -42,7 +41,6 @@ export class BrowserControl {
       revision: this.revision,
     };
   }
-
   get isPaused() {
     return this.paused;
   }
@@ -57,9 +55,7 @@ export class BrowserControl {
   }
   subscribe(listener: () => void) {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => void this.listeners.delete(listener);
   }
 
   take(id: string, name: string) {
@@ -75,8 +71,7 @@ export class BrowserControl {
     if (this.active) throw new Error("Wait for the current tool call to finish.");
     this.save({ paused: false, revision: this.revision + 1 });
     this.paused = false;
-    this.reason = undefined;
-    this.controller = undefined;
+    this.reason = this.controller = undefined;
     this.revision++;
     this.notify();
   }
@@ -84,7 +79,6 @@ export class BrowserControl {
   detach(id: string) {
     if (!this.owns(id)) return;
     this.controller = undefined;
-    // A disconnected controller never releases the automation gate.
     this.notify();
   }
 
@@ -94,20 +88,20 @@ export class BrowserControl {
     await this.wait(signal);
   }
 
-  /** Acquire synchronously after the wait, closing the take-control admission race. */
   async enter(signal?: AbortSignal): Promise<{ release: () => void; interrupted: boolean }> {
-    const revision = this.revision;
+    const rev = this.revision;
     while (this.paused) await this.wait(signal);
     signal?.throwIfAborted();
     this.active++;
     let released = false;
     return {
-      interrupted: revision !== this.revision,
+      interrupted: rev !== this.revision,
       release: () => {
-        if (released) return;
-        released = true;
-        this.active--;
-        this.notify();
+        if (!released) {
+          released = true;
+          this.active--;
+          this.notify();
+        }
       },
     };
   }
@@ -140,16 +134,14 @@ export class BrowserControl {
     this.notify();
   }
   private notify() {
-    for (const listener of this.listeners) listener();
+    for (const l of this.listeners) l();
   }
 }
 
-// One control per environment: its agents share one Chromium and profile.
-// Kept outside the mounted directories. No input, pixels, URLs, or cookies are saved here.
 const directory = join(dataDir, "browser-control");
 const controls = new Map<string, BrowserControl>();
-const statePath = (environmentId: string) =>
-  join(directory, `${encodeURIComponent(environmentId)}.json`);
+const statePath = (id: string) => join(directory, `${encodeURIComponent(id)}.json`);
+
 export function browserControl(environmentId: string) {
   let control = controls.get(environmentId);
   if (!control) {

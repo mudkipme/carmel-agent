@@ -1,3 +1,4 @@
+import { HttpError } from "../errors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -10,7 +11,7 @@ import { id } from "../db/seed.ts";
 import { createActiveAgentRun, emitRunEvent, finishAgentRun } from "../runtime/run-stream.ts";
 import { replacePiSessionMessages, withPiSession } from "../services/pi-session-storage.ts";
 import { createSession, createUser, userMessage } from "../test-support.ts";
-import { readSessionConnection, SessionSnapshotError } from "../services/session-snapshot.ts";
+import { readSessionConnection } from "../services/session-snapshot.ts";
 import { createAgentRunRoutes } from "./agent-runs.ts";
 
 initialize();
@@ -201,7 +202,7 @@ test("connection snapshot retries refresh session metadata and exhaustion fails 
 
         await assert.rejects(
           () => exhaustedPromise,
-          (error: unknown) => error instanceof SessionSnapshotError && error.status === 503,
+          (error: unknown) => error instanceof HttpError && error.status === 503,
         );
       } finally {
         finishAgentRun(busyRun);
@@ -212,7 +213,7 @@ test("connection snapshot retries refresh session metadata and exhaustion fails 
   }
 });
 
-test("connection route maps SessionSnapshotError to 503 on real connection retries", async () => {
+test("connection route maps HttpError to 503 on real connection retries", async () => {
   const fixture = createSession();
   const user = db.select().from(users).where(eq(users.id, fixture.userId)).get();
   assert.ok(user);

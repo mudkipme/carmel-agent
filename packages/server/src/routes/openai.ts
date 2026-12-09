@@ -3,126 +3,76 @@ import type { AssistantMessageEvent, Context as PiContext } from "@earendil-work
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AuthVariables } from "../auth.ts";
 import { errorMessage } from "../errors.ts";
 import { providerRequestTimeoutMs } from "../runtime/run-limits.ts";
 import { authenticateApiKey } from "../services/api-keys.ts";
 import { readVisibleModelRefs, type ModelRefRecord } from "../services/agent-access.ts";
 import { NO_PROVIDER_AUTH_MESSAGE, resolveModelContext } from "../services/model-context.ts";
-import {
-  chatCompletionRequestSchema,
-  createChunkTranslator,
-  OpenAICompatError,
-  toChatCompletion,
-  toOpenAIError,
-  toPiContext,
-  toPiStreamOptions,
-} from "../services/openai-compat.ts";
+import * as compat from "../services/openai-compat.ts";
 
 type OpenAIContext = Context<{ Variables: AuthVariables }>;
+type PublicModel = { publicId: string; modelRef: ModelRefRecord };
 
-/**
- * OpenAI-compatible API, mounted at `/api/v1` (with `/v1` as an alias) and
- * authenticated by per-user API key rather than by session cookie.
- *
- * A user reaches exactly the models they could pick in the app -- their own,
- * shared ones, and unbound ones -- with the same provider credentials. Requests
- * leave through pi-ai on the same model runtime a Carmel run uses, so what the
- * provider sees (User-Agent, attribution headers, request body) is pi, not the
- * calling client: nothing from the incoming request's headers is forwarded.
- */
 export function createOpenAIRoutes() {
   const route = new Hono<{ Variables: AuthVariables }>();
-
-  // Bearer-key auth grants no ambient cookie access, so any origin holding a
-  // key may call these routes. Let preflights echo requested headers, including
-  // SDK metadata and x-session-id, before checking authentication.
   route.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "OPTIONS"] }));
-
   route.use("*", async (c, next) => {
-    const header = c.req.header("authorization");
-    const key = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    const key = c.req
+      .header("authorization")
+      ?.match(/^Bearer\s+(.+)$/i)?.[1]
+      ?.trim();
     const user = authenticateApiKey(key);
-    if (!user) {
-      return c.json(
-        toOpenAIError("Invalid API key.", "invalid_request_error", "invalid_api_key"),
-        401,
-      );
-    }
+    if (!user)
+      return errJson(c, "Invalid API key.", 401, "invalid_request_error", "invalid_api_key");
     c.set("user", user);
     await next();
   });
 
-  route.get("/models", (c) => {
-    const models = publicModels(c.get("user").id);
-    return c.json({
-      object: "list",
-      data: models.map(({ publicId, modelRef }) => ({
-        id: publicId,
-        object: "model",
-        created: Math.floor(modelRef.createdAt / 1000),
-        owned_by: modelRef.provider,
-      })),
-    });
-  });
-
+  route.get("/models", (c) =>
+    c.json({ object: "list", data: publicModels(c.get("user").id).map(formatModel) }),
+  );
   route.get("/models/:model{.+}", (c) => {
     const match = resolvePublicModel(c.get("user").id, c.req.param("model"));
-    if (!match) return modelNotFound(c, c.req.param("model"));
-    return c.json({
-      id: match.publicId,
-      object: "model",
-      created: Math.floor(match.modelRef.createdAt / 1000),
-      owned_by: match.modelRef.provider,
-    });
+    return match ? c.json(formatModel(match)) : modelNotFound(c, c.req.param("model"));
   });
 
   route.post("/chat/completions", async (c) => {
-    const parsed = chatCompletionRequestSchema.safeParse(await c.req.json().catch(() => undefined));
+    const parsed = compat.chatCompletionRequestSchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
-      return c.json(
-        toOpenAIError(
-          `${where}${issue?.message ?? "Invalid request body."}`,
-          "invalid_request_error",
-        ),
-        400,
-      );
+      return errJson(c, `${where}${issue?.message ?? "Invalid request body."}`, 400);
     }
     const request = parsed.data;
     const userId = c.get("user").id;
-
     const match = resolvePublicModel(userId, request.model);
     if (!match) return modelNotFound(c, request.model);
     const resolved = await resolveModelContext(userId, match.modelRef.id);
-    if (!resolved.ok) {
+    if (!resolved.ok)
       return resolved.reason === "no_auth"
-        ? c.json(
-            toOpenAIError(
-              NO_PROVIDER_AUTH_MESSAGE,
-              "invalid_request_error",
-              "provider_auth_missing",
-            ),
+        ? errJson(
+            c,
+            NO_PROVIDER_AUTH_MESSAGE,
             400,
+            "invalid_request_error",
+            "provider_auth_missing",
           )
         : modelNotFound(c, request.model);
-    }
     const { model, modelRuntime } = resolved.value;
 
     let context: PiContext;
-    let options: ReturnType<typeof toPiStreamOptions>;
+    let options: ReturnType<typeof compat.toPiStreamOptions>;
     try {
-      context = toPiContext(request);
-      options = toPiStreamOptions(request, model);
-    } catch (error) {
-      if (error instanceof OpenAICompatError) {
-        return c.json(
-          toOpenAIError(error.message, "invalid_request_error", error.code),
-          error.status,
-        );
-      }
-      throw error;
+      context = compat.toPiContext(request);
+      options = compat.toPiStreamOptions(request, model);
+    } catch (err) {
+      if (err instanceof compat.OpenAICompatError)
+        return errJson(c, err.message, err.status, "invalid_request_error", err.code);
+      throw err;
     }
 
     const abort = new AbortController();
@@ -139,14 +89,10 @@ export function createOpenAIRoutes() {
           maxRetryDelayMs: 60_000,
         })
         [Symbol.asyncIterator]();
-    } catch (error) {
-      // pi throws synchronously when the request cannot be authenticated.
-      return upstreamError(c, errorMessage(error));
+    } catch (err) {
+      return upstreamError(c, errorMessage(err));
     }
 
-    // Wait for the first event before committing to a status: a request pi
-    // cannot even start (bad credentials, unknown model) should be an HTTP
-    // error, not a 200 whose stream happens to contain one.
     const first = await events.next();
     if (first.done) return upstreamError(c, "The provider returned no response.");
     if (first.value.type === "error")
@@ -169,10 +115,10 @@ export function createOpenAIRoutes() {
         return upstreamError(c, event.error.errorMessage ?? "Provider request failed.");
       if (event.type !== "done")
         return upstreamError(c, "The provider stream ended without a result.");
-      return c.json(toChatCompletion(envelope, event.message));
+      return c.json(compat.toChatCompletion(envelope, event.message));
     }
 
-    const translate = createChunkTranslator(
+    const translate = compat.createChunkTranslator(
       envelope,
       request.stream_options?.include_usage === true,
     );
@@ -182,14 +128,12 @@ export function createOpenAIRoutes() {
       while (!result.done) {
         const event = result.value;
         if (event.type === "error") {
-          // Aborted means the caller hung up; there is nobody to tell.
-          if (event.reason !== "aborted") {
+          if (event.reason !== "aborted")
             await stream.writeSSE({
               data: JSON.stringify(
-                toOpenAIError(event.error.errorMessage ?? "Provider request failed."),
+                compat.toOpenAIError(event.error.errorMessage ?? "Provider request failed."),
               ),
             });
-          }
           return;
         }
         for (const chunk of translate(event))
@@ -204,50 +148,35 @@ export function createOpenAIRoutes() {
   return route;
 }
 
-type PublicModel = { publicId: string; modelRef: ModelRefRecord };
+const formatModel = ({ publicId, modelRef }: PublicModel) => ({
+  id: publicId,
+  object: "model",
+  created: Math.floor(modelRef.createdAt / 1000),
+  owned_by: modelRef.provider,
+});
 
-/**
- * Models under names a client can type: `provider/modelId`. Where two visible
- * entries would share that name (the same model behind two provider configs),
- * both fall back to their entry ID, which is always unique.
- */
 function publicModels(userId: string): PublicModel[] {
   const modelRefs = readVisibleModelRefs(userId);
   const counts = new Map<string, number>();
-  for (const modelRef of modelRefs) {
-    const slug = modelSlug(modelRef);
-    counts.set(slug, (counts.get(slug) ?? 0) + 1);
-  }
-  return modelRefs.map((modelRef) => {
-    const slug = modelSlug(modelRef);
-    return { publicId: counts.get(slug) === 1 ? slug : modelRef.id, modelRef };
+  for (const m of modelRefs)
+    counts.set(`${m.provider}/${m.modelId}`, (counts.get(`${m.provider}/${m.modelId}`) ?? 0) + 1);
+  return modelRefs.map((m) => {
+    const slug = `${m.provider}/${m.modelId}`;
+    return { publicId: counts.get(slug) === 1 ? slug : m.id, modelRef: m };
   });
 }
 
 function resolvePublicModel(userId: string, requested: string) {
   const models = publicModels(userId);
   return (
-    models.find((item) => item.publicId === requested) ??
-    // Entry IDs always resolve, so a client configured before a name collision appeared keeps working.
-    models.find((item) => item.modelRef.id === requested)
+    models.find((m) => m.publicId === requested) ?? models.find((m) => m.modelRef.id === requested)
   );
 }
 
-function modelSlug(modelRef: ModelRefRecord) {
-  return `${modelRef.provider}/${modelRef.modelId}`;
-}
-
-/**
- * The session ID pi sends upstream, which providers use for prompt-cache
- * routing. The pi CLI always has one; an OpenAI client has no session, so it is
- * derived from what stays fixed across a conversation's turns -- system prompt
- * and first user message -- and callers who know better can send
- * `x-session-id`. Hashed, so no prompt text leaves in a header.
- */
 function conversationId(c: OpenAIContext, userId: string, modelRefId: string, context: PiContext) {
   const explicit = c.req.header("x-session-id")?.trim();
-  const firstUser = context.messages.find((message) => message.role === "user");
-  const hash = createHash("sha256")
+  const firstUser = context.messages.find((m) => m.role === "user");
+  const h = createHash("sha256")
     .update(
       JSON.stringify([
         userId,
@@ -258,21 +187,23 @@ function conversationId(c: OpenAIContext, userId: string, modelRefId: string, co
       ]),
     )
     .digest("hex");
-  // UUID-shaped, as pi's own session IDs are.
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
-function modelNotFound(c: OpenAIContext, model: string) {
-  return c.json(
-    toOpenAIError(
-      `The model '${model}' does not exist or you do not have access to it.`,
-      "invalid_request_error",
-      "model_not_found",
-    ),
+const errJson = (
+  c: OpenAIContext,
+  msg: string,
+  status: ContentfulStatusCode,
+  type = "invalid_request_error",
+  code?: string,
+) => c.json(compat.toOpenAIError(msg, type, code), status);
+const modelNotFound = (c: OpenAIContext, model: string) =>
+  errJson(
+    c,
+    `The model '${model}' does not exist or you do not have access to it.`,
     404,
+    "invalid_request_error",
+    "model_not_found",
   );
-}
-
-function upstreamError(c: OpenAIContext, message: string) {
-  return c.json(toOpenAIError(message, "api_error", "upstream_error"), 502);
-}
+const upstreamError = (c: OpenAIContext, msg: string) =>
+  errJson(c, msg, 502, "api_error", "upstream_error");

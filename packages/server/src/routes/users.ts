@@ -1,82 +1,43 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { createRouter, error, json, jsonBody, success } from "../openapi/routes.ts";
-import { CreateUserRequestSchema, UserSchema } from "../openapi/schemas.ts";
 import { asc, eq, inArray } from "drizzle-orm";
-import { hashPassword, requireAdmin, type AuthVariables } from "../auth.ts";
+import * as Shared from "@carmel-agent/shared";
+import { createRouter, mount } from "../openapi/routes.ts";
+import { CreateUserRequestSchema, UserSchema } from "../openapi/schemas.ts";
+import { hashPassword, requireAdmin } from "../auth.ts";
 import { db } from "../db/index.ts";
-import {
-  agentHomes,
-  agentTaskRuns,
-  agentTasks,
-  agents,
-  environments,
-  apiKeys,
-  authSessions,
-  issues,
-  modelRefs,
-  providerConfigs,
-  providerKeys,
-  sessions,
-  userIdentities,
-  users,
-} from "../db/schema.ts";
+import * as T from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
+import { HttpError } from "../errors.ts";
 import { serializeUser } from "../serializers.ts";
-import { readUsableModelRef } from "../services/agent-access.ts";
 import { readActiveRunLeaseForUser } from "../services/active-run-lease.ts";
+import { readUsableModelRef } from "../services/agent-access.ts";
 import { deletePiSessions } from "../services/pi-session-storage.ts";
-import {
-  adminPasswordResetRequestSchema,
-  updateUserRoleRequestSchema,
-  userRequestSchema,
-} from "@carmel-agent/shared";
-import { activeRunConflictResponse } from "./active-run-conflict.ts";
+import { assertNoActiveRun } from "./active-run-conflict.ts";
 
 export function createUserRoutes() {
-  const route = createRouter<{ Variables: AuthVariables }>();
+  const route = createRouter();
+  const on = mount(route, "Users");
+  const onAdmin = mount(route, "Users", { middleware: requireAdmin });
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/users",
-      operationId: "listUsers",
-      tags: ["Users"],
-      middleware: [requireAdmin] as const,
-      responses: { 200: json(z.array(UserSchema), "Users") },
-    }),
-    (c) => {
-      return c.json(
-        db.select().from(users).orderBy(asc(users.createdAt)).all().map(serializeUser),
-        200,
-      );
-    },
+  onAdmin("GET /users listUsers", { ok: [z.array(UserSchema), "Users"] }, () =>
+    db.select().from(T.users).orderBy(asc(T.users.createdAt)).all().map(serializeUser),
   );
 
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/users",
-      operationId: "createUser",
-      tags: ["Users"],
-      middleware: [requireAdmin] as const,
-      request: { body: jsonBody(CreateUserRequestSchema) },
-      responses: { 400: error, 201: json(UserSchema, "User"), 409: error },
-    }),
+  onAdmin(
+    "POST /users createUser",
+    { body: CreateUserRequestSchema, status: 201, ok: [UserSchema, "User"], errors: [400, 409] },
     async (c) => {
       const body = c.req.valid("json");
       const username = body.username.trim();
       if (!username || !body.email.trim())
-        return c.json({ error: "Username and email are required." }, 400);
+        throw new HttpError("Username and email are required.", 400);
       if (body.password.length < 8)
-        return c.json({ error: "Password must be at least 8 characters." }, 400);
-      if (db.select({ id: users.id }).from(users).where(eq(users.username, username)).get()) {
-        return c.json({ error: "That username is already taken." }, 409);
-      }
-
-      const timestamp = now();
+        throw new HttpError("Password must be at least 8 characters.", 400);
+      if (db.select({ id: T.users.id }).from(T.users).where(eq(T.users.username, username)).get())
+        throw new HttpError("That username is already taken.", 409);
+      const ts = now();
       const userId = id("user");
-      db.insert(users)
+      db.insert(T.users)
         .values({
           id: userId,
           username,
@@ -84,176 +45,114 @@ export function createUserRoutes() {
           name: body.name?.trim() || username,
           email: body.email.trim(),
           role: body.role ?? "user",
-          createdAt: timestamp,
-          updatedAt: timestamp,
+          createdAt: ts,
+          updatedAt: ts,
         })
         .run();
-      return c.json(serializeUser(db.select().from(users).where(eq(users.id, userId)).get()!), 201);
+      return serializeUser(requireUser(userId));
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "patch",
-      path: "/users/{id}",
-      operationId: "updateUserRole",
-      tags: ["Users"],
-      middleware: [requireAdmin] as const,
-      request: {
-        params: z.object({ id: z.string() }),
-        body: jsonBody(updateUserRoleRequestSchema),
-      },
-      responses: { 400: error, 404: error, 200: json(UserSchema, "User") },
-    }),
+  onAdmin(
+    "PATCH /users/{id} updateUserRole",
+    { body: Shared.updateUserRoleRequestSchema, ok: [UserSchema, "User"], errors: [400, 404] },
     (c) => {
       const targetId = c.req.param("id");
       if (targetId === c.get("user").id)
-        return c.json({ error: "You cannot change your own role." }, 400);
-      const target = db.select().from(users).where(eq(users.id, targetId)).get();
-      if (!target) return c.json({ error: "User not found." }, 404);
-      db.update(users)
+        throw new HttpError("You cannot change your own role.", 400);
+      requireUser(targetId);
+      db.update(T.users)
         .set({ role: c.req.valid("json").role, updatedAt: now() })
-        .where(eq(users.id, targetId))
+        .where(eq(T.users.id, targetId))
         .run();
-      return c.json(
-        serializeUser(db.select().from(users).where(eq(users.id, targetId)).get()!),
-        200,
-      );
+      return serializeUser(requireUser(targetId));
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/users/{id}/password",
-      operationId: "resetUserPassword",
-      tags: ["Users"],
-      middleware: [requireAdmin] as const,
-      request: {
-        params: z.object({ id: z.string() }),
-        body: jsonBody(adminPasswordResetRequestSchema),
-      },
-      responses: { 400: error, 404: error, 200: success },
-    }),
+  onAdmin(
+    "POST /users/{id}/password resetUserPassword",
+    { body: Shared.adminPasswordResetRequestSchema, ok: true, errors: [400, 404] },
     async (c) => {
       const targetId = c.req.param("id");
-      const target = db.select({ id: users.id }).from(users).where(eq(users.id, targetId)).get();
-      if (!target) return c.json({ error: "User not found." }, 404);
+      requireUser(targetId);
       const { password } = c.req.valid("json");
-      if (password.length < 8)
-        return c.json({ error: "Password must be at least 8 characters." }, 400);
-      db.update(users)
+      if (password.length < 8) throw new HttpError("Password must be at least 8 characters.", 400);
+      db.update(T.users)
         .set({ passwordHash: await hashPassword(password), updatedAt: now() })
-        .where(eq(users.id, targetId))
+        .where(eq(T.users.id, targetId))
         .run();
-      // Drop the target's sessions so the old password cannot keep one alive.
-      db.delete(authSessions).where(eq(authSessions.userId, targetId)).run();
-      return c.json({ ok: true }, 200);
+      db.delete(T.authSessions).where(eq(T.authSessions.userId, targetId)).run();
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/users/{id}",
-      operationId: "deleteUser",
-      tags: ["Users"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 400: error, 404: error, 200: success, 409: error },
-    }),
-    async (c) => {
-      const adminId = c.get("user").id;
-      const targetId = c.req.param("id");
-      if (targetId === adminId)
-        return c.json({ error: "You cannot delete your own account." }, 400);
-      const target = db.select().from(users).where(eq(users.id, targetId)).get();
-      if (!target) return c.json({ error: "User not found." }, 404);
-      const activeRun = readActiveRunLeaseForUser(targetId);
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
+  onAdmin("DELETE /users/{id} deleteUser", { ok: true, errors: [400, 404, 409] }, async (c) => {
+    const adminId = c.get("user").id;
+    const targetId = c.req.param("id");
+    if (targetId === adminId) throw new HttpError("You cannot delete your own account.", 400);
+    requireUser(targetId);
+    assertNoActiveRun(readActiveRunLeaseForUser(targetId));
+    await deletePiSessions(
+      db.select().from(T.sessions).where(eq(T.sessions.userId, targetId)).all(),
+    );
 
-      const deletedSessions = db.select().from(sessions).where(eq(sessions.userId, targetId)).all();
-      await deletePiSessions(deletedSessions);
+    const ts = now();
+    db.transaction((tx) => {
+      for (const table of [T.agents, T.environments, T.modelRefs] as const)
+        tx.update(table)
+          .set({ ownerUserId: adminId, updatedAt: ts })
+          .where(eq(table.ownerUserId, targetId))
+          .run();
+      tx.update(T.providerConfigs)
+        .set({ userId: adminId, updatedAt: ts })
+        .where(eq(T.providerConfigs.userId, targetId))
+        .run();
+      const taskIds = tx
+        .select({ id: T.agentTasks.id })
+        .from(T.agentTasks)
+        .where(eq(T.agentTasks.userId, targetId))
+        .all()
+        .map((t) => t.id);
+      if (taskIds.length)
+        tx.delete(T.agentTaskRuns).where(inArray(T.agentTaskRuns.taskId, taskIds)).run();
+      for (const table of [
+        T.agentTasks,
+        T.issues,
+        T.providerKeys,
+        T.agentHomes,
+        T.sessions,
+        T.authSessions,
+        T.apiKeys,
+        T.userIdentities,
+      ] as const)
+        tx.delete(table).where(eq(table.userId, targetId)).run();
+      tx.delete(T.users).where(eq(T.users.id, targetId)).run();
+    });
+  });
 
-      const timestamp = now();
-      // Transfer the user's owned resources to the acting admin (so shared agents/
-      // models others depend on keep working), then remove the user's own sessions
-      // and the account. Provider configs are global, so they just change creator.
-      db.transaction((tx) => {
-        tx.update(agents)
-          .set({ ownerUserId: adminId, updatedAt: timestamp })
-          .where(eq(agents.ownerUserId, targetId))
-          .run();
-        tx.update(environments)
-          .set({ ownerUserId: adminId, updatedAt: timestamp })
-          .where(eq(environments.ownerUserId, targetId))
-          .run();
-        tx.update(modelRefs)
-          .set({ ownerUserId: adminId, updatedAt: timestamp })
-          .where(eq(modelRefs.ownerUserId, targetId))
-          .run();
-        tx.update(providerConfigs)
-          .set({ userId: adminId, updatedAt: timestamp })
-          .where(eq(providerConfigs.userId, targetId))
-          .run();
-        // Tasks and issues may belong to the target on agents owned by someone
-        // else, and provider_keys predates the model catalog. Delete them (and
-        // each task's run log) before the user row, or the FKs abort the whole
-        // transaction after the transcript files are already gone.
-        const taskIds = tx
-          .select({ id: agentTasks.id })
-          .from(agentTasks)
-          .where(eq(agentTasks.userId, targetId))
-          .all()
-          .map((task) => task.id);
-        if (taskIds.length > 0)
-          tx.delete(agentTaskRuns).where(inArray(agentTaskRuns.taskId, taskIds)).run();
-        tx.delete(agentTasks).where(eq(agentTasks.userId, targetId)).run();
-        tx.delete(issues).where(eq(issues.userId, targetId)).run();
-        tx.delete(providerKeys).where(eq(providerKeys.userId, targetId)).run();
-        tx.delete(agentHomes).where(eq(agentHomes.userId, targetId)).run();
-        tx.delete(sessions).where(eq(sessions.userId, targetId)).run();
-        tx.delete(authSessions).where(eq(authSessions.userId, targetId)).run();
-        tx.delete(apiKeys).where(eq(apiKeys.userId, targetId)).run();
-        tx.delete(userIdentities).where(eq(userIdentities.userId, targetId)).run();
-        tx.delete(users).where(eq(users.id, targetId)).run();
-      });
-      return c.json({ ok: true }, 200);
-    },
-  );
-
-  // Self profile update: name and fast-task model only. Email/password go through
-  // POST /api/auth/account (which requires the current password); role is never
-  // read here, so a user cannot escalate their own privileges.
-  route.openapi(
-    createRoute({
-      method: "put",
-      path: "/users/{id}",
-      operationId: "updateUserProfile",
-      tags: ["Users"],
-      request: { params: z.object({ id: z.string() }), body: jsonBody(userRequestSchema) },
-      responses: { 403: error, 404: error, 200: json(UserSchema, "User") },
-    }),
-    async (c) => {
-      const currentUser = c.get("user");
-      if (c.req.param("id") !== currentUser.id)
-        return c.json({ error: "You can only update your own profile." }, 403);
+  on(
+    "PUT /users/{id} updateUserProfile",
+    { body: Shared.userRequestSchema, ok: [UserSchema, "User"], errors: [403, 404] },
+    (c) => {
+      const userId = c.get("user").id;
+      if (c.req.param("id") !== userId)
+        throw new HttpError("You can only update your own profile.", 403);
       const user = c.req.valid("json");
       const fastTaskModelRefId = user.fastTaskModelRefId?.trim() || null;
-      if (fastTaskModelRefId && !readUsableModelRef(currentUser.id, fastTaskModelRefId)) {
-        return c.json({ error: "Fast task model not found." }, 404);
-      }
-      const timestamp = now();
-      db.update(users)
-        .set({ name: user.name, fastTaskModelRefId, updatedAt: timestamp })
-        .where(eq(users.id, currentUser.id))
+      if (fastTaskModelRefId && !readUsableModelRef(userId, fastTaskModelRefId))
+        throw new HttpError("Fast task model not found.", 404);
+      db.update(T.users)
+        .set({ name: user.name, fastTaskModelRefId, updatedAt: now() })
+        .where(eq(T.users.id, userId))
         .run();
-      return c.json(
-        serializeUser(db.select().from(users).where(eq(users.id, currentUser.id)).get()!),
-        200,
-      );
+      return serializeUser(requireUser(userId));
     },
   );
 
   return route;
+}
+
+function requireUser(userId: string) {
+  const user = db.select().from(T.users).where(eq(T.users.id, userId)).get();
+  if (!user) throw new HttpError("User not found.", 404);
+  return user;
 }

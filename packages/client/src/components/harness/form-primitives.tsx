@@ -1,7 +1,25 @@
+import { CheckIcon, CopyIcon, type LucideIcon } from "lucide-react";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useId, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import { useCopy } from "@/hooks/use-ui-helpers";
 
 export function PageHeader({
   title,
@@ -65,5 +83,127 @@ export function ToggleRow({
         onCheckedChange={onCheckedChange}
       />
     </div>
+  );
+}
+
+export function FormField({
+  label,
+  htmlFor,
+  description,
+  error,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  description?: ReactNode;
+  error?: ReactNode;
+  className?: string;
+  children: ReactNode | ((id: string) => ReactNode);
+}) {
+  const generatedId = useId();
+  const id = htmlFor ?? generatedId;
+  return (
+    <Field className={className} data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {typeof children === "function" ? children(id) : children}
+      {description ? <FieldDescription>{description}</FieldDescription> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
+  );
+}
+
+export type SelectOption = { value: string; label: ReactNode; disabled?: boolean };
+
+export function SelectField({
+  label,
+  description,
+  value,
+  onValueChange,
+  options,
+  placeholder,
+  disabled,
+  triggerClassName,
+  className,
+  id,
+}: {
+  label?: ReactNode;
+  description?: ReactNode;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: readonly SelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+  triggerClassName?: string;
+  className?: string;
+  id?: string;
+}) {
+  const generatedId = useId();
+  const triggerId = id ?? generatedId;
+  const control = (
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectTrigger id={triggerId} className={triggerClassName}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((opt) => (
+          <SelectItem key={opt.value} value={opt.value} disabled={opt.disabled}>
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+  if (!label) return control;
+  return (
+    <FormField label={label} htmlFor={triggerId} description={description} className={className}>
+      {control}
+    </FormField>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+}: {
+  icon?: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Empty className={className}>
+      <EmptyHeader>
+        {icon ? <EmptyMedia variant="icon">{icon}</EmptyMedia> : null}
+        <EmptyTitle>{title}</EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
+      {action ? <EmptyContent>{action}</EmptyContent> : null}
+    </Empty>
+  );
+}
+
+export function CopyButton({
+  text,
+  label,
+  copiedLabel,
+  size = "icon-sm",
+  variant = "ghost",
+  ...props
+}: Omit<ComponentProps<typeof Button>, "onClick"> & {
+  text: string;
+  label?: ReactNode;
+  copiedLabel?: ReactNode;
+}) {
+  const { copied, copy } = useCopy();
+  return (
+    <Button type="button" size={size} variant={variant} onClick={() => void copy(text)} {...props}>
+      {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      {copied ? (copiedLabel ?? label) : label}
+    </Button>
   );
 }

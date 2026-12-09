@@ -6,19 +6,20 @@ import {
   type Context,
   type Skill,
   type PromptTemplate,
+  type AgentMessage,
 } from "../pi-durable/index.ts";
 import type { AgentChange, HarnessSettings } from "@earendil-works/pi-durable";
-import type { Api, Model, ImageContent } from "@earendil-works/pi-ai";
-import { createModels } from "@earendil-works/pi-ai";
+import { createModels, type Api, type Model, type ImageContent } from "@earendil-works/pi-ai";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import {
+  appendPiMessage,
   closePiSession,
+  navigatePiSession,
   openPiSession,
   readPiSessionBranch,
   type PiSession,
 } from "../../services/pi-session-storage.ts";
-import { createPiSessionLog } from "../pi-durable/session-log.ts";
-import { dispatchPrompt } from "../dispatch-prompt.ts";
+import { dispatchPrompt } from "../pi-durable/resources.ts";
 
 export const TEST_CONTEXT: Context = BACKGROUND_CONTEXT;
 type Options = Omit<PiRunOptions, "agent"> & {
@@ -31,7 +32,6 @@ type Options = Omit<PiRunOptions, "agent"> & {
   compaction?: HarnessSettings["compaction"];
 };
 
-/** Test conveniences only; production uses native conversations directly. */
 export async function attachTestHarness(session: PiSession, options: Options) {
   const context = TEST_CONTEXT;
   const harness = await PiRun.open(
@@ -55,7 +55,21 @@ export async function attachTestHarness(session: PiSession, options: Options) {
     },
     context,
   );
-  const log = createPiSessionLog({ session, onNavigate: () => harness.attach() });
+  let closed = false;
+  const log = {
+    readBranch: () => readPiSessionBranch(session),
+    async moveTo(entryId: string | null) {
+      await navigatePiSession(session, entryId);
+      await harness.attach();
+    },
+    appendMessage: (m: AgentMessage) => appendPiMessage(session, m),
+    async close() {
+      if (!closed) {
+        closed = true;
+        await closePiSession(session);
+      }
+    },
+  };
   const prompt = (text: string, images?: ImageContent[]) => harness.prompt(text, images, context);
   const resources = options.resources ?? {};
   return {
@@ -87,9 +101,8 @@ export async function attachTestHarness(session: PiSession, options: Options) {
   };
 }
 export type TestHarness = Awaited<ReturnType<typeof attachTestHarness>>;
-export async function openTestHarness(sessionId: string, options: Options) {
-  return attachTestHarness(await openPiSession(sessionId), options);
-}
+export const openTestHarness = async (sessionId: string, options: Options) =>
+  attachTestHarness(await openPiSession(sessionId), options);
 export function fauxHarnessModels() {
   const faux = fauxProvider({ provider: `faux-harness-${crypto.randomUUID()}` });
   const models = createModels();

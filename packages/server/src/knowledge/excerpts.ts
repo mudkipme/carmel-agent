@@ -6,80 +6,48 @@ import {
 
 const MAX_EXCERPT_LINES = 14;
 const MAX_EXCERPT_CHARS = 1_800;
+type Heading = { line: number; level: number; text: string };
 
-type FenceSpan = { start: number; end: number };
-
-function scanMarkdownStructure(lines: readonly string[]) {
-  const fences: FenceSpan[] = [];
-  const headings: Array<{ line: number; level: number; text: string }> = [];
-  let fenceChar = "";
-  let fenceLen = 0;
-  let fenceStart = -1;
-
+function scanMarkdown(lines: readonly string[]) {
+  const fences: Array<{ start: number; end: number }> = [];
+  const headings: Heading[] = [];
+  let fence: { char: string; len: number; start: number } | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (!fenceChar) {
+    if (!fence) {
       const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
       if (open) {
-        fenceChar = open[1]![0]!;
-        fenceLen = open[1]!.length;
-        fenceStart = i;
+        fence = { char: open[1]![0]!, len: open[1]!.length, start: i };
         continue;
       }
       const heading = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
-      if (heading) {
-        headings.push({ line: i, level: heading[1]!.length, text: heading[2]!.trim() });
-      }
-    } else {
-      const close = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
-      if (close.test(line)) {
-        fences.push({ start: fenceStart, end: i });
-        fenceChar = "";
-        fenceLen = 0;
-        fenceStart = -1;
-      }
+      if (heading) headings.push({ line: i, level: heading[1]!.length, text: heading[2]!.trim() });
+    } else if (new RegExp(`^\\s{0,3}${fence.char}{${fence.len},}\\s*$`).test(line)) {
+      fences.push({ start: fence.start, end: i });
+      fence = undefined;
     }
   }
-  if (fenceChar && fenceStart >= 0) {
-    fences.push({ start: fenceStart, end: lines.length - 1 });
-  }
+  if (fence) fences.push({ start: fence.start, end: lines.length - 1 });
   return { fences, headings };
 }
 
-function lineForCharOffset(content: string, offset: number): number {
-  const clamped = Math.max(0, Math.min(content.length, offset));
-  let line = 0;
-  for (let i = 0; i < clamped; i++) {
-    if (content.charCodeAt(i) === 10) line++;
-  }
-  return line;
-}
+const lineForOffset = (content: string, offset: number) =>
+  content.slice(0, Math.max(0, Math.min(content.length, offset))).split("\n").length - 1;
 
-function headingPathAt(
-  headings: ReadonlyArray<{ line: number; level: number; text: string }>,
-  lineIndex: number,
-): string[] {
-  const stack: Array<{ level: number; text: string }> = [];
+function headingPathAt(headings: readonly Heading[], lineIndex: number): string[] {
+  const stack: Heading[] = [];
   for (const h of headings) {
     if (h.line > lineIndex) break;
-    while (stack.length && stack[stack.length - 1]!.level >= h.level) stack.pop();
-    stack.push({ level: h.level, text: h.text });
+    while (stack.length && stack.at(-1)!.level >= h.level) stack.pop();
+    stack.push(h);
   }
   return stack.map((h) => h.text);
 }
 
-function findMatchingLine(
-  lines: readonly string[],
-  startLine: number,
-  endLine: number,
-  query: string,
-): number {
+function findMatchingLine(lines: readonly string[], start: number, end: number, query: string) {
   const anchors = extractLiteralAnchors(query);
-  if (anchors.length) {
-    for (let i = startLine; i <= endLine; i++) {
-      if (matchesLiteralAnchors(lines[i]!, anchors)) return i;
-    }
-  }
+  if (anchors.length)
+    for (let i = start; i <= end; i++) if (matchesLiteralAnchors(lines[i]!, anchors)) return i;
   const terms = extractSearchTerms(query);
   const needles = terms.length
     ? terms
@@ -88,21 +56,18 @@ function findMatchingLine(
         .split(/\s+/)
         .filter((w) => w.length >= 2);
   if (!needles.length) return -1;
-  let bestLine = -1;
-  let bestHits = 0;
-  for (let i = startLine; i <= endLine; i++) {
+  let best = -1,
+    bestHits = 0;
+  for (let i = start; i <= end; i++) {
     const lower = lines[i]!.normalize("NFKC").toLowerCase();
-    let hits = 0;
-    for (const needle of needles) {
-      if (lower.includes(needle)) hits++;
-    }
+    const hits = needles.reduce((n, needle) => n + Number(lower.includes(needle)), 0);
     if (hits > bestHits) {
       bestHits = hits;
-      bestLine = i;
+      best = i;
       if (hits === needles.length) break;
     }
   }
-  return bestLine;
+  return best;
 }
 
 export function extractKnowledgeExcerpt(
@@ -111,31 +76,26 @@ export function extractKnowledgeExcerpt(
   match?: { start: number; end: number },
 ): { fromLine: number; toLine: number; excerpt: string; headingPath: string[] } {
   const lines = content.split(/\r?\n/);
-  if (!lines.length) {
-    return { fromLine: 1, toLine: 1, excerpt: "", headingPath: [] };
-  }
-
-  const { fences, headings } = scanMarkdownStructure(lines);
-  const headingLineSet = new Set(headings.map((h) => h.line));
+  if (!lines.length) return { fromLine: 1, toLine: 1, excerpt: "", headingPath: [] };
+  const { fences, headings } = scanMarkdown(lines);
+  const headingLines = new Set(headings.map((h) => h.line));
   const fenceAt = (line: number) => fences.find((f) => line >= f.start && line <= f.end);
 
   let anchor = 0;
   if (match && match.start >= 0 && match.start < content.length) {
-    const chunkStart = lineForCharOffset(content, match.start);
+    const chunkStart = lineForOffset(content, match.start);
     const chunkEnd = Math.min(
       lines.length - 1,
-      Math.max(chunkStart, lineForCharOffset(content, match.end)),
+      Math.max(chunkStart, lineForOffset(content, match.end)),
     );
     const refined = findMatchingLine(lines, chunkStart, chunkEnd, query);
     anchor = refined >= 0 ? refined : chunkStart;
   } else {
-    const found = findMatchingLine(lines, 0, lines.length - 1, query);
-    anchor = found >= 0 ? found : 0;
+    anchor = Math.max(0, findMatchingLine(lines, 0, lines.length - 1, query));
   }
 
-  // Stop section expansion at nearest enclosing heading above and next heading below.
-  let sectionStart = 0;
-  let sectionEnd = lines.length - 1;
+  let sectionStart = 0,
+    sectionEnd = lines.length - 1;
   for (const h of headings) {
     if (h.line <= anchor) sectionStart = h.line;
     else {
@@ -144,73 +104,49 @@ export function extractKnowledgeExcerpt(
     }
   }
 
-  let start = anchor;
-  let end = anchor;
-
   const anchorFence = fenceAt(anchor);
-  if (anchorFence) {
-    start = anchorFence.start;
-    end = anchorFence.end;
-  } else {
-    // Expand to enclosing paragraph within section boundaries.
-    while (
-      start > sectionStart &&
-      lines[start - 1]!.trim() !== "" &&
-      !headingLineSet.has(start - 1)
-    ) {
-      const f = fenceAt(start - 1);
-      if (f) break;
-      start--;
-    }
-    while (end < sectionEnd && lines[end + 1]!.trim() !== "" && !headingLineSet.has(end + 1)) {
-      const f = fenceAt(end + 1);
-      if (f) break;
-      end++;
-    }
+  let start = anchorFence ? anchorFence.start : anchor;
+  let end = anchorFence ? anchorFence.end : anchor;
+  if (!anchorFence) {
+    const canJoin = (i: number) => lines[i]!.trim() !== "" && !headingLines.has(i) && !fenceAt(i);
+    while (start > sectionStart && canJoin(start - 1)) start--;
+    while (end < sectionEnd && canJoin(end + 1)) end++;
+  }
+  for (
+    let step = 0;
+    step < 2 && start > sectionStart && end - start + 1 < MAX_EXCERPT_LINES;
+    step++
+  ) {
+    if (fenceAt(start - 1)) break;
+    start--;
   }
 
-  // Pull in up to 2 leading context lines (including the section heading if nearby).
-  for (let step = 0; step < 2 && start > sectionStart; step++) {
-    if (end - start + 1 >= MAX_EXCERPT_LINES) break;
-    const prev = start - 1;
-    const f = fenceAt(prev);
-    if (f) break;
-    start = prev;
-  }
-
-  // Expand trailing lines within section until line/char budget, avoiding splitting a code fence.
-  let charCount = lines.slice(start, end + 1).join("\n").length;
+  let chars = lines.slice(start, end + 1).join("\n").length;
   while (end < sectionEnd && end - start + 1 < MAX_EXCERPT_LINES) {
     const next = end + 1;
-    if (headingLineSet.has(next)) break;
+    if (headingLines.has(next)) break;
     const f = fenceAt(next);
     if (f) {
-      const fenceText = lines.slice(f.start, f.end + 1).join("\n");
-      if (
-        f.end - start + 1 <= MAX_EXCERPT_LINES + 4 &&
-        charCount + 1 + fenceText.length <= MAX_EXCERPT_CHARS
-      ) {
+      const fenceLen = lines.slice(f.start, f.end + 1).join("\n").length;
+      if (f.end - start + 1 <= MAX_EXCERPT_LINES + 4 && chars + 1 + fenceLen <= MAX_EXCERPT_CHARS) {
         end = f.end;
-        charCount += 1 + fenceText.length;
+        chars += 1 + fenceLen;
       }
       break;
     }
     const nextLen = 1 + lines[next]!.length;
-    if (charCount + nextLen > MAX_EXCERPT_CHARS) break;
+    if (chars + nextLen > MAX_EXCERPT_CHARS) break;
     end = next;
-    charCount += nextLen;
-  }
-
-  // Clamp if a single huge fence exceeded MAX_EXCERPT_CHARS.
-  let excerpt = lines.slice(start, end + 1).join("\n");
-  if (excerpt.length > MAX_EXCERPT_CHARS) {
-    excerpt = excerpt.slice(0, MAX_EXCERPT_CHARS);
+    chars += nextLen;
   }
 
   return {
     fromLine: start + 1,
     toLine: end + 1,
-    excerpt,
+    excerpt: lines
+      .slice(start, end + 1)
+      .join("\n")
+      .slice(0, MAX_EXCERPT_CHARS),
     headingPath: headingPathAt(headings, anchor),
   };
 }

@@ -3,13 +3,15 @@ import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 
-type ZoomableLightboxProps = {
+export default function ZoomableLightbox({
+  src,
+  alt,
+  onClose,
+}: {
   src: string;
   alt: string;
   onClose: () => void;
-};
-
-export default function ZoomableLightbox({ src, alt, onClose }: ZoomableLightboxProps) {
+}) {
   const { i18n } = useLingui();
   return (
     <Lightbox

@@ -1,13 +1,23 @@
+import { i18n as globalI18n } from "@lingui/core";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { CheckIcon, SearchIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, SearchIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { SectionHeader } from "@/components/harness/form-primitives";
-import { Field, FieldLabel } from "@/components/ui/field";
+import {
+  DEFAULT_MODEL_CONTEXT_WINDOW,
+  DEFAULT_MODEL_MAX_TOKENS,
+  isCustomEndpointProvider,
+  OLLAMA_PROVIDER,
+  OPENAI_COMPATIBLE_PROVIDER,
+  type ModelRef,
+  type ProviderModelSummary,
+} from "@carmel-agent/shared";
+import { SectionHeader, SelectField } from "@/components/harness/form-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -17,36 +27,135 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useModelManagement } from "@/hooks/use-model-management";
+import { useAsyncAction } from "@/hooks/use-ui-helpers";
+import { api } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
-import type { ModelRef, ProviderConfig, ProviderModelSummary } from "@carmel-agent/shared";
+import { makeModelRef } from "@/store/model-utils";
+import { confirmRun } from "./actions";
+import { FieldList, ResourceListRow } from "./FieldList";
 
-export function ModelSettings({
-  modelRefs,
-  providerConfigs,
-  fastTaskModelRefId,
-  onFastTaskModelChange,
-  onModelChange,
-  updating,
-  status,
-}: {
-  modelRefs: ModelRef[];
-  providerConfigs: ProviderConfig[];
-  fastTaskModelRefId: string;
-  onFastTaskModelChange: (modelRefId: string) => void;
-  onModelChange: (model: ModelRef) => void;
-  updating: boolean;
-  status: { tone: "muted" | "destructive"; message: string } | null;
-}) {
+const emptyDetails = { contextWindow: "", maxTokens: "", reasoning: false, imageInput: false };
+const posInt = (s: string) => {
+  const n = Number(s.trim());
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+export function ModelSettings() {
   const { i18n } = useLingui();
-  const activeUserId = useHarnessStore((state) => state.activeUserId);
-  const isAdmin = useHarnessStore(
-    (state) => state.users.find((item) => item.id === state.activeUserId)?.role === "admin",
+  const modelRefs = useHarnessStore((s) => s.modelRefs);
+  const providerConfigs = useHarnessStore((s) => s.providerConfigs);
+  const activeUserId = useHarnessStore((s) => s.activeUserId);
+  const activeUser = useHarnessStore((s) => s.users.find((u) => u.id === s.activeUserId));
+  const catalogProviders = useHarnessStore((s) => s.modelCatalog.providers);
+  const { upsertUser, upsertModelRef, deleteModelRef } = useHarnessStore.getState();
+  const providerName = (id: string) => catalogProviders.find((p) => p.id === id)?.name ?? id;
+
+  const [status, setStatus] = useState<{ tone: "muted" | "destructive"; message: string } | null>(
+    null,
   );
-  const catalogProviders = useHarnessStore((state) => state.modelCatalog.providers);
-  const providerName = (id: string) => catalogProviders.find((item) => item.id === id)?.name ?? id;
-  const management = useModelManagement(modelRefs, providerConfigs);
+  const updateAction = useAsyncAction();
+  const [draft, setDraft] = useState({
+    providerConfigId: providerConfigs[0]?.id ?? "",
+    modelId: "",
+    ...emptyDetails,
+  });
+  const patch = (next: Partial<typeof draft>) => setDraft((cur) => ({ ...cur, ...next }));
+  const [modelsState, setModelsState] = useState<{
+    items: ProviderModelSummary[];
+    error: string;
+    loading: boolean;
+  }>({ items: [], error: "", loading: false });
+
+  const selectedConfig = providerConfigs.find((c) => c.id === draft.providerConfigId);
+  const selectedConfigId = selectedConfig?.id;
+  const provider = selectedConfig?.provider ?? catalogProviders[0]?.id ?? "openai";
+  const isOpenAICompat = provider === OPENAI_COMPATIBLE_PROVIDER;
+  const existingModel = modelRefs.find(
+    (m) => m.providerConfigId === selectedConfigId && m.modelId === draft.modelId,
+  );
+
+  const fetchModels = (configId: string, refresh: boolean, isCancelled = () => false) => {
+    setModelsState((cur) => ({ ...cur, loading: true, error: "" }));
+    return api.listProviderModels(configId, refresh ? { refresh: true } : undefined).then(
+      (items) => {
+        if (isCancelled()) return;
+        setModelsState({ items, error: "", loading: false });
+        setDraft((cur) => ({ ...cur, modelId: cur.modelId || (items[0]?.id ?? "") }));
+      },
+      (error: unknown) => {
+        if (!isCancelled())
+          setModelsState({
+            items: [],
+            error: errorMessage(error, globalI18n._("Unable to load provider models")),
+            loading: false,
+          });
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (!selectedConfigId) return;
+    let cancelled = false;
+    void fetchModels(selectedConfigId, false, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedConfigId]);
+
+  const runUpdate = (saving: string, saved: string, fail: string, op: () => Promise<unknown>) =>
+    void updateAction.run(async () => {
+      setStatus({ tone: "muted", message: saving });
+      try {
+        await op();
+        setStatus({ tone: "muted", message: saved });
+      } catch (error) {
+        setStatus({ tone: "destructive", message: errorMessage(error, fail) });
+      }
+    });
+
+  const addModel = async () => {
+    const id = draft.modelId.trim();
+    if (existingModel || !id || !selectedConfig) return;
+    const found = modelsState.items.find((m) => m.id === id);
+    const summary: ProviderModelSummary = isOpenAICompat
+      ? {
+          id,
+          name: found?.name ?? id,
+          contextWindow: posInt(draft.contextWindow) ?? found?.contextWindow,
+          maxTokens: posInt(draft.maxTokens),
+          reasoning: draft.reasoning,
+          input: draft.imageInput ? ["text", "image"] : ["text"],
+        }
+      : (found ?? {
+          id,
+          name: id,
+          api: provider === OLLAMA_PROVIDER ? "openai-completions" : undefined,
+          input: ["text"],
+        });
+    await upsertModelRef({
+      ...makeModelRef(provider, id, selectedConfig.id, summary),
+      ownerUserId: activeUserId,
+    });
+    patch(emptyDetails);
+  };
+
+  const removeModel = (model: ModelRef) =>
+    confirmRun(
+      [
+        i18n._("Delete {label}?", { label: model.label }),
+        i18n._("Agents and sessions using it will fall back to another available model."),
+        i18n._("Delete model"),
+      ],
+      () => deleteModelRef(model.id),
+      i18n._("Unable to delete model"),
+    );
+
+  const ctxPlaceholder = String(
+    modelsState.items.find((m) => m.id === draft.modelId.trim())?.contextWindow ??
+      DEFAULT_MODEL_CONTEXT_WINDOW,
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -57,86 +166,79 @@ export function ModelSettings({
             "Used for lightweight background tasks such as session title generation.",
           )}
         />
-        <Field>
-          <FieldLabel htmlFor="fast-task-model">
-            <Trans>Model</Trans>
-          </FieldLabel>
-          <Select
-            value={fastTaskModelRefId || "__session_model__"}
-            disabled={updating}
-            onValueChange={(value) =>
-              onFastTaskModelChange(value === "__session_model__" ? "" : value)
-            }
-          >
-            <SelectTrigger id="fast-task-model" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="max-w-[calc(100vw-2rem)]">
-              <SelectGroup>
-                <SelectItem value="__session_model__">
-                  <Trans>Use current session model</Trans>
-                </SelectItem>
-                {modelRefs.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    {model.label}
-                    {model.shared ? " · shared" : ""}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
+        <SelectField
+          id="fast-task-model"
+          label={<Trans>Model</Trans>}
+          value={activeUser?.fastTaskModelRefId || "__session_model__"}
+          disabled={updateAction.busy}
+          triggerClassName="w-full"
+          onValueChange={(value) =>
+            activeUser &&
+            runUpdate(
+              i18n._("Saving fast task model..."),
+              i18n._("Fast task model saved."),
+              i18n._("Unable to save fast task model"),
+              () =>
+                upsertUser({
+                  ...activeUser,
+                  fastTaskModelRefId: value === "__session_model__" ? undefined : value,
+                }),
+            )
+          }
+          options={[
+            { value: "__session_model__", label: <Trans>Use current session model</Trans> },
+            ...modelRefs.map((m) => ({
+              value: m.id,
+              label: `${m.label}${m.shared ? " · shared" : ""}`,
+            })),
+          ]}
+        />
       </section>
 
       <section className="grid min-w-0 gap-4 border-t pt-6">
         <SectionHeader title={i18n._("Model management")} />
         <div className="grid gap-2">
-          {modelRefs.map((model) => {
-            const providerConfig = providerConfigs.find(
-              (item) => item.id === model.providerConfigId,
-            );
-            const owned = model.ownerUserId === activeUserId;
+          {modelRefs.map((m) => {
+            const config = providerConfigs.find((c) => c.id === m.providerConfigId);
+            const owned = m.ownerUserId === activeUserId;
             return (
-              <div
-                key={model.id}
-                className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="truncate text-sm font-medium">{model.label}</span>
-                    {model.shared ? (
+              <ResourceListRow
+                key={m.id}
+                className="flex-col gap-3 rounded-xl bg-card p-4 sm:flex-row"
+                title={
+                  <span className="flex items-center gap-2 truncate">
+                    <span className="truncate font-medium">{m.label}</span>
+                    {m.shared ? (
                       <Badge variant="secondary">
                         <Trans>shared</Trans>
                       </Badge>
                     ) : null}
-                  </div>
-                  <p className="mt-1 truncate text-xs text-muted-foreground">
-                    {providerConfig?.label ?? (owned ? model.provider : i18n._("Shared provider"))}{" "}
-                    · {model.modelId}
-                  </p>
-                </div>
-                {owned ? (
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                  </span>
+                }
+                subtitle={`${config?.label ?? (owned ? m.provider : i18n._("Shared provider"))} · ${m.modelId}`}
+                actions={
+                  owned ? (
                     <Button
                       type="button"
-                      variant={model.shared ? "secondary" : "outline"}
+                      variant={m.shared ? "secondary" : "outline"}
                       size="sm"
-                      disabled={updating}
-                      onClick={() => onModelChange({ ...model, shared: !model.shared })}
+                      disabled={updateAction.busy}
+                      onClick={() =>
+                        runUpdate(
+                          i18n._("Saving model sharing..."),
+                          i18n._("Model sharing saved."),
+                          i18n._("Unable to save model sharing"),
+                          () => upsertModelRef({ ...m, shared: !m.shared }),
+                        )
+                      }
                     >
-                      {model.shared ? i18n._("Shared") : i18n._("Share")}
+                      {m.shared ? i18n._("Shared") : i18n._("Share")}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => void management.removeModel(model)}
-                      title={i18n._("Delete model")}
-                    >
-                      <Trash2Icon />
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
+                  ) : null
+                }
+                onDelete={owned ? () => void removeModel(m) : undefined}
+                deleteTitle={i18n._("Delete model")}
+              />
             );
           })}
         </div>
@@ -156,7 +258,7 @@ export function ModelSettings({
         <SectionHeader title={i18n._("Add model")} />
         {providerConfigs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {isAdmin ? (
+            {activeUser?.role === "admin" ? (
               <Trans>
                 Add a provider in{" "}
                 <Link to="/settings/providers" className="text-foreground underline">
@@ -171,134 +273,120 @@ export function ModelSettings({
         ) : (
           <div className="grid gap-3">
             <Select
-              value={management.providerConfigId}
-              disabled={providerConfigs.length === 0}
-              onValueChange={management.selectProviderConfig}
+              value={draft.providerConfigId}
+              onValueChange={(providerConfigId) => {
+                setModelsState({ items: [], error: "", loading: false });
+                setDraft({ providerConfigId, modelId: "", ...emptyDetails });
+              }}
             >
               <SelectTrigger aria-label={i18n._("Model provider")} className="w-full">
                 <SelectValue placeholder={i18n._("Choose a provider")} />
               </SelectTrigger>
               <SelectContent className="max-w-[calc(100vw-2rem)]">
                 <SelectGroup>
-                  {providerConfigs.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.label === providerName(item.provider)
-                        ? item.label
-                        : `${item.label} · ${providerName(item.provider)}`}
+                  {providerConfigs.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.label === providerName(c.provider)
+                        ? c.label
+                        : `${c.label} · ${providerName(c.provider)}`}
                     </SelectItem>
                   ))}
                 </SelectGroup>
               </SelectContent>
             </Select>
             <ModelPicker
-              key={management.providerConfigId}
-              models={management.providerModels}
-              value={management.modelId}
-              onValueChange={management.setModelId}
+              key={draft.providerConfigId}
+              models={modelsState.items}
+              value={draft.modelId}
+              onValueChange={(modelId) => patch({ modelId })}
             />
-            {management.acceptsAnyModelId ? (
-              <Field>
-                <FieldLabel htmlFor="custom-model-id">
-                  <Trans>Model ID</Trans>
-                </FieldLabel>
-                <Input
-                  id="custom-model-id"
-                  value={management.modelId}
-                  placeholder={management.isOpenAICompatible ? undefined : "llama3.2:latest"}
-                  onChange={(event) => management.setModelId(event.target.value)}
-                />
-              </Field>
+            {isCustomEndpointProvider(provider) ? (
+              <FieldList
+                bare
+                state={[draft, patch]}
+                fields={[
+                  {
+                    id: "custom-model-id",
+                    name: "modelId",
+                    label: <Trans>Model ID</Trans>,
+                    placeholder: isOpenAICompat ? undefined : "llama3.2:latest",
+                  },
+                ]}
+              />
             ) : null}
-            {management.isOpenAICompatible ? (
-              <CustomModelDetails details={management.modelDetails} />
+            {isOpenAICompat ? (
+              <div className="grid gap-3">
+                <FieldList
+                  className="grid gap-3 sm:grid-cols-2"
+                  state={[draft, patch]}
+                  fields={[
+                    {
+                      id: "custom-model-context-window",
+                      name: "contextWindow",
+                      label: <Trans>Context window</Trans>,
+                      type: "number",
+                      min: 1,
+                      inputMode: "numeric",
+                      placeholder: ctxPlaceholder,
+                    },
+                    {
+                      id: "custom-model-max-tokens",
+                      name: "maxTokens",
+                      label: <Trans>Max output tokens</Trans>,
+                      type: "number",
+                      min: 1,
+                      inputMode: "numeric",
+                      placeholder: String(DEFAULT_MODEL_MAX_TOKENS),
+                    },
+                  ]}
+                />
+                <div className="flex flex-wrap gap-x-6 gap-y-3">
+                  {(
+                    [
+                      ["custom-model-reasoning", "reasoning", <Trans key="r">Reasoning</Trans>],
+                      [
+                        "custom-model-image-input",
+                        "imageInput",
+                        <Trans key="i">Image input</Trans>,
+                      ],
+                    ] as const
+                  ).map(([id, key, label]) => (
+                    <Field key={id} orientation="horizontal" className="w-auto">
+                      <Checkbox
+                        id={id}
+                        checked={draft[key]}
+                        onCheckedChange={(checked) => patch({ [key]: checked === true })}
+                      />
+                      <FieldLabel htmlFor={id} className="font-normal">
+                        {label}
+                      </FieldLabel>
+                    </Field>
+                  ))}
+                </div>
+              </div>
             ) : null}
             <Button
               type="button"
               variant="outline"
               className="justify-self-start"
-              onClick={() => void management.loadProviderModels()}
-              disabled={management.loadingProviderModels || !management.selectedProviderConfig}
+              onClick={() => selectedConfig && void fetchModels(selectedConfig.id, true)}
+              disabled={modelsState.loading || !selectedConfig}
             >
-              {management.loadingProviderModels
-                ? i18n._("Refreshing...")
-                : i18n._("Refresh models")}
+              {modelsState.loading ? i18n._("Refreshing...") : i18n._("Refresh models")}
             </Button>
-            {management.providerModelsError ? (
-              <p className="text-xs text-destructive">{management.providerModelsError}</p>
+            {modelsState.error ? (
+              <p className="text-xs text-destructive">{modelsState.error}</p>
             ) : null}
             <Button
               className="justify-self-start"
-              onClick={() => void management.addModel()}
-              disabled={!management.modelId.trim() || !management.selectedProviderConfig}
+              onClick={() => void addModel()}
+              disabled={!draft.modelId.trim() || !selectedConfig}
             >
-              {management.existingModel ? i18n._("Already configured") : i18n._("Add model")}
+              {existingModel ? i18n._("Already configured") : i18n._("Add model")}
             </Button>
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function CustomModelDetails({
-  details,
-}: {
-  details: ReturnType<typeof useModelManagement>["modelDetails"];
-}) {
-  return (
-    <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="custom-model-context-window">
-            <Trans>Context window</Trans>
-          </FieldLabel>
-          <Input
-            id="custom-model-context-window"
-            type="number"
-            min={1}
-            inputMode="numeric"
-            value={details.contextWindow}
-            placeholder={details.contextWindowPlaceholder}
-            onChange={(event) => details.setContextWindow(event.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="custom-model-max-tokens">
-            <Trans>Max output tokens</Trans>
-          </FieldLabel>
-          <Input
-            id="custom-model-max-tokens"
-            type="number"
-            min={1}
-            inputMode="numeric"
-            value={details.maxTokens}
-            placeholder={details.maxTokensPlaceholder}
-            onChange={(event) => details.setMaxTokens(event.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-3">
-        <Field orientation="horizontal" className="w-auto">
-          <Checkbox
-            id="custom-model-reasoning"
-            checked={details.reasoning}
-            onCheckedChange={(checked) => details.setReasoning(checked === true)}
-          />
-          <FieldLabel htmlFor="custom-model-reasoning" className="font-normal">
-            <Trans>Reasoning</Trans>
-          </FieldLabel>
-        </Field>
-        <Field orientation="horizontal" className="w-auto">
-          <Checkbox
-            id="custom-model-image-input"
-            checked={details.imageInput}
-            onCheckedChange={(checked) => details.setImageInput(checked === true)}
-          />
-          <FieldLabel htmlFor="custom-model-image-input" className="font-normal">
-            <Trans>Image input</Trans>
-          </FieldLabel>
-        </Field>
-      </div>
     </div>
   );
 }
@@ -314,14 +402,10 @@ function ModelPicker({
 }) {
   const { i18n } = useLingui();
   const [query, setQuery] = useState("");
-  const selectedModel = models.find((model) => model.id === value);
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleModels = normalizedQuery
-    ? models.filter(
-        (model) =>
-          model.name.toLowerCase().includes(normalizedQuery) ||
-          model.id.toLowerCase().includes(normalizedQuery),
-      )
+  const selected = models.find((m) => m.id === value);
+  const q = query.trim().toLowerCase();
+  const visible = q
+    ? models.filter((m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
     : models;
 
   return (
@@ -331,28 +415,26 @@ function ModelPicker({
           <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             aria-label={i18n._("Search models")}
             placeholder={i18n._("Search {length} models...", { length: models.length })}
             className="h-8 border-0 px-0 shadow-none focus-visible:ring-0"
           />
         </div>
         <div className="max-h-56 overflow-y-auto p-1">
-          {visibleModels.length > 0 ? (
-            visibleModels.map((model) => (
+          {visible.length ? (
+            visible.map((m) => (
               <button
-                key={model.id}
+                key={m.id}
                 type="button"
-                aria-pressed={model.id === value}
+                aria-pressed={m.id === value}
                 className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                onClick={() => onValueChange(model.id)}
+                onClick={() => onValueChange(m.id)}
               >
-                <CheckIcon
-                  className={model.id === value ? "size-4 opacity-100" : "size-4 opacity-0"}
-                />
+                <CheckIcon className={m.id === value ? "size-4 opacity-100" : "size-4 opacity-0"} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{model.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{model.id}</span>
+                  <span className="block truncate">{m.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{m.id}</span>
                 </span>
               </button>
             ))
@@ -363,10 +445,10 @@ function ModelPicker({
           )}
         </div>
       </div>
-      {selectedModel ? (
+      {selected ? (
         <p className="truncate text-xs text-muted-foreground">
           <Trans>
-            Selected: {selectedModel.name} · {selectedModel.id}
+            Selected: {selected.name} · {selected.id}
           </Trans>
         </p>
       ) : null}

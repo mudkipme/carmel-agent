@@ -1,347 +1,130 @@
-import type { Context } from "hono";
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { createRouter, error, json, jsonBody, success } from "../openapi/routes.ts";
-import {
-  IssueSchema,
-  IssueCreateRequestSchema,
-  IssueDetailSchema,
-  IssueNoteRequestSchema,
-  IssuePatchRequestSchema,
-  IssueQueueMoveRequestSchema,
-  IssueRunRequestSchema,
-} from "../openapi/schemas.ts";
-import type { AuthVariables } from "../auth.ts";
-import {
-  addIssueNote,
-  runIssue,
-  acceptIssue,
-  reopenIssue,
-  cancelIssue,
-  createIssue,
-  deleteIssue,
-  interruptIssue,
-  IssueError,
-  readIssues,
-  readIssueView,
-  updateIssue,
-  removeIssueFromQueue,
-  moveQueuedIssue,
-  sendIssueUpdate,
-} from "./service.ts";
+import { createRouter, mount } from "../openapi/routes.ts";
+import * as S from "../openapi/schemas.ts";
+import * as svc from "./service.ts";
+
+const scope = (c: { get(k: "user"): { id: string }; req: { param(k: "agentId"): string } }) =>
+  [c.get("user").id, c.req.param("agentId")] as const;
+const ids = (c: {
+  get(k: "user"): { id: string };
+  req: { param(k: "agentId" | "issueId"): string };
+}) => [c.get("user").id, c.req.param("agentId"), c.req.param("issueId")] as const;
 
 export function createIssueRoutes() {
-  const route = createRouter<{ Variables: AuthVariables }>();
+  const route = createRouter();
+  const on = mount(route, "Issues", { errors: [400, 404, 409], okDesc: "Issue detail" });
+  const issue = [S.IssueDetailSchema, "Issue"] as const;
+  const act = (
+    target: Parameters<typeof on>[0],
+    description: string,
+    fn: (u: string, a: string, i: string) => unknown,
+    ok:
+      | readonly [typeof S.IssueDetailSchema, string]
+      | typeof S.IssueDetailSchema = S.IssueDetailSchema,
+  ) => on(target, { description, ok }, (c) => fn(...ids(c as never)));
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/issues",
-      operationId: "listIssues",
-      tags: ["Issues"],
+  on(
+    "GET /agents/{agentId}/issues listIssues",
+    {
       description: "The caller's own issues on this agent",
-      request: { params: z.object({ agentId: z.string() }) },
-      responses: { 400: error, 409: error, 200: json(z.array(IssueSchema), "Issues"), 404: error },
-    }),
-    (c) => respond(c, () => readIssues(c.get("user").id, c.req.param("agentId"))),
+      ok: [z.array(S.IssueSchema), "Issues"],
+    },
+    (c) => svc.readIssues(...scope(c)),
   );
-
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues",
-      operationId: "createIssue",
-      tags: ["Issues"],
+  on(
+    "POST /agents/{agentId}/issues createIssue",
+    {
       description: "Saves an agent-owned brief without starting work.",
-      request: {
-        params: z.object({ agentId: z.string() }),
-        body: jsonBody(IssueCreateRequestSchema),
-      },
-      responses: { 409: error, 201: json(IssueDetailSchema, "Issue"), 400: error, 404: error },
-    }),
-    (c) =>
-      respond(
-        c,
-        () => createIssue(c.get("user").id, c.req.param("agentId"), c.req.valid("json")),
-        201,
-      ),
+      body: S.IssueCreateRequestSchema,
+      status: 201,
+      ok: issue,
+    },
+    (c) => svc.createIssue(...scope(c), c.req.valid("json")),
   );
-
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/issues/{issueId}",
-      operationId: "getIssue",
-      tags: ["Issues"],
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: { 400: error, 409: error, 200: json(IssueDetailSchema, "Issue"), 404: error },
-    }),
-    (c) =>
-      respond(c, () =>
-        readIssueView(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  on("GET /agents/{agentId}/issues/{issueId} getIssue", { ok: issue }, (c) =>
+    svc.readIssueView(...ids(c)),
   );
-
-  route.openapi(
-    createRoute({
-      method: "patch",
-      path: "/agents/{agentId}/issues/{issueId}",
-      operationId: "updateIssue",
-      tags: ["Issues"],
+  on(
+    "PATCH /agents/{agentId}/issues/{issueId} updateIssue",
+    {
       description: "Edit an idle brief or move unstarted work between backlog and todo.",
-      request: {
-        params: z.object({ agentId: z.string(), issueId: z.string() }),
-        body: jsonBody(IssuePatchRequestSchema),
-      },
-      responses: { 400: error, 200: json(IssueDetailSchema, "Issue"), 404: error, 409: error },
-    }),
-    (c) =>
-      respond(c, () =>
-        updateIssue(
-          c.get("user").id,
-          c.req.param("agentId"),
-          c.req.param("issueId"),
-          c.req.valid("json"),
-        ),
-      ),
+      body: S.IssuePatchRequestSchema,
+      ok: issue,
+    },
+    (c) => svc.updateIssue(...ids(c), c.req.valid("json")),
   );
-
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/agents/{agentId}/issues/{issueId}",
-      operationId: "deleteIssue",
-      tags: ["Issues"],
+  on(
+    "DELETE /agents/{agentId}/issues/{issueId} deleteIssue",
+    {
       description:
         "Deletes the issue and all attempt sessions. Refused while a run is in progress.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: { 400: error, 200: success, 404: error, 409: error },
-    }),
-    (c) =>
-      respond(c, async () => {
-        await deleteIssue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId"));
-        return { ok: true };
-      }),
+      ok: true,
+    },
+    async (c) => void (await svc.deleteIssue(...ids(c))),
   );
-
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/interrupt",
-      operationId: "interruptIssue",
-      tags: ["Issues"],
-      description: "Stops the current run. The issue stays open for a reply.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: { 400: error, 409: error, 200: json(IssueDetailSchema, "Issue"), 404: error },
-    }),
-    (c) =>
-      respond(c, () =>
-        interruptIssue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  act(
+    "POST /agents/{agentId}/issues/{issueId}/interrupt interruptIssue",
+    "Stops the current run. The issue stays open for a reply.",
+    svc.interruptIssue,
+    issue,
   );
-
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/cancel",
-      operationId: "cancelIssue",
-      tags: ["Issues"],
-      description: "Stops any run and closes the issue as cancelled.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: { 400: error, 409: error, 200: json(IssueDetailSchema, "Issue"), 404: error },
-    }),
-    (c) =>
-      respond(c, () =>
-        cancelIssue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  act(
+    "POST /agents/{agentId}/issues/{issueId}/cancel cancelIssue",
+    "Stops any run and closes the issue as cancelled.",
+    svc.cancelIssue,
+    issue,
   );
-
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/runs",
-      operationId: "runIssue",
-      tags: ["Issues"],
+  on(
+    "POST /agents/{agentId}/issues/{issueId}/runs runIssue",
+    {
       description:
         "Queue work; continue the conversation unless fresh is true. One issue runs per agent.",
-      request: {
-        params: z.object({ agentId: z.string(), issueId: z.string() }),
-        body: jsonBody(IssueRunRequestSchema),
-      },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        runIssue(
-          c.get("user").id,
-          c.req.param("agentId"),
-          c.req.param("issueId"),
-          c.req.valid("json"),
-        ),
-      ),
+      body: S.IssueRunRequestSchema,
+      ok: S.IssueDetailSchema,
+    },
+    (c) => svc.runIssue(...ids(c), c.req.valid("json")),
   );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/notes",
-      operationId: "addIssueNote",
-      tags: ["Issues"],
+  on(
+    "POST /agents/{agentId}/issues/{issueId}/notes addIssueNote",
+    {
       description: "Save a note without triggering execution or changing status.",
-      request: {
-        params: z.object({ agentId: z.string(), issueId: z.string() }),
-        body: jsonBody(IssueNoteRequestSchema),
-      },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        addIssueNote(
-          c.get("user").id,
-          c.req.param("agentId"),
-          c.req.param("issueId"),
-          c.req.valid("json").body,
-        ),
-      ),
+      body: S.IssueNoteRequestSchema,
+      ok: S.IssueDetailSchema,
+    },
+    (c) => svc.addIssueNote(...ids(c), c.req.valid("json").body),
   );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/updates",
-      operationId: "sendIssueUpdate",
-      tags: ["Issues"],
+  on(
+    "POST /agents/{agentId}/issues/{issueId}/updates sendIssueUpdate",
+    {
       description: "Steer the active Pi lane; persist visible update delivery status.",
-      request: {
-        params: z.object({ agentId: z.string(), issueId: z.string() }),
-        body: jsonBody(IssueNoteRequestSchema),
-      },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        sendIssueUpdate(
-          c.get("user").id,
-          c.req.param("agentId"),
-          c.req.param("issueId"),
-          c.req.valid("json").body,
-        ),
-      ),
+      body: S.IssueNoteRequestSchema,
+      ok: S.IssueDetailSchema,
+    },
+    (c) => svc.sendIssueUpdate(...ids(c), c.req.valid("json").body),
   );
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/agents/{agentId}/issues/{issueId}/queue",
-      operationId: "removeIssueFromQueue",
-      tags: ["Issues"],
-      description: "Return a queued issue to Backlog; retain instructions in the discussion.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        removeIssueFromQueue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  act(
+    "DELETE /agents/{agentId}/issues/{issueId}/queue removeIssueFromQueue",
+    "Return a queued issue to Backlog; retain instructions in the discussion.",
+    svc.removeIssueFromQueue,
   );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/queue/move",
-      operationId: "moveQueuedIssue",
-      tags: ["Issues"],
+  on(
+    "POST /agents/{agentId}/issues/{issueId}/queue/move moveQueuedIssue",
+    {
       description: "Move a job up or down among this user's queued issues.",
-      request: {
-        params: z.object({ agentId: z.string(), issueId: z.string() }),
-        body: jsonBody(IssueQueueMoveRequestSchema),
-      },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        moveQueuedIssue(
-          c.get("user").id,
-          c.req.param("agentId"),
-          c.req.param("issueId"),
-          c.req.valid("json").direction,
-        ),
-      ),
+      body: S.IssueQueueMoveRequestSchema,
+      ok: S.IssueDetailSchema,
+    },
+    (c) => svc.moveQueuedIssue(...ids(c), c.req.valid("json").direction),
   );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/accept",
-      operationId: "acceptIssue",
-      tags: ["Issues"],
-      description: "Accept a result in review and mark the issue done.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        acceptIssue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  act(
+    "POST /agents/{agentId}/issues/{issueId}/accept acceptIssue",
+    "Accept a result in review and mark the issue done.",
+    svc.acceptIssue,
   );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/issues/{issueId}/reopen",
-      operationId: "reopenIssue",
-      tags: ["Issues"],
-      description: "Reopen a closed issue without starting work.",
-      request: { params: z.object({ agentId: z.string(), issueId: z.string() }) },
-      responses: {
-        200: json(IssueDetailSchema, "Issue detail"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) =>
-      respond(c, () =>
-        reopenIssue(c.get("user").id, c.req.param("agentId"), c.req.param("issueId")),
-      ),
+  act(
+    "POST /agents/{agentId}/issues/{issueId}/reopen reopenIssue",
+    "Reopen a closed issue without starting work.",
+    svc.reopenIssue,
   );
-
   return route;
-}
-
-async function respond<T, S extends 200 | 201 = 200>(
-  c: Context,
-  read: () => T | Promise<T>,
-  status: S = 200 as S,
-) {
-  try {
-    return c.json(await read(), status);
-  } catch (error) {
-    if (error instanceof IssueError) return c.json({ error: error.message }, error.status);
-    throw error;
-  }
 }

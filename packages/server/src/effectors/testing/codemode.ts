@@ -4,7 +4,6 @@ import { createCarmelCodemode, type CodemodeHooks } from "../../runtime/codemode
 import { createSession } from "../../test-support.ts";
 import { fauxHarnessModels, openTestHarness } from "./pi-harness.ts";
 
-/** Exercise the actual native tool tasks, not a fake in-memory executeTool API. */
 export async function executeNativeCodemode(
   tools: readonly ToolRegistration[],
   code: string,
@@ -24,22 +23,19 @@ export async function executeNativeCodemode(
   const extension = createCarmelCodemode(options.hooks);
   const pi = await openTestHarness(sessionId, {
     ...models,
-    tools: [...tools.filter((tool) => tool.name !== "codemode"), ...extension.tools!],
+    tools: [...tools.filter((t) => t.name !== "codemode"), ...extension.tools!],
     extensions: [extension],
     env: options.env,
   });
-  const unsubscribe = pi.observe((event) => options.onEvent?.(event));
+  const off = pi.observe((e) => options.onEvent?.(e));
   const abort = () => void pi.lane.abort(pi.context);
   options.signal?.addEventListener("abort", abort, { once: true });
   try {
     await pi.lane.prompt("Run script", undefined, pi.context);
-    const entries = await pi.branch();
-    const result = entries
-      .flatMap((entry) =>
-        entry.type === "message" &&
-        entry.message.role === "toolResult" &&
-        entry.message.toolName === "codemode"
-          ? [entry.message]
+    const result = (await pi.branch())
+      .flatMap((e) =>
+        e.type === "message" && e.message.role === "toolResult" && e.message.toolName === "codemode"
+          ? [e.message]
           : [],
       )
       .at(-1);
@@ -47,7 +43,7 @@ export async function executeNativeCodemode(
     return result;
   } finally {
     options.signal?.removeEventListener("abort", abort);
-    unsubscribe();
+    off();
     await pi.close();
   }
 }

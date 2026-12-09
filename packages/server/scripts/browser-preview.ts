@@ -5,44 +5,43 @@ import { join } from "node:path";
 
 const stateDir = await mkdtemp(join(tmpdir(), "carmel-browser-tests-"));
 const workspaceDir = join(stateDir, "workspace");
-await mkdir(workspaceDir);
-await writeFile(
-  join(workspaceDir, "workspace-review.md"),
-  "# Workspace review\n\nUpdated draft.\n",
-);
-await mkdir(join(workspaceDir, "docs"));
-await writeFile(
-  join(workspaceDir, "docs", "guide.md"),
-  [
-    "# Preview guide",
-    "",
-    "A **formatted** document.",
-    "",
-    "| Feature | Status |",
-    "| --- | --- |",
-    "| Preview | Ready |",
-    "",
-    "```ts",
-    "const ready = true;",
-    "```",
-    "",
-    "[Related notes](notes.markdown)",
-    "",
-    "![A local diagram](diagram.svg)",
-    "",
-    "<script>window.markdownPreviewExecuted = true</script>",
-    "",
-  ].join("\n"),
-);
-await writeFile(
-  join(workspaceDir, "docs", "notes.markdown"),
-  "# Related notes\n\nThis is a second Markdown file.\n",
-);
-await writeFile(join(workspaceDir, "docs", "plain.txt"), "Plain text stays editable.\n");
-await writeFile(
-  join(workspaceDir, "docs", "diagram.svg"),
-  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="48"><rect width="120" height="48" fill="#557755"/></svg>',
-);
+await mkdir(join(workspaceDir, "docs"), { recursive: true });
+await Promise.all([
+  writeFile(join(workspaceDir, "workspace-review.md"), "# Workspace review\n\nUpdated draft.\n"),
+  writeFile(
+    join(workspaceDir, "docs", "guide.md"),
+    [
+      "# Preview guide",
+      "",
+      "A **formatted** document.",
+      "",
+      "| Feature | Status |",
+      "| --- | --- |",
+      "| Preview | Ready |",
+      "",
+      "```ts",
+      "const ready = true;",
+      "```",
+      "",
+      "[Related notes](notes.markdown)",
+      "",
+      "![A local diagram](diagram.svg)",
+      "",
+      "<script>window.markdownPreviewExecuted = true</script>",
+      "",
+    ].join("\n"),
+  ),
+  writeFile(
+    join(workspaceDir, "docs", "notes.markdown"),
+    "# Related notes\n\nThis is a second Markdown file.\n",
+  ),
+  writeFile(join(workspaceDir, "docs", "plain.txt"), "Plain text stays editable.\n"),
+  writeFile(
+    join(workspaceDir, "docs", "diagram.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="48"><rect width="120" height="48" fill="#557755"/></svg>',
+  ),
+]);
+
 process.env.DATABASE_URL = ":memory:";
 process.env.CARMEL_AGENT_DATA_DIR = stateDir;
 process.env.CARMEL_PODMAN_SOCKET = join(stateDir, "no-container-socket");
@@ -51,30 +50,72 @@ process.env.CARMEL_SECRET_KEY = "isolated-browser-fixture-key";
 
 const { serve } = await import("@hono/node-server");
 const { eq } = await import("drizzle-orm");
+const { BACKGROUND_CONTEXT } = await import("@earendil-works/chord/context");
+const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai/providers/faux");
+const { questionInputSchema, secretRequestInputSchema } = await import("@carmel-agent/shared");
+const QRCode = (await import("qrcode")).default;
 const { createApp } = await import("../src/app.ts");
+const { hashPassword } = await import("../src/auth.ts");
+const { attachBrowserSocket } = await import("../src/browser-socket.ts");
+const { attachUpdateSocket } = await import("../src/update-socket.ts");
 const { db, initialize } = await import("../src/db/index.ts");
+const { imBindings, imCredentials, imIntegrations, imSetups } =
+  await import("../src/db/im-schema.ts");
 const {
   agents,
   agentTasks,
   agentTaskRuns,
-  issues,
+  collaborations,
   issueAttempts,
+  issues,
   modelRefs,
   sessions,
   users,
-  collaborations,
 } = await import("../src/db/schema.ts");
+const { fauxHarnessModels, openTestHarness } =
+  await import("../src/effectors/testing/pi-harness.ts");
+const { encryptIm } = await import("../src/im/service.ts");
+const { createIssue, stopIssueQueue } = await import("../src/issues/service.ts");
+const { browserControl } = await import("../src/runtime/browser-control.ts");
+const { Helpers } = await import("../src/runtime/helpers.ts");
+const { ensureHome } = await import("../src/services/agent-homes.ts");
+const {
+  appendPiMessage,
+  closePiSession,
+  messageDraft,
+  openPiSession,
+  replacePiSessionMessages,
+  withPiSession,
+} = await import("../src/services/pi-session-storage.ts");
+const { answerSecretRequest, createUserRequest, markUserReplySubmitted, pendingUserReply } =
+  await import("../src/services/user-requests.ts");
 const { agentEnvironmentId, createAgent, createSession, setAgentWorkingDir } =
   await import("../src/test-support.ts");
-const { hashPassword } = await import("../src/auth.ts");
-const { attachBrowserSocket } = await import("../src/browser-socket.ts");
-const { attachUpdateSocket } = await import("../src/update-socket.ts");
-const { browserControl } = await import("../src/runtime/browser-control.ts");
-const { createIssue, stopIssueQueue } = await import("../src/issues/service.ts");
+
 stopIssueQueue();
 initialize();
+const timestamp = Date.now();
 const fixture = createSession();
-// Exercise the complete composer toolbar, including long model names.
+const seedSession = (
+  id: string,
+  title: string,
+  extra: Partial<typeof sessions.$inferInsert> = {},
+) =>
+  db
+    .insert(sessions)
+    .values({
+      id,
+      title,
+      userId: fixture.userId,
+      agentId: fixture.agentId,
+      modelRefId: fixture.modelRefId,
+      thinkingLevel: "off",
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      ...extra,
+    })
+    .run();
+
 db.update(modelRefs)
   .set({
     modelId: "deepseek/deepseek-v4-a-deliberately-long-model-name",
@@ -106,11 +147,7 @@ db.update(agents)
 setAgentWorkingDir(fixture.agentId, workspaceDir);
 db.update(agents).set({ name: "Second agent" }).where(eq(agents.id, secondAgentId)).run();
 setAgentWorkingDir(secondAgentId, stateDir);
-const timestamp = Date.now();
-const { imBindings, imCredentials, imIntegrations, imSetups } =
-  await import("../src/db/im-schema.ts");
-const { encryptIm } = await import("../src/im/service.ts");
-const QRCode = (await import("qrcode")).default;
+
 const fixtureIntegrationId = "browser-telegram-integration";
 db.insert(imIntegrations)
   .values({
@@ -154,18 +191,9 @@ db.insert(imSetups)
     }),
   })
   .run();
-// A real persisted checkpoint, closed as it would be on a server restart.
+
 const pendingSessionId = "browser-pending-session";
-db.insert(sessions)
-  .values({
-    ...db.select().from(sessions).where(eq(sessions.id, fixture.sessionId)).get()!,
-    id: pendingSessionId,
-    title: "Interrupted lookup",
-  })
-  .run();
-const { fauxHarnessModels, openTestHarness } =
-  await import("../src/effectors/testing/pi-harness.ts");
-const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai/providers/faux");
+seedSession(pendingSessionId, "Interrupted lookup");
 const { faux, ...pendingModels } = fauxHarnessModels();
 faux.setResponses([fauxAssistantMessage([fauxToolCall("lookup", {})], { stopReason: "toolUse" })]);
 let entered!: () => void;
@@ -201,19 +229,9 @@ await checkpoint.session.conversation.submit(
 );
 await started;
 await checkpoint.close();
+
 const previousSessionId = "browser-previous-session";
-db.insert(sessions)
-  .values({
-    id: previousSessionId,
-    title: "Previous issue conversation",
-    userId: fixture.userId,
-    agentId: fixture.agentId,
-    modelRefId: fixture.modelRefId,
-    thinkingLevel: "off",
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  })
-  .run();
+seedSession(previousSessionId, "Previous issue conversation");
 const reviewIssue = createIssue(fixture.userId, fixture.agentId, {
   title: "Review the deployment guide",
   description: "Check the setup instructions.",
@@ -230,17 +248,25 @@ db.update(issues)
   .set({ sessionId: fixture.sessionId, status: "in_review" })
   .where(eq(issues.id, reviewIssue.id))
   .run();
-db.update(sessions)
-  .set({ issueId: reviewIssue.id })
-  .where(eq(sessions.id, fixture.sessionId))
-  .run();
-db.update(sessions)
-  .set({ issueId: reviewIssue.id })
-  .where(eq(sessions.id, previousSessionId))
-  .run();
-for (const [id, sessionId, createdAt] of [
-  ["browser-current-attempt", fixture.sessionId, timestamp],
-  ["browser-previous-attempt", previousSessionId, timestamp - 10_000],
+for (const sid of [fixture.sessionId, previousSessionId])
+  db.update(sessions).set({ issueId: reviewIssue.id }).where(eq(sessions.id, sid)).run();
+for (const [id, sessionId, createdAt, summary, evidence, after] of [
+  [
+    "browser-current-attempt",
+    fixture.sessionId,
+    timestamp,
+    "Ready for review.",
+    "The setup commands were checked against the project configuration. All local checks passed.",
+    "Final verified deployment guide",
+  ],
+  [
+    "browser-previous-attempt",
+    previousSessionId,
+    timestamp - 10_000,
+    "Earlier verification result.",
+    "Initial review before the final verification.",
+    "First draft of the deployment guide",
+  ],
 ] as const) {
   db.insert(issueAttempts)
     .values({
@@ -250,22 +276,15 @@ for (const [id, sessionId, createdAt] of [
       instructions: "",
       brief: "Check the guide.",
       outcome: "succeeded",
-      summary:
-        id === "browser-current-attempt" ? "Ready for review." : "Earlier verification result.",
-      evidence:
-        id === "browser-current-attempt"
-          ? "The setup commands were checked against the project configuration. All local checks passed."
-          : "Initial review before the final verification.",
+      summary,
+      evidence,
       snapshot: {
         files: [
           {
             path: "docs/deployment.md",
             change: "modified",
             before: "Original deployment guide",
-            after:
-              id === "browser-current-attempt"
-                ? "Final verified deployment guide"
-                : "First draft of the deployment guide",
+            after,
           },
         ],
         capturedAt: createdAt + 1_000,
@@ -275,6 +294,7 @@ for (const [id, sessionId, createdAt] of [
     })
     .run();
 }
+
 const taskName =
   "Review the deployment guide and keep this deliberately long task title and all its controls usable on a narrow mobile screen";
 db.insert(agentTasks)
@@ -292,19 +312,7 @@ db.insert(agentTasks)
   })
   .run();
 const taskSessionId = "browser-task-session";
-db.insert(sessions)
-  .values({
-    id: taskSessionId,
-    title: taskName,
-    userId: fixture.userId,
-    agentId: fixture.agentId,
-    modelRefId: fixture.modelRefId,
-    thinkingLevel: "off",
-    taskId: "browser-task",
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  })
-  .run();
+seedSession(taskSessionId, taskName, { taskId: "browser-task" });
 db.insert(agentTaskRuns)
   .values({
     id: "browser-task-run",
@@ -316,25 +324,18 @@ db.insert(agentTaskRuns)
     sessionId: taskSessionId,
   })
   .run();
-// A persisted tool-heavy conversation for transcript and disclosure regressions.
+
 const chatSessionId = "browser-chat-session";
-db.insert(sessions)
-  .values({
-    id: chatSessionId,
-    title: "Make the deployment guide easier to follow",
-    userId: fixture.userId,
-    agentId: fixture.agentId,
-    modelRefId: fixture.modelRefId,
-    thinkingLevel: "off",
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  })
-  .run();
-const { replacePiSessionMessages } = await import("../src/services/pi-session-storage.ts");
+seedSession(chatSessionId, "Make the deployment guide easier to follow");
 const chatCalls = [
   fauxToolCall("read", { path: "docs/deployment.md" }, { id: "preview-read" }),
   fauxToolCall("bash", { command: "pnpm check" }, { id: "preview-bash" }),
   fauxToolCall("mcp__docs__search", { query: "deployment checklist" }, { id: "preview-search" }),
+];
+const chatOutputs = [
+  "# Deployment\n\nInstall dependencies and configure your environment.",
+  "All checks passed.\n<script>This is plain tool output, not markup.</script>",
+  "Search service unavailable. The local guide is still available.",
 ];
 await replacePiSessionMessages(chatSessionId, [
   {
@@ -354,28 +355,19 @@ await replacePiSessionMessages(chatSessionId, [
     ],
     { stopReason: "toolUse" },
   ),
-  ...chatCalls.map((call, index) => ({
+  ...chatCalls.map((call, i) => ({
     role: "toolResult" as const,
     toolCallId: call.id,
     toolName: call.name,
-    content: [
-      {
-        type: "text" as const,
-        text: [
-          "# Deployment\n\nInstall dependencies and configure your environment.",
-          "All checks passed.\n<script>This is plain tool output, not markup.</script>",
-          "Search service unavailable. The local guide is still available.",
-        ][index]!,
-      },
-    ],
-    isError: index === 2,
+    content: [{ type: "text" as const, text: chatOutputs[i]! }],
+    isError: i === 2,
     timestamp,
   })),
   fauxAssistantMessage(
     "## A clearer path to deployment\n\nThe guide now separates **initial setup** from **everyday updates**, with a short checklist for each.\n\n- Start with the required environment variables.\n- Install dependencies and run the checks.\n- Build the app, then start the server.\n\n```bash\npnpm install --frozen-lockfile\npnpm check\npnpm build\n```\n\nThe local checks passed. The documentation search was unavailable, so I used the repository’s guide.",
   ),
 ]);
-const { ensureHome } = await import("../src/services/agent-homes.ts");
+
 const homeIssue = createIssue(fixture.userId, secondAgentId, {
   title: "Check k3s cluster health",
   description: "Run a read-only health check.",
@@ -404,16 +396,9 @@ db.insert(issueAttempts)
     finishedAt: timestamp + 1000,
   })
   .run();
+
 const collaborationSessionId = "browser-collaboration-timeline";
-db.insert(sessions)
-  .values({
-    ...db.select().from(sessions).where(eq(sessions.id, fixture.sessionId)).get()!,
-    id: collaborationSessionId,
-    title: "Collaboration timeline",
-    issueId: null,
-    taskId: null,
-  })
-  .run();
+seedSession(collaborationSessionId, "Collaboration timeline");
 await replacePiSessionMessages(collaborationSessionId, [
   { role: "user", content: "Start collaboration", timestamp: timestamp + 10 },
   {
@@ -458,6 +443,7 @@ db.insert(collaborations)
     createdAt: timestamp + 20,
   })
   .run();
+
 const issueHome = ensureHome(fixture.userId, secondAgentId);
 await replacePiSessionMessages(issueHome.sessionId, [
   { role: "user", content: "Check the cluster and review its configuration.", timestamp },
@@ -505,10 +491,7 @@ await replacePiSessionMessages(issueHome.sessionId, [
     timestamp: timestamp + 4,
   },
 ]);
-const { openPiSession, closePiSession, messageDraft } =
-  await import("../src/services/pi-session-storage.ts");
-const { Helpers } = await import("../src/runtime/helpers.ts");
-const { BACKGROUND_CONTEXT } = await import("@earendil-works/chord/context");
+
 async function seedSubtask(sessionId: string, agentId: string, longConversation = false) {
   const taskSession = await openPiSession(sessionId);
   const subtaskId = await taskSession.conversation.commit(async (tx) => {
@@ -570,11 +553,8 @@ async function seedSubtask(sessionId: string, agentId: string, longConversation 
 }
 const subtaskId = await seedSubtask(fixture.sessionId, fixture.agentId, true);
 await seedSubtask(issueHome.sessionId, secondAgentId);
+
 const app = createApp();
-const { withPiSession } = await import("../src/services/pi-session-storage.ts");
-const { createUserRequest, answerSecretRequest, pendingUserReply, markUserReplySubmitted } =
-  await import("../src/services/user-requests.ts");
-const { questionInputSchema, secretRequestInputSchema } = await import("@carmel-agent/shared");
 const questionSessionId = "browser-question-session";
 const multipleQuestionSessionId = "browser-multiple-question-session";
 const secretSessionId = "browser-secret-session";
@@ -586,22 +566,11 @@ for (const [sessionId, title] of [
   [secretSessionId, "Connect GitHub"],
   [declineSessionId, "Optional question"],
   [receiptSessionId, "Credential receipts"],
-]) {
-  db.insert(sessions)
-    .values({
-      id: sessionId!,
-      title: title!,
-      userId: fixture.userId,
-      agentId: fixture.agentId,
-      modelRefId: fixture.modelRefId,
-      thinkingLevel: "off",
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    })
-    .run();
-  await withPiSession(sessionId!, async (pi) => {
+] as const) {
+  seedSession(sessionId, title);
+  await withPiSession(sessionId, async (pi) => {
     const context = {
-      sessionId: sessionId!,
+      sessionId,
       conversationId: String(pi.conversation.id),
       callId: "fixture-request",
     };
@@ -612,10 +581,11 @@ for (const [sessionId, title] of [
         secretRequestInputSchema.parse({ name: "GH_TOKEN", reason: "Connect GitHub" }),
       );
       answerSecretRequest(fixture.userId, sessionId, request.id, "fixture-only-credential");
-      const reply = pendingUserReply(sessionId)!;
-      // An already-saved raw host response upgrades when read back from native history.
-      const { appendPiMessage } = await import("../src/services/pi-session-storage.ts");
-      await appendPiMessage(pi, { role: "user", content: reply.text, timestamp });
+      await appendPiMessage(pi, {
+        role: "user",
+        content: pendingUserReply(sessionId)!.text,
+        timestamp,
+      });
       markUserReplySubmitted(request.id);
       await pi.conversation.commit(
         (tx) =>
@@ -634,9 +604,9 @@ for (const [sessionId, title] of [
               { role: "user", content: "Internal question response", timestamp: timestamp + 1 },
             ],
           }),
-        (await import("@earendil-works/chord/context")).BACKGROUND_CONTEXT,
+        BACKGROUND_CONTEXT,
       );
-    } else if (sessionId === secretSessionId)
+    } else if (sessionId === secretSessionId) {
       createUserRequest(
         context,
         "secret",
@@ -645,7 +615,7 @@ for (const [sessionId, title] of [
           reason: "Authenticate GitHub to create a pull request.",
         }),
       );
-    else
+    } else {
       createUserRequest(
         context,
         "question",
@@ -669,35 +639,30 @@ for (const [sessionId, title] of [
               },
         ),
       );
+    }
     if (sessionId === questionSessionId) {
-      await pi.conversation.commit(
-        async (tx) => {
-          for (let index = 0; index < 30; index++) {
-            await tx.appendEntry(pi.conversation.id, {
-              kind: "pi.user",
-              model: [
-                {
-                  role: "user",
-                  content: `Earlier question ${index + 1}`,
-                  timestamp: timestamp + index,
-                },
-              ],
-            });
-            await tx.appendEntry(pi.conversation.id, {
-              kind: "pi.assistant",
-              model: [
-                fauxAssistantMessage(
-                  `Earlier progress ${index + 1}.\n\nThe agent reviewed the project and is waiting for your answer before continuing.`,
-                ),
-              ],
-            });
-          }
-        },
-        (await import("@earendil-works/chord/context")).BACKGROUND_CONTEXT,
-      );
+      await pi.conversation.commit(async (tx) => {
+        for (let i = 0; i < 30; i++) {
+          await tx.appendEntry(pi.conversation.id, {
+            kind: "pi.user",
+            model: [
+              { role: "user", content: `Earlier question ${i + 1}`, timestamp: timestamp + i },
+            ],
+          });
+          await tx.appendEntry(pi.conversation.id, {
+            kind: "pi.assistant",
+            model: [
+              fauxAssistantMessage(
+                `Earlier progress ${i + 1}.\n\nThe agent reviewed the project and is waiting for your answer before continuing.`,
+              ),
+            ],
+          });
+        }
+      }, BACKGROUND_CONTEXT);
     }
   });
 }
+
 let delayFirstChatConnection = true;
 const server = serve(
   {
@@ -707,8 +672,6 @@ const server = serve(
         new URL(request.url).pathname === `/api/sessions/${chatSessionId}/connection`
       ) {
         delayFirstChatConnection = false;
-        // The shell is ready before the composer mounts. Keep that gap observable
-        // on fast machines too, so tests must wait for the control they interact with.
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       return app.fetch(request, env);
@@ -743,7 +706,6 @@ const server = serve(
     );
   },
 );
-// A deterministic stream fixture exercises the real gateway and handoff state without a container.
 const updateSockets = attachUpdateSocket(server as unknown as import("node:http").Server);
 const browserSockets = attachBrowserSocket(
   server as unknown as import("node:http").Server,
@@ -764,7 +726,7 @@ const browserSockets = attachBrowserSocket(
     });
     return {
       send: (message) => {
-        const command = message as {
+        const cmd = message as {
           type: string;
           id: number;
           args: string[];
@@ -773,23 +735,23 @@ const browserSockets = attachBrowserSocket(
           operation: string;
           text?: string;
         };
-        if (command.type === "clipboard") {
-          if (command.operation === "paste") clipboardText = command.text ?? "";
+        if (cmd.type === "clipboard") {
+          if (cmd.operation === "paste") clipboardText = cmd.text ?? "";
           onMessage({
             type: "clipboard_result",
-            requestId: command.requestId,
-            ...(command.operation === "copy" ? { text: clipboardText } : {}),
+            requestId: cmd.requestId,
+            ...(cmd.operation === "copy" ? { text: clipboardText } : {}),
           });
         }
-        if (command.type === "ack" && command.seq > acknowledged) {
-          acknowledged = command.seq;
-          if (acknowledged === 1) frame(2); // Identical pixels still require a new acknowledgement.
+        if (cmd.type === "ack" && cmd.seq > acknowledged) {
+          acknowledged = cmd.seq;
+          if (acknowledged === 1) frame(2);
           if (acknowledged === 2)
             onMessage({ type: "url", url: "https://example.test/login?stream=live" });
         }
-        if (command.type === "command") {
-          if (command.args[0] === "open") onMessage({ type: "url", url: command.args[1]! });
-          onMessage({ type: "command_done", id: command.id });
+        if (cmd.type === "command") {
+          if (cmd.args[0] === "open") onMessage({ type: "url", url: cmd.args[1]! });
+          onMessage({ type: "command_done", id: cmd.id });
         }
       },
       close: () => {},

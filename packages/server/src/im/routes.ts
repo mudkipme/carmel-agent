@@ -1,205 +1,80 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { createRouter, error, json, jsonBody } from "../openapi/routes.ts";
-import {
-  ImConnectRequestSchema,
-  ImDeliverySchema,
-  ImIntegrationSchema,
-  ImQrBeginRequestSchema,
-  ImSettingsRequestSchema,
-  ImSetupSchema,
-  OKSchema,
-} from "../openapi/schemas.ts";
-import type { AuthVariables } from "../auth.ts";
-import {
-  beginImConnect,
-  beginImQr,
-  deleteImIntegration,
-  finishSetup,
-  ImError,
-  listImDeliveries,
-  listImIntegrations,
-  listImSetups,
-  ownedSetup,
-  serializeImSetup,
-  updateImIntegration,
-} from "./service.ts";
+import { HttpError } from "../errors.ts";
+import { createRouter, mount } from "../openapi/routes.ts";
+import * as S from "../openapi/schemas.ts";
 import { ImProviderError } from "./platform.ts";
+import * as svc from "./service.ts";
+
+const scope = (c: { get(k: "user"): { id: string }; req: { param(k: "agentId"): string } }) =>
+  [c.get("user").id, c.req.param("agentId")] as const;
+const noStore = <T>(c: { header(k: string, v: string): void }, value: T) => (
+  c.header("Cache-Control", "no-store"),
+  value
+);
 
 export function createImIntegrationRoutes() {
-  const route = createRouter<{ Variables: AuthVariables }>();
-  route.onError((error, c) => {
-    if (error instanceof ImError) return c.json({ error: error.message }, error.status);
-    if (error instanceof ImProviderError) return c.json({ error: error.message }, 400);
-    return c.json(
-      {
-        error:
-          "Cannot configure the messaging integration. Check the supplied credentials and try again.",
-      },
-      400,
-    );
-  });
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/integrations",
-      operationId: "listImIntegrations",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string() }) },
-      responses: {
-        200: json(z.array(ImIntegrationSchema), "Success"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) => c.json(listImIntegrations(c.get("user").id, c.req.param("agentId")), 200),
-  );
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/integrations/setups",
-      operationId: "listImSetups",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string() }) },
-      responses: {
-        200: json(z.array(ImSetupSchema), "Success"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) => {
-      c.header("Cache-Control", "no-store");
-      return c.json(listImSetups(c.get("user").id, c.req.param("agentId")), 200);
-    },
-  );
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/integrations/deliveries",
-      operationId: "listImDeliveries",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string() }) },
-      responses: {
-        200: json(z.array(ImDeliverySchema), "Success"),
-        400: error,
-        404: error,
-        409: error,
-      },
-    }),
-    (c) => c.json(listImDeliveries(c.get("user").id, c.req.param("agentId")), 200),
-  );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/integrations/connect",
-      operationId: "connectIm",
-      tags: ["Integrations"],
-      request: {
-        params: z.object({ agentId: z.string() }),
-        body: jsonBody(ImConnectRequestSchema),
-      },
-      responses: { 200: json(ImSetupSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
-    async (c) => {
-      const { platform, ...credential } = c.req.valid("json");
-      c.header("Cache-Control", "no-store");
-      return c.json(
-        await beginImConnect(c.get("user").id, c.req.param("agentId"), platform, credential),
-        200,
-      );
-    },
-  );
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{agentId}/integrations/qr",
-      operationId: "beginImQr",
-      tags: ["Integrations"],
-      request: {
-        params: z.object({ agentId: z.string() }),
-        body: jsonBody(ImQrBeginRequestSchema),
-      },
-      responses: { 200: json(ImSetupSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
-    async (c) => {
-      c.header("Cache-Control", "no-store");
-      return c.json(
-        await beginImQr(c.get("user").id, c.req.param("agentId"), c.req.valid("json").platform),
-        200,
-      );
-    },
-  );
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{agentId}/integrations/setup/{setupId}",
-      operationId: "getImSetup",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string(), setupId: z.string() }) },
-      responses: { 200: json(ImSetupSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
-    (c) => {
-      c.header("Cache-Control", "no-store");
-      return c.json(
-        serializeImSetup(
-          ownedSetup(c.get("user").id, c.req.param("agentId"), c.req.param("setupId")),
+  const route = createRouter();
+  route.onError((error, c) =>
+    error instanceof HttpError
+      ? c.json({ error: error.message }, error.status)
+      : c.json(
+          {
+            error:
+              error instanceof ImProviderError
+                ? error.message
+                : "Cannot configure the messaging integration. Check the supplied credentials and try again.",
+          },
+          400,
         ),
-        200,
-      );
-    },
   );
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/agents/{agentId}/integrations/setup/{setupId}",
-      operationId: "cancelImSetup",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string(), setupId: z.string() }) },
-      responses: { 200: json(OKSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
+  const on = mount(route, "Integrations", { errors: [400, 404, 409], okDesc: "Success" });
+
+  on(
+    "GET /agents/{agentId}/integrations listImIntegrations",
+    { ok: z.array(S.ImIntegrationSchema) },
+    (c) => svc.listImIntegrations(...scope(c)),
+  );
+  on(
+    "GET /agents/{agentId}/integrations/setups listImSetups",
+    { ok: z.array(S.ImSetupSchema) },
+    (c) => noStore(c, svc.listImSetups(...scope(c))),
+  );
+  on(
+    "GET /agents/{agentId}/integrations/deliveries listImDeliveries",
+    { ok: z.array(S.ImDeliverySchema) },
+    (c) => svc.listImDeliveries(...scope(c)),
+  );
+  on(
+    "POST /agents/{agentId}/integrations/connect connectIm",
+    { body: S.ImConnectRequestSchema, ok: S.ImSetupSchema },
     (c) => {
-      const row = ownedSetup(c.get("user").id, c.req.param("agentId"), c.req.param("setupId"));
-      if (["authorizing", "pairing"].includes(row.status)) finishSetup(row.id, "cancelled");
-      return c.json({ ok: true }, 200);
+      const { platform, ...credential } = c.req.valid("json");
+      return noStore(c, svc.beginImConnect(...scope(c), platform, credential));
     },
   );
-  route.openapi(
-    createRoute({
-      method: "patch",
-      path: "/agents/{agentId}/integrations/{integrationId}",
-      operationId: "updateIm",
-      tags: ["Integrations"],
-      request: {
-        params: z.object({ agentId: z.string(), integrationId: z.string() }),
-        body: jsonBody(ImSettingsRequestSchema),
-      },
-      responses: { 200: json(OKSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
+  on(
+    "POST /agents/{agentId}/integrations/qr beginImQr",
+    { body: S.ImQrBeginRequestSchema, ok: S.ImSetupSchema },
+    (c) => noStore(c, svc.beginImQr(...scope(c), c.req.valid("json").platform)),
+  );
+  on(
+    "GET /agents/{agentId}/integrations/setup/{setupId} getImSetup",
+    { ok: S.ImSetupSchema },
+    (c) => noStore(c, svc.serializeImSetup(svc.ownedSetup(...scope(c), c.req.param("setupId")))),
+  );
+  on("DELETE /agents/{agentId}/integrations/setup/{setupId} cancelImSetup", { ok: true }, (c) => {
+    const row = svc.ownedSetup(...scope(c), c.req.param("setupId"));
+    if (["authorizing", "pairing"].includes(row.status)) svc.finishSetup(row.id, "cancelled");
+  });
+  on(
+    "PATCH /agents/{agentId}/integrations/{integrationId} updateIm",
+    { body: S.ImSettingsRequestSchema, ok: true },
     (c) => {
-      updateImIntegration(
-        c.get("user").id,
-        c.req.param("agentId"),
-        c.req.param("integrationId"),
-        c.req.valid("json"),
-      );
-      return c.json({ ok: true }, 200);
+      svc.updateImIntegration(...scope(c), c.req.param("integrationId"), c.req.valid("json"));
     },
   );
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/agents/{agentId}/integrations/{integrationId}",
-      operationId: "disconnectIm",
-      tags: ["Integrations"],
-      request: { params: z.object({ agentId: z.string(), integrationId: z.string() }) },
-      responses: { 200: json(OKSchema, "Success"), 400: error, 404: error, 409: error },
-    }),
-    (c) => {
-      deleteImIntegration(c.get("user").id, c.req.param("agentId"), c.req.param("integrationId"));
-      return c.json({ ok: true }, 200);
-    },
-  );
+  on("DELETE /agents/{agentId}/integrations/{integrationId} disconnectIm", { ok: true }, (c) => {
+    svc.deleteImIntegration(...scope(c), c.req.param("integrationId"));
+  });
   return route;
 }

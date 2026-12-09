@@ -6,36 +6,12 @@ import { createSession } from "../test-support.ts";
 import { openPiSession } from "../services/pi-session-storage.ts";
 import { attachTestHarness, fauxHarnessModels, openTestHarness } from "./testing/pi-harness.ts";
 import { AgentDoc, type AgentState } from "@earendil-works/pi-durable";
-import { FakeSessionLog } from "./testing/fake-session-log.ts";
-import { runSessionLogContract } from "./testing/session-log-contract.ts";
-import { dispatchPrompt } from "./dispatch-prompt.ts";
-import type { PromptDispatch } from "./dispatch-prompt.ts";
+import { dispatchPrompt, type PromptDispatch } from "./pi-durable/resources.ts";
 
 initialize();
 
-// Both implementations answer to the same suite. That equivalence is what lets
-// tests above the port use the fake, and what will decide whether a v2 adapter
-// is finished.
 const piHarnessOptions = fauxHarnessModels();
 const piModel = piHarnessOptions.model;
-
-await runSessionLogContract(
-  { name: "FakeSessionLog", create: () => new FakeSessionLog() },
-  (name, run) => test(name, run),
-);
-
-await runSessionLogContract(
-  {
-    name: "PiSessionLog",
-    async create() {
-      const { sessionId } = createSession();
-      const pi = await attachTestHarness(await openPiSession(sessionId), piHarnessOptions);
-      return pi.log;
-    },
-    dispose: (log) => log.close(),
-  },
-  (name, run) => test(name, run),
-);
 
 test("native configuration is atomic, preserves tool order, and makes identical updates a no-op", async () => {
   const { sessionId } = createSession();

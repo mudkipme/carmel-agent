@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { knowledgeLock } from "./queue.ts";
+import { knowledgeLock } from "./worker-client.ts";
 
 test("a canceled queued search rejects before indexing finishes and never runs later", async () => {
   const key = crypto.randomUUID();

@@ -3,7 +3,6 @@ import {
   getSupportedThinkingLevels,
   type Api,
   type Model,
-  type ModelThinkingLevel,
   type Models,
   type ThinkingLevel,
 } from "@earendil-works/pi-ai";
@@ -20,13 +19,21 @@ export async function generateSessionTitle({
   timeoutMs?: number;
   messages: AgentMessage[];
 }) {
-  const transcript = buildTitleTranscript(messages);
+  const transcript = messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .slice(0, 4)
+    .map((m) => {
+      const text = extractText(m);
+      return text ? `${m.role === "user" ? "User" : "Assistant"}: ${text}` : "";
+    })
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 4000);
   if (!transcript) return undefined;
 
-  const supportedThinkingLevels = getSupportedThinkingLevels(model);
-  const titleThinkingLevel = getTitleThinkingLevel(model, supportedThinkingLevels);
-  const maxTokens = titleThinkingLevel === "off" ? 64 : 1024;
-  // Keep the model's reasoning metadata so Pi can send its configured off value.
+  const level = getSupportedThinkingLevels(model).includes("off")
+    ? "off"
+    : (clampThinkingLevel(model, "low") as ThinkingLevel);
   const response = await modelRuntime.completeSimple(
     model,
     {
@@ -43,43 +50,31 @@ export async function generateSessionTitle({
     {
       timeoutMs,
       signal: AbortSignal.timeout(timeoutMs),
-      maxTokens,
-      reasoning: titleThinkingLevel === "off" ? undefined : titleThinkingLevel,
+      maxTokens: level === "off" ? 64 : 1024,
+      reasoning: level === "off" ? undefined : level,
     },
   );
-  if (response.stopReason === "error") {
+  if (response.stopReason === "error")
     throw new Error(response.errorMessage || "Session title generation failed.");
-  }
-
-  return cleanSessionTitle(extractText(response));
-}
-
-function getTitleThinkingLevel(
-  model: Model<Api>,
-  supportedThinkingLevels: ModelThinkingLevel[],
-): "off" | ThinkingLevel {
-  if (supportedThinkingLevels.includes("off")) return "off";
-  return clampThinkingLevel(model, "low") as ThinkingLevel;
+  const cleaned = extractText(response)
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.。!！?？:：;；]+$/g, "");
+  return cleaned ? (cleaned.length > 64 ? cleaned.slice(0, 64).trim() : cleaned) : undefined;
 }
 
 export function shouldGenerateSessionTitle(title: string, messages: AgentMessage[]) {
-  if (!isPlaceholderTitle(title)) return false;
   return (
-    countUserMessages(messages) > 0 &&
-    messages.some((message) => message.role === "assistant" && !message.errorMessage)
+    isPlaceholderTitle(title) &&
+    messages.some((m) => m.role === "user") &&
+    messages.some((m) => m.role === "assistant" && !m.errorMessage)
   );
 }
 
-function buildTitleTranscript(messages: AgentMessage[]) {
-  const lines = messages
-    .filter((message) => message.role === "user" || message.role === "assistant")
-    .slice(0, 4)
-    .map((message) => {
-      const text = extractText(message);
-      return text ? `${message.role === "user" ? "User" : "Assistant"}: ${text}` : "";
-    })
-    .filter(Boolean);
-  return lines.join("\n").slice(0, 4000);
+export function isPlaceholderTitle(title: string) {
+  const n = title.trim().toLowerCase();
+  return n === "untitled session" || n === "new chat" || n.startsWith("session_");
 }
 
 function extractText(message: AgentMessage) {
@@ -87,32 +82,9 @@ function extractText(message: AgentMessage) {
   if (typeof message.content === "string") return message.content.trim();
   if (!Array.isArray(message.content)) return "";
   return message.content
-    .filter((content): content is { type: "text"; text: string } => content.type === "text")
-    .map((content) => content.text.trim())
+    .filter((c): c is { type: "text"; text: string } => c.type === "text")
+    .map((c) => c.text.trim())
     .filter(Boolean)
     .join(" ")
     .trim();
-}
-
-function cleanSessionTitle(title: string) {
-  const cleaned = title
-    .replace(/^["'`]+|["'`]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[.。!！?？:：;；]+$/g, "");
-  if (!cleaned) return undefined;
-  return cleaned.length > 64 ? cleaned.slice(0, 64).trim() : cleaned;
-}
-
-export function isPlaceholderTitle(title: string) {
-  const normalized = title.trim().toLowerCase();
-  return (
-    normalized === "untitled session" ||
-    normalized === "new chat" ||
-    normalized.startsWith("session_")
-  );
-}
-
-function countUserMessages(messages: AgentMessage[]) {
-  return messages.filter((message) => message.role === "user").length;
 }

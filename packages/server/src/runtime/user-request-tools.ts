@@ -20,13 +20,10 @@ import {
   readSessionSecrets,
   readEnvironmentSecretEnv,
 } from "../services/environment-secrets.ts";
-import { createSecretRedactor } from "./sandbox/redaction.ts";
+import { createSecretRedactor, redactText, redactValue } from "./sandbox/redaction.ts";
 import { errorMessage } from "../errors.ts";
+import { defineJsonTool } from "./tools.ts";
 
-/**
- * Wakes a request tool parked on the user. The response itself stays in Carmel's request record, so a credential
- * never enters Pi's task storage; the value only says how the request ended.
- */
 export const UserRequestResponse = defineSignal({
   name: "carmel.user-request",
   version: 1,
@@ -36,22 +33,17 @@ export const USER_REQUEST_SIGNAL_KEY = "response";
 
 type RequestContext = { sessionId: string; userId: string; bash: boolean };
 
-function requestCall(context: RequestContext, api: ToolExecutionApi) {
-  return {
-    sessionId: context.sessionId,
-    conversationId: String(api.conversationId),
-    callId: String(api.taskId),
-  };
-}
+const requestCall = (context: RequestContext, api: ToolExecutionApi) => ({
+  sessionId: context.sessionId,
+  conversationId: String(api.conversationId),
+  callId: String(api.taskId),
+});
 
-/** Holds no process until the user responds or the request expires; the call then runs again with `api.wake` set. */
-function park(expiresAt: number): ToolPark {
-  return {
-    kind: "sleep",
-    signals: [UserRequestResponse.key(USER_REQUEST_SIGNAL_KEY)],
-    until: expiresAt,
-  };
-}
+const park = (expiresAt: number): ToolPark => ({
+  kind: "sleep",
+  signals: [UserRequestResponse.key(USER_REQUEST_SIGNAL_KEY)],
+  until: expiresAt,
+});
 
 function respond(context: RequestContext, api: ToolExecutionApi): ToolExecutionResult {
   const response = consumeCallUserRequest(requestCall(context, api));
@@ -64,49 +56,37 @@ function respond(context: RequestContext, api: ToolExecutionApi): ToolExecutionR
 export function createUserRequestTools(context: RequestContext): ToolRegistration[] {
   const cancel = async (_args: unknown, api: ToolExecutionApi) =>
     cancelCallUserRequest(requestCall(context, api));
-  const question: ToolRegistration = {
+  const question = defineJsonTool({
     name: "ask_user_question",
     description:
       "Ask the user to choose options or give a text answer, for choices or clarification. Waits until the user answers, declines, or the request expires, and returns the response; a decline or expiry does not authorize asking again. Call directly, outside codemode. Never ask for credentials here; use request_secret.",
+    schema: questionInputSchema,
     callers: ["model"],
     executionMode: "sequential",
     replay: "safe",
-    parameters: z.toJSONSchema(questionInputSchema, {
-      unrepresentable: "any",
-      io: "input",
-    }),
-    async execute(args, api, ctx) {
-      ctx.abortSignal?.throwIfAborted();
-      if (api.wake) return respond(context, api);
-      const request = createUserRequest(
-        requestCall(context, api),
-        "question",
-        questionInputSchema.parse(args),
-      );
-      return park(request.expiresAt);
-    },
+    raw: true,
     cancel,
-  };
+    execute: (input, api) =>
+      api.wake
+        ? respond(context, api)
+        : park(createUserRequest(requestCall(context, api), "question", input).expiresAt),
+  });
   if (!context.bash) return [question];
   return [
     question,
-    {
+    defineJsonTool({
       name: "request_secret",
       description:
         "Request a credential through a private form, never in chat. It is session-scoped by default and available to bash as the named environment variable. Returns metadata at once if already configured; otherwise waits until the user supplies or declines it. Call directly, outside codemode.",
+      schema: secretRequestInputSchema,
       callers: ["model"],
       executionMode: "sequential",
       replay: "safe",
-      parameters: z.toJSONSchema(secretRequestInputSchema, {
-        unrepresentable: "any",
-        io: "input",
-      }),
-      async execute(args, api, ctx) {
-        ctx.abortSignal?.throwIfAborted();
+      raw: true,
+      cancel,
+      execute: (input, api) => {
         if (api.wake) return respond(context, api);
-        const input = secretRequestInputSchema.parse(args);
         const call = requestCall(context, api);
-        // A rerun before the park was stored finds its request rather than a credential stored meanwhile.
         const saved = findCallUserRequest(call);
         if (saved) return park(saved.expiresAt);
         const credential = !input.replaceExisting
@@ -127,38 +107,22 @@ export function createUserRequestTools(context: RequestContext): ToolRegistratio
           };
         return park(createUserRequest(call, "secret", input).expiresAt);
       },
-      cancel,
-    },
-    {
+    }),
+    defineJsonTool({
       name: "promote_secret",
       description:
         "Move a session credential to this agent's reusable credentials without reading its value, when the user intends reuse across future sessions; already-authorized reuse needs no extra confirmation. On a shared agent only the owner may promote, and its other runners can then use the credential. Never overwrites an existing agent credential. secretRef is the id returned by request_secret or the credential-available receipt.",
+      schema: z.object({ secretRef: z.string().min(1) }).strict(),
       callers: ["model"],
       executionMode: "sequential",
       replay: "safe",
-      parameters: {
-        type: "object",
-        properties: { secretRef: { type: "string", minLength: 1 } },
-        required: ["secretRef"],
-        additionalProperties: false,
-      },
-      async execute(args, _api, ctx) {
-        ctx.abortSignal?.throwIfAborted();
-        const credential = promoteSessionSecret(
-          context.userId,
-          context.sessionId,
-          String((args as { secretRef: string }).secretRef),
-        );
-        return {
-          output: [{ type: "text", text: JSON.stringify(credential) }],
-          details: credential,
-        };
-      },
-    },
+      includeDetails: true,
+      execute: ({ secretRef }) =>
+        promoteSessionSecret(context.userId, context.sessionId, secretRef),
+    }),
   ];
 }
 
-/** Redacts the session's credentials from everything a tool reports. */
 export function redactSessionSecrets(
   tool: ToolRegistration,
   sessionId: string,
@@ -169,23 +133,9 @@ export function redactSessionSecrets(
     async execute(args, api, context) {
       const secrets = readEnvironmentSecretEnv(environmentId, sessionId);
       if (!secrets.length) return tool.execute(args, api, context);
-      // The sandbox already scrubs bash streams before spilling or emitting them.
-      // Preserve native retention: bash reads retainedOutput() before returning
-      // its structured result, so another buffered redactor would omit its tail.
-      const scrubbedByEnvironment = tool.name === "bash";
-      const redact = (text: string) => {
-        const redactor = createSecretRedactor(secrets);
-        return redactor.push(text) + redactor.flush();
-      };
-      const redactValue = (value: unknown): unknown => {
-        if (typeof value === "string") return redact(value);
-        if (Array.isArray(value)) return value.map(redactValue);
-        if (value && typeof value === "object")
-          return Object.fromEntries(
-            Object.entries(value).map(([key, value]) => [redact(key), redactValue(value)]),
-          );
-        return value;
-      };
+      // Bash streams are scrubbed by the sandbox before spilling/retaining output.
+      const scrubbedByEnv = tool.name === "bash";
+      const scrub = (v: unknown) => redactValue(v, secrets);
       const stream = createSecretRedactor(secrets);
       const decoder = new TextDecoder();
       try {
@@ -193,9 +143,9 @@ export function redactSessionSecrets(
           args,
           {
             ...api,
-            outputWindow: scrubbedByEnvironment ? api.outputWindow : undefined,
+            outputWindow: scrubbedByEnv ? api.outputWindow : undefined,
             output(chunk, skipped) {
-              if (scrubbedByEnvironment) return api.output(chunk, skipped);
+              if (scrubbedByEnv) return api.output(chunk, skipped);
               const safe = stream.push(
                 typeof chunk === "string"
                   ? decoder.decode() + chunk
@@ -203,20 +153,14 @@ export function redactSessionSecrets(
               );
               if (safe) api.output(safe);
             },
-            details(value, ctx) {
-              return api.details(redactValue(value) as never, ctx);
-            },
-            diagnostic(value) {
-              return api.diagnostic(redactValue(value) as never);
-            },
+            details: (value, ctx) => api.details(scrub(value) as never, ctx),
+            diagnostic: (value) => api.diagnostic(scrub(value) as never),
           },
           context,
         );
-        // Wrappers return their base's park unchanged; a copy would count as a park of their own.
-        if (result.kind) return result;
-        return redactValue(result) as typeof result;
+        return result.kind ? result : (scrub(result) as typeof result);
       } catch (error) {
-        throw new Error(redact(errorMessage(error, "Tool failed.")));
+        throw new Error(redactText(errorMessage(error, "Tool failed."), secrets));
       } finally {
         const tail = stream.push(decoder.decode()) + stream.flush();
         if (tail) api.output(tail);
@@ -225,10 +169,10 @@ export function redactSessionSecrets(
   };
 }
 
-export function userRequestInstructions(bash: boolean) {
-  if (!bash) return undefined;
-  return "Credentials come only through request_secret, never chat. Refer to them by environment variable name; never print, encode, persist, commit, or send them anywhere but their intended service, never enable shell tracing around them, and never silently replace them.";
-}
+export const userRequestInstructions = (bash: boolean) =>
+  bash
+    ? "Credentials come only through request_secret, never chat. Refer to them by environment variable name; never print, encode, persist, commit, or send them anywhere but their intended service, never enable shell tracing around them, and never silently replace them."
+    : undefined;
 
 export function userRequestCredentialsInstruction(
   userId: string,

@@ -1,8 +1,6 @@
-import type { Server } from "node:http";
-import { WebSocketServer, type WebSocket } from "ws";
 import type { UpdateServerMessage } from "@carmel-agent/shared";
-import { readAuthenticatedSession, readSessionCookie } from "./auth.ts";
-import { incomingRequestHost, incomingRequestUrl, isAllowedBrowserOrigin } from "./security.ts";
+import type { Server } from "node:http";
+import type { WebSocket } from "ws";
 import { agentRunSubscription } from "./runtime/run-stream.ts";
 import {
   authRevision,
@@ -11,48 +9,29 @@ import {
   subscribeStateChanges,
   topicsFor,
 } from "./state-changes.ts";
+import {
+  attachAuthenticatedSocket,
+  sendBoundedJson,
+  startWsHeartbeat,
+  type WsAuthSession,
+} from "./ws-auth.ts";
 
 export function attachUpdateSocket(server: Server) {
-  const wss = new WebSocketServer({
-    noServer: true,
+  return attachAuthenticatedSocket(server, {
+    path: "/api/updates",
     maxPayload: 16 * 1024,
     perMessageDeflate: false,
+    closeOnServerClose: true,
+    onConnection: ({ ws, session, refresh }) => openUpdates(ws, session, refresh),
   });
-  server.on("upgrade", (request, socket, head) => {
-    const url = incomingRequestUrl(request);
-    if (url?.pathname !== "/api/updates") return;
-    const reject = (status: number) =>
-      socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\n\r\n`);
-    const host = incomingRequestHost(request);
-    if (!request.headers.origin || !isAllowedBrowserOrigin(request.headers.origin, host))
-      return reject(403);
-    const token = readSessionCookie(request.headers.cookie);
-    const session = readAuthenticatedSession(token);
-    if (!session) return reject(401);
-    wss.handleUpgrade(request, socket, head, (ws) =>
-      openUpdates(ws, session, () => readAuthenticatedSession(token)),
-    );
-  });
-  const shutdown = () => {
-    for (const client of wss.clients) client.close(1001, "Server shutting down");
-    wss.close();
-  };
-  server.once("close", shutdown);
-  return wss;
 }
-
-type AuthenticatedSession = {
-  user: { id: string; role: string };
-  expiresAt: number;
-};
 
 function openUpdates(
   ws: WebSocket,
-  initial: AuthenticatedSession,
-  refresh: () => AuthenticatedSession | undefined,
+  initial: WsAuthSession,
+  refresh: () => WsAuthSession | undefined,
 ) {
   let user = initial.user;
-  const userId = user.id;
   let checkedRevision = authRevision();
   let expiresAt = initial.expiresAt;
   const authenticated = () => {
@@ -65,48 +44,32 @@ function openUpdates(
     expiresAt = refreshed.expiresAt;
     return true;
   };
+  const closeUnauth = () => ws.close(1008, "Authentication required");
   const runs = new Map<string, () => void>();
+  const dropRun = (id: string) => {
+    runs.get(id)?.();
+    runs.delete(id);
+  };
   const send = (message: UpdateServerMessage) => {
     if (ws.readyState !== ws.OPEN) return false;
-    if (!authenticated()) {
-      ws.close(1008, "Authentication required");
-      return false;
-    }
-    if (ws.bufferedAmount > 16 * 1024 * 1024) {
-      ws.close(1013, "Connection is too slow");
-      return false;
-    }
-    ws.send(JSON.stringify(message));
-    return true;
+    if (!authenticated()) return (closeUnauth(), false);
+    return sendBoundedJson(ws, message);
   };
-  // Per-connection, so a change that is filtered out never reads as a gap.
   let revision = 0;
   const unsubscribe = subscribeStateChanges((changes) => {
     const topics = topicsFor(changes, user);
     if (topics.length) send({ type: "state_changed", revision: ++revision, topics });
   });
   const unsubscribeAuth = subscribeAuthChanges(() => {
-    if (ws.readyState === ws.OPEN && !authenticated()) ws.close(1008, "Authentication required");
+    if (ws.readyState === ws.OPEN && !authenticated()) closeUnauth();
   });
-  let alive = true;
-  const heartbeat = setInterval(() => {
-    if (!authenticated()) {
-      ws.close(1008, "Authentication required");
-      return;
-    }
-    if (!alive) {
-      ws.terminate();
-      return;
-    }
-    alive = false;
-    ws.ping();
-  }, 15_000);
-  heartbeat.unref();
-  ws.on("pong", () => {
-    alive = true;
-  });
+  const stopHeartbeat = startWsHeartbeat(
+    ws,
+    () => (authenticated() ? true : (closeUnauth(), false)),
+    () => ws.terminate(),
+  );
   ws.on("close", () => {
-    clearInterval(heartbeat);
+    stopHeartbeat();
     unsubscribe();
     unsubscribeAuth();
     for (const stop of runs.values()) stop();
@@ -114,42 +77,28 @@ function openUpdates(
   });
   ws.on("error", () => ws.terminate());
   ws.on("message", (raw) => {
-    if (!authenticated()) {
-      ws.close(1008, "Authentication required");
-      return;
-    }
-    let message;
+    if (!authenticated()) return closeUnauth();
+    let msg;
     try {
-      message = JSON.parse(raw.toString());
+      msg = JSON.parse(raw.toString());
     } catch {
-      ws.close(1008, "Invalid update message");
-      return;
+      return ws.close(1008, "Invalid update message");
     }
-    if (!message || typeof message.id !== "string" || message.id.length > 128) {
-      ws.close(1008, "Invalid subscription");
-      return;
-    }
-    const { id } = message;
-    if (message.type === "unwatch_run") {
-      runs.get(id)?.();
-      runs.delete(id);
-      return;
-    }
+    if (!msg || typeof msg.id !== "string" || msg.id.length > 128)
+      return ws.close(1008, "Invalid subscription");
+    const { id } = msg;
+    if (msg.type === "unwatch_run") return dropRun(id);
     if (
-      message.type !== "watch_run" ||
-      typeof message.runId !== "string" ||
-      !Number.isSafeInteger(message.after) ||
-      message.after < 0
-    ) {
-      ws.close(1008, "Invalid subscription");
-      return;
-    }
-    runs.get(id)?.();
-    runs.delete(id);
-    const subscription = agentRunSubscription(userId, message.runId, message.after);
-    if (!send({ type: "run_open", id, status: subscription.status }) || subscription.status !== 200)
-      return;
-    const stop = subscription.subscribe({
+      msg.type !== "watch_run" ||
+      typeof msg.runId !== "string" ||
+      !Number.isSafeInteger(msg.after) ||
+      msg.after < 0
+    )
+      return ws.close(1008, "Invalid subscription");
+    dropRun(id);
+    const sub = agentRunSubscription(user.id, msg.runId, msg.after);
+    if (!send({ type: "run_open", id, status: sub.status }) || sub.status !== 200) return;
+    const stop = sub.subscribe({
       enqueue: (envelope) => send({ type: "run_event", id, envelope }),
       close: () => {
         runs.delete(id);

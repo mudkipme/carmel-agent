@@ -3,7 +3,7 @@ import {
   drainCollaborationResults,
   stopCollaborationDispatcher,
 } from "./collaborations/service.ts";
-import { startHelperHosts, pauseHelperHosts, shutdownHelperHosts } from "./runtime/helper-hosts.ts";
+import { startHelperHosts, pauseHelperHosts, shutdownHelperHosts } from "./runtime/helpers.ts";
 import {
   startHomeDispatcher,
   stopHomeDispatcher,
@@ -47,7 +47,6 @@ import { startWorkers, stopWorkers, type Worker } from "./workers.ts";
 import { assertOidcConfig } from "./oidc/config.ts";
 import { startKnowledgeScheduler, stopKnowledgeScheduler } from "./knowledge/service.ts";
 import { reapKnowledgeWorkers, shutdownKnowledgeWorkers } from "./knowledge/worker-client.ts";
-import { ensureDefaultRunContributors } from "./runtime/compose.ts";
 import {
   drainSessionSearchIndexer,
   startSessionSearchIndexer,
@@ -71,7 +70,6 @@ if (oidcConfig) {
 }
 
 initialize();
-ensureDefaultRunContributors();
 recoverIssueAttempts();
 seed();
 pruneExpiredAuthSessions();

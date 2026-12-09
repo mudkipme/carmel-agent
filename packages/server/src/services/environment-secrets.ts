@@ -1,89 +1,128 @@
-import { agentSecretNameError, reservedAgentSecretNames } from "@carmel-agent/shared";
-import type { EnvironmentSecret, SessionSecret } from "@carmel-agent/shared";
+import {
+  agentSecretNameError,
+  reservedAgentSecretNames,
+  type EnvironmentSecret,
+  type SessionSecret,
+} from "@carmel-agent/shared";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { agents, environmentSecrets, environments, sessions } from "../db/schema.ts";
+import { agents, environmentSecrets as ES, environments, sessions } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
+import { HttpError, errorMessage } from "../errors.ts";
 import { resolveAgentWorkspace } from "../runtime/sandbox/container-manager.ts";
 import { readWorkspaceDotEnvFile, workspaceDotEnvAvailable } from "../runtime/workspace-dotenv.ts";
 import { encryptSubmittedSecret, protectSecret, revealSecret } from "../security.ts";
-import { errorMessage } from "../errors.ts";
+import {
+  byId,
+  columnValues,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "./db-helpers.ts";
 
-type SecretRecord = typeof environmentSecrets.$inferSelect;
+type SecretRecord = typeof ES.$inferSelect;
+type SessionRecord = typeof sessions.$inferSelect;
 
-export class SecretError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 403 | 404 | 409 | 503,
-  ) {
-    super(message);
+const envWhere = (envId: string) => and(eq(ES.environmentId, envId), isNull(ES.sessionId));
+const isValidValue = (v: string, max: number) => Boolean(v) && v.length <= max && !v.includes("\0");
+const sessionEnvId = (s: SessionRecord) => byId(agents, s.agentId)!.environmentId;
+
+function assertEnvironmentOwner(userId: string, environmentId: string) {
+  const env = byId(environments, environmentId);
+  if (!env) throw new HttpError("Environment not found.", 404);
+  if (env.ownerUserId !== userId) throw new HttpError("Environment secrets are owner-only.", 403);
+  return env;
+}
+
+export function assertSessionOwner(userId: string, sessionId: string) {
+  const session = byId(sessions, sessionId);
+  if (!session || session.userId !== userId) throw new HttpError("Session not found.", 404);
+  return session;
+}
+
+export const serializeCredential = (r: SecretRecord): SessionSecret => ({
+  id: r.id,
+  name: r.name,
+  scope: r.sessionId ? "session" : "agent",
+  updatedAt: r.updatedAt,
+});
+const serializeEnvSecret = (r: SecretRecord): EnvironmentSecret => ({
+  environmentId: r.environmentId,
+  name: r.name,
+  updatedAt: r.updatedAt,
+});
+const readSecretRow = (envId: string, name: string, sessionId?: string) =>
+  findOne(
+    ES,
+    sessionId
+      ? and(eq(ES.sessionId, sessionId), eq(ES.name, name))
+      : and(envWhere(envId), eq(ES.name, name)),
+  );
+const sessionSecretRows = (session: SessionRecord, includeDefaults = true) =>
+  findAll(
+    ES,
+    includeDefaults
+      ? or(envWhere(sessionEnvId(session)), eq(ES.sessionId, session.id))
+      : eq(ES.sessionId, session.id),
+  );
+
+function effectiveSecrets(records: SecretRecord[]) {
+  const map = new Map<string, SecretRecord>();
+  for (const r of records) if (!r.sessionId) map.set(r.name, r);
+  for (const r of records) if (r.sessionId) map.set(r.name, r);
+  return map;
+}
+
+function assertNameAndValue(name: string, value: string, maxLen: number) {
+  const err = agentSecretNameError(name);
+  if (err) throw new HttpError(err, 400);
+  if (!isValidValue(value, maxLen)) throw new HttpError("Invalid secret value.", 400);
+}
+
+function agentFolder(userId: string, environmentId: string, agentId: string) {
+  const env = assertEnvironmentOwner(userId, environmentId);
+  const agent = findOne(
+    agents,
+    and(eq(agents.id, agentId), eq(agents.environmentId, environmentId)),
+  );
+  if (!agent) throw new HttpError("Agent not found in this environment.", 404);
+  return resolveAgentWorkspace(agent, env).hostPath;
+}
+
+function protectSubmittedSecret(value: string): string {
+  if (!value.startsWith("enc:v1:")) return protectSecret(value)!;
+  try {
+    return encryptSubmittedSecret(value);
+  } catch {
+    throw new HttpError(
+      "Configure CARMEL_SECRET_KEY before storing credentials with the internal encryption prefix.",
+      503,
+    );
   }
 }
 
-/**
- * Secrets are owner-only, even to read.
- *
- * Tasks settled for "admins see all" because an admin holding the API keys
- * should be able to find what is spending them. Secrets are the opposite case:
- * knowing that an environment carries a `STRIPE_KEY` is itself a disclosure,
- * and no operational question needs it. Values never leave the server either way.
- */
-function assertEnvironmentOwner(userId: string, environmentId: string) {
-  const environment = db
-    .select()
-    .from(environments)
-    .where(eq(environments.id, environmentId))
-    .get();
-  if (!environment) throw new SecretError("Environment not found.", 404);
-  if (environment.ownerUserId !== userId)
-    throw new SecretError("Environment secrets are owner-only.", 403);
-  return environment;
-}
-
-/** The environment a session's commands run in: its agent's current one. */
-function sessionEnvironmentId(session: typeof sessions.$inferSelect) {
-  return db
-    .select({ environmentId: agents.environmentId })
-    .from(agents)
-    .where(eq(agents.id, session.agentId))
-    .get()!.environmentId;
+function decryptSecret(row: SecretRecord) {
+  try {
+    return revealSecret(row.value) ?? "";
+  } catch (error) {
+    throw new Error(
+      `Cannot decrypt the secret "${row.name}": ${errorMessage(error, String(error))}`,
+    );
+  }
 }
 
 export function readEnvironmentSecrets(userId: string, environmentId: string): EnvironmentSecret[] {
   assertEnvironmentOwner(userId, environmentId);
-  return db
-    .select()
-    .from(environmentSecrets)
-    .where(
-      and(
-        eq(environmentSecrets.environmentId, environmentId),
-        isNull(environmentSecrets.sessionId),
-      ),
-    )
-    .orderBy(asc(environmentSecrets.name))
-    .all()
-    .map(serializeEnvironmentSecret);
+  return findAll(ES, envWhere(environmentId), asc(ES.name)).map(serializeEnvSecret);
 }
 
-/** The working folder of one of the environment's agents, which is where a `.env` lives. */
-function agentFolder(userId: string, environmentId: string, agentId: string) {
-  const environment = assertEnvironmentOwner(userId, environmentId);
-  const agent = db
-    .select()
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.environmentId, environmentId)))
-    .get();
-  if (!agent) throw new SecretError("Agent not found in this environment.", 404);
-  return resolveAgentWorkspace(agent, environment).hostPath;
-}
-
-export function environmentWorkspaceDotEnvStatus(
+export const environmentWorkspaceDotEnvStatus = (
   userId: string,
   environmentId: string,
   agentId: string,
-) {
-  return { available: workspaceDotEnvAvailable(agentFolder(userId, environmentId, agentId)) };
-}
+) => ({ available: workspaceDotEnvAvailable(agentFolder(userId, environmentId, agentId)) });
 
 export function importEnvironmentWorkspaceDotEnv(
   userId: string,
@@ -91,48 +130,31 @@ export function importEnvironmentWorkspaceDotEnv(
   agentId: string,
 ) {
   const entries = readWorkspaceDotEnvFile(agentFolder(userId, environmentId, agentId));
-  if (!entries) throw new SecretError("No readable .env file in the working folder.", 404);
-
+  if (!entries) throw new HttpError("No readable .env file in the working folder.", 404);
   return db.transaction(() => {
-    let imported = 0;
-    let skippedExisting = 0;
-    let skippedInvalid = 0;
-    const existingNames = new Set(
-      db
-        .select({ name: environmentSecrets.name })
-        .from(environmentSecrets)
-        .where(
-          and(
-            eq(environmentSecrets.environmentId, environmentId),
-            isNull(environmentSecrets.sessionId),
-          ),
-        )
-        .all()
-        .map((secret) => secret.name),
-    );
+    let imported = 0,
+      skippedExisting = 0,
+      skippedInvalid = 0;
+    const existing = new Set(columnValues(ES, ES.name, envWhere(environmentId)));
     for (const [name, value] of Object.entries(entries)) {
-      if (agentSecretNameError(name) || !value || value.length > 8192 || value.includes("\0")) {
-        skippedInvalid++;
-        continue;
+      if (agentSecretNameError(name) || !isValidValue(value, 8192)) skippedInvalid++;
+      else if (existing.has(name)) skippedExisting++;
+      else {
+        const ts = now();
+        const res = insertRow(
+          ES,
+          {
+            environmentId,
+            name,
+            value: protectSubmittedSecret(value),
+            createdAt: ts,
+            updatedAt: ts,
+          },
+          true,
+        );
+        if (res.changes) imported++;
+        else skippedExisting++;
       }
-      if (existingNames.has(name)) {
-        skippedExisting++;
-        continue;
-      }
-      const timestamp = now();
-      const result = db
-        .insert(environmentSecrets)
-        .values({
-          environmentId,
-          name,
-          value: protectSubmittedSecret(value),
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        })
-        .onConflictDoNothing()
-        .run();
-      if (result.changes) imported++;
-      else skippedExisting++;
     }
     return { imported, skippedExisting, skippedInvalid };
   });
@@ -145,175 +167,71 @@ export function writeEnvironmentSecret(
   value: string,
 ): EnvironmentSecret {
   assertEnvironmentOwner(userId, environmentId);
-  const nameError = agentSecretNameError(name);
-  if (nameError) throw new SecretError(nameError, 400);
-  if (!value || value.length > 8192 || value.includes("\0"))
-    throw new SecretError("Invalid secret value.", 400);
-
-  const timestamp = now();
+  assertNameAndValue(name, value, 8192);
+  const ts = now();
   const current = readSecretRow(environmentId, name);
   const fields = {
     environmentId,
     name,
     value: protectSubmittedSecret(value),
-    createdAt: current?.createdAt ?? timestamp,
-    updatedAt: timestamp,
+    createdAt: current?.createdAt ?? ts,
+    updatedAt: ts,
   };
-  if (current)
-    db.update(environmentSecrets).set(fields).where(eq(environmentSecrets.id, current.id)).run();
-  else db.insert(environmentSecrets).values(fields).run();
-  return serializeEnvironmentSecret(readSecretRow(environmentId, name)!);
-}
-
-function protectSubmittedSecret(value: string): string {
-  // Never accept a client's enc:v1: prefix as proof of encryption.
-  if (!value.startsWith("enc:v1:")) return protectSecret(value)!;
-  try {
-    return encryptSubmittedSecret(value);
-  } catch {
-    throw new SecretError(
-      "Configure CARMEL_SECRET_KEY before storing credentials with the internal encryption prefix.",
-      503,
-    );
-  }
+  if (current) updateRows(ES, fields, eq(ES.id, current.id));
+  else insertRow(ES, fields);
+  return serializeEnvSecret(readSecretRow(environmentId, name)!);
 }
 
 export function deleteEnvironmentSecret(userId: string, environmentId: string, name: string) {
   assertEnvironmentOwner(userId, environmentId);
   const row = readSecretRow(environmentId, name);
-  if (!row) throw new SecretError("Secret not found.", 404);
-  db.delete(environmentSecrets).where(eq(environmentSecrets.id, row.id)).run();
+  if (!row) throw new HttpError("Secret not found.", 404);
+  deleteRows(ES, eq(ES.id, row.id));
 }
 
-/**
- * Decrypted credentials for authorized server-side execution and redaction.
- * Values are never returned by a serializer or a browser API.
- *
- * Reserved names are filtered again here rather than trusted from write time,
- * so a row that predates a name becoming reserved -- or one written straight to
- * the database -- still cannot redefine `PATH` under a running agent.
- *
- * Session credentials follow their session, so they apply only while that
- * session's agent runs in this environment.
- */
 export function readEnvironmentSecretEnv(
   environmentId: string,
   sessionId?: string,
 ): Array<{ name: string; value: string }> {
   if (sessionId) {
-    const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-    if (!session || sessionEnvironmentId(session) !== environmentId)
-      throw new SecretError("Session not found.", 404);
+    const session = byId(sessions, sessionId);
+    if (!session || sessionEnvId(session) !== environmentId)
+      throw new HttpError("Session not found.", 404);
   }
-  const records = db
-    .select()
-    .from(environmentSecrets)
-    .where(
-      sessionId
-        ? or(
-            and(
-              eq(environmentSecrets.environmentId, environmentId),
-              isNull(environmentSecrets.sessionId),
-            ),
-            eq(environmentSecrets.sessionId, sessionId),
-          )
-        : and(
-            eq(environmentSecrets.environmentId, environmentId),
-            isNull(environmentSecrets.sessionId),
-          ),
-    )
-    .all()
-    .filter((row) => !reservedAgentSecretNames.has(row.name));
-  return [...effectiveSecrets(records).values()].map((row) => ({
-    name: row.name,
-    value: decryptSecret(row),
+  const records = findAll(
+    ES,
+    sessionId ? or(envWhere(environmentId), eq(ES.sessionId, sessionId)) : envWhere(environmentId),
+  ).filter((r) => !reservedAgentSecretNames.has(r.name));
+  return [...effectiveSecrets(records).values()].map((r) => ({
+    name: r.name,
+    value: decryptSecret(r),
   }));
-}
-
-/** Every secret a session's commands receive, as rows. Session credentials win over defaults. */
-function effectiveSecrets(records: SecretRecord[]) {
-  const effective = new Map<string, SecretRecord>();
-  for (const row of records.filter((row) => !row.sessionId)) effective.set(row.name, row);
-  for (const row of records.filter((row) => row.sessionId)) effective.set(row.name, row);
-  return effective;
-}
-
-export function assertSessionOwner(userId: string, sessionId: string) {
-  const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  if (!session || session.userId !== userId) throw new SecretError("Session not found.", 404);
-  return session;
-}
-
-export function serializeCredential(row: SecretRecord): SessionSecret {
-  return {
-    id: row.id,
-    name: row.name,
-    scope: row.sessionId ? "session" : "agent",
-    updatedAt: row.updatedAt,
-  };
-}
-
-/** Rows a session can use: its own credentials plus its environment's defaults. */
-function sessionSecretRows(session: typeof sessions.$inferSelect, includeDefaults = true) {
-  const environmentId = sessionEnvironmentId(session);
-  return db
-    .select()
-    .from(environmentSecrets)
-    .where(
-      includeDefaults
-        ? or(
-            and(
-              eq(environmentSecrets.environmentId, environmentId),
-              isNull(environmentSecrets.sessionId),
-            ),
-            eq(environmentSecrets.sessionId, session.id),
-          )
-        : eq(environmentSecrets.sessionId, session.id),
-    )
-    .all();
-}
-
-function ownsSessionEnvironment(userId: string, session: typeof sessions.$inferSelect) {
-  return (
-    db
-      .select({ ownerUserId: environments.ownerUserId })
-      .from(environments)
-      .where(eq(environments.id, sessionEnvironmentId(session)))
-      .get()?.ownerUserId === userId
-  );
 }
 
 export function readSessionSecrets(userId: string, sessionId: string): SessionSecret[] {
   const session = assertSessionOwner(userId, sessionId);
-  const records = sessionSecretRows(session, ownsSessionEnvironment(userId, session));
-  return [...effectiveSecrets(records).values()]
+  const ownsEnv = byId(environments, sessionEnvId(session))?.ownerUserId === userId;
+  return [...effectiveSecrets(sessionSecretRows(session, ownsEnv)).values()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(serializeCredential);
 }
 
 export function findAvailableSecret(sessionId: string, name: string) {
-  const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  if (!session) throw new SecretError("Session not found.", 404);
-  const records = sessionSecretRows(session).filter((row) => row.name === name);
-  const row = records.find((row) => row.sessionId === sessionId) ?? records[0];
+  const session = byId(sessions, sessionId);
+  if (!session) throw new HttpError("Session not found.", 404);
+  const records = sessionSecretRows(session).filter((r) => r.name === name);
+  const row = records.find((r) => r.sessionId === sessionId) ?? records[0];
   if (!row) return undefined;
-  decryptSecret(row); // Availability also means it can actually be decrypted.
+  decryptSecret(row);
   return serializeCredential(row);
 }
 
 export function storeSessionSecret(userId: string, sessionId: string, name: string, value: string) {
   const session = assertSessionOwner(userId, sessionId);
-  const nameError = agentSecretNameError(name);
-  if (nameError) throw new SecretError(nameError, 400);
-  if (!value || value.length > 65536 || value.includes("\0"))
-    throw new SecretError("Invalid secret value.", 400);
-  const existing = db
-    .select()
-    .from(environmentSecrets)
-    .where(and(eq(environmentSecrets.sessionId, sessionId), eq(environmentSecrets.name, name)))
-    .get();
-  if (existing)
-    throw new SecretError(
+  assertNameAndValue(name, value, 65536);
+  const environmentId = sessionEnvId(session);
+  if (readSecretRow(environmentId, name, sessionId))
+    throw new HttpError(
       "This session credential already exists. Revoke it before replacing it.",
       409,
     );
@@ -321,119 +239,62 @@ export function storeSessionSecret(userId: string, sessionId: string, name: stri
   try {
     encrypted = encryptSubmittedSecret(value);
   } catch {
-    throw new SecretError("Configure CARMEL_SECRET_KEY before storing session credentials.", 503);
+    throw new HttpError("Configure CARMEL_SECRET_KEY before storing session credentials.", 503);
   }
+  const ts = now();
   const row = {
     id: crypto.randomUUID(),
-    environmentId: sessionEnvironmentId(session),
+    environmentId,
     sessionId,
     name,
     value: encrypted,
-    createdAt: now(),
-    updatedAt: now(),
+    createdAt: ts,
+    updatedAt: ts,
   };
-  db.insert(environmentSecrets).values(row).run();
+  insertRow(ES, row);
   return serializeCredential(row);
 }
 
-/** Save a session credential as an environment default, for every agent in it. */
-export function promoteSessionSecret(
+function moveSecretScope(
   userId: string,
   sessionId: string,
   secretId: string,
+  toEnvironment: boolean,
 ): SessionSecret {
   const session = assertSessionOwner(userId, sessionId);
-  const environmentId = sessionEnvironmentId(session);
+  const environmentId = sessionEnvId(session);
   assertEnvironmentOwner(userId, environmentId);
   return db.transaction(() => {
-    const row = sessionSecretRows(session).find((row) => row.id === secretId);
-    if (!row) throw new SecretError("Secret not found.", 404);
-    if (!row.sessionId) return serializeCredential(row);
-    if (readSecretRow(environmentId, row.name))
-      throw new SecretError(
-        "An environment credential with this name already exists. It was not overwritten.",
+    const row = toEnvironment
+      ? sessionSecretRows(session).find((r) => r.id === secretId)
+      : findOne(ES, and(eq(ES.id, secretId), envWhere(environmentId)));
+    if (!row) throw new HttpError("Secret not found.", 404);
+    if (toEnvironment && !row.sessionId) return serializeCredential(row);
+    if (readSecretRow(environmentId, row.name, toEnvironment ? undefined : sessionId))
+      throw new HttpError(
+        toEnvironment
+          ? "An environment credential with this name already exists. It was not overwritten."
+          : "This session already has a credential with this name.",
         409,
       );
     const updatedAt = now();
-    db.update(environmentSecrets)
-      .set({ environmentId, sessionId: null, updatedAt })
-      .where(eq(environmentSecrets.id, row.id))
-      .run();
-    return serializeCredential({ ...row, environmentId, sessionId: null, updatedAt });
+    const patch = toEnvironment
+      ? { environmentId, sessionId: null, updatedAt }
+      : { sessionId, updatedAt };
+    updateRows(ES, patch, eq(ES.id, row.id));
+    return serializeCredential({ ...row, ...patch });
   });
 }
 
-export function demoteEnvironmentSecret(userId: string, sessionId: string, secretId: string) {
-  const session = assertSessionOwner(userId, sessionId);
-  const environmentId = sessionEnvironmentId(session);
-  assertEnvironmentOwner(userId, environmentId);
-  const row = db
-    .select()
-    .from(environmentSecrets)
-    .where(
-      and(
-        eq(environmentSecrets.id, secretId),
-        eq(environmentSecrets.environmentId, environmentId),
-        isNull(environmentSecrets.sessionId),
-      ),
-    )
-    .get();
-  if (!row) throw new SecretError("Secret not found.", 404);
-  const collision = db
-    .select()
-    .from(environmentSecrets)
-    .where(and(eq(environmentSecrets.sessionId, sessionId), eq(environmentSecrets.name, row.name)))
-    .get();
-  if (collision)
-    throw new SecretError("This session already has a credential with this name.", 409);
-  const updatedAt = now();
-  db.update(environmentSecrets)
-    .set({ sessionId, updatedAt })
-    .where(eq(environmentSecrets.id, row.id))
-    .run();
-  return serializeCredential({ ...row, sessionId, updatedAt });
-}
+export const promoteSessionSecret = (userId: string, sessionId: string, secretId: string) =>
+  moveSecretScope(userId, sessionId, secretId, true);
+export const demoteEnvironmentSecret = (userId: string, sessionId: string, secretId: string) =>
+  moveSecretScope(userId, sessionId, secretId, false);
 
 export function revokeSessionSecret(userId: string, sessionId: string, secretId: string) {
   const session = assertSessionOwner(userId, sessionId);
-  const row = sessionSecretRows(session).find((row) => row.id === secretId);
-  if (!row) throw new SecretError("Secret not found.", 404);
+  const row = sessionSecretRows(session).find((r) => r.id === secretId);
+  if (!row) throw new HttpError("Secret not found.", 404);
   if (!row.sessionId) assertEnvironmentOwner(userId, row.environmentId);
-  db.delete(environmentSecrets).where(eq(environmentSecrets.id, secretId)).run();
-}
-
-/**
- * A missing key is a hard failure rather than a silently absent variable.
- *
- * An agent that runs `gh` with no token does not stop -- it takes a different,
- * wrong path and reports something plausible. Refusing the command is the
- * recoverable outcome.
- */
-function decryptSecret(row: SecretRecord) {
-  try {
-    return revealSecret(row.value) ?? "";
-  } catch (error) {
-    throw new Error(
-      `Cannot decrypt the secret "${row.name}": ${errorMessage(error, String(error))}`,
-    );
-  }
-}
-
-function readSecretRow(environmentId: string, name: string) {
-  return db
-    .select()
-    .from(environmentSecrets)
-    .where(
-      and(
-        eq(environmentSecrets.environmentId, environmentId),
-        eq(environmentSecrets.name, name),
-        isNull(environmentSecrets.sessionId),
-      ),
-    )
-    .get();
-}
-
-function serializeEnvironmentSecret(row: SecretRecord): EnvironmentSecret {
-  // Field by field, not a spread: the row carries the value.
-  return { environmentId: row.environmentId, name: row.name, updatedAt: row.updatedAt };
+  deleteRows(ES, eq(ES.id, secretId));
 }

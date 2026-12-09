@@ -1,9 +1,10 @@
 import type { Environment, EnvironmentCommand, UserRole } from "@carmel-agent/shared";
-import { statSync } from "node:fs";
 import { asc, eq } from "drizzle-orm";
+import { statSync } from "node:fs";
 import { db } from "../db/index.ts";
 import { agents, environmentSecrets, environments } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
+import { HttpError } from "../errors.ts";
 import { environmentStorageDir } from "../paths.ts";
 import { deleteBrowserControl } from "../runtime/browser-control.ts";
 import { closeEnvironmentBrowsers } from "../runtime/sandbox/browser-sessions.ts";
@@ -13,49 +14,28 @@ import {
   type EnvironmentRecord,
 } from "../runtime/sandbox/container-manager.ts";
 import { closeEnvironmentTerminals } from "../runtime/sandbox/terminal-sessions.ts";
+import { byId, findAll, insertRow, updateRows } from "./db-helpers.ts";
 
 export type { EnvironmentRecord };
 
-export class EnvironmentError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 403 | 404 | 409,
-  ) {
-    super(message);
-  }
-}
+export const readEnvironment = (environmentId: string) => byId(environments, environmentId);
 
-export function readEnvironment(environmentId: string) {
-  return db.select().from(environments).where(eq(environments.id, environmentId)).get();
-}
-
-/** Every agent row points at an environment; a missing one is a broken database. */
 export function readAgentEnvironment(agent: { id: string; environmentId: string }) {
-  const environment = readEnvironment(agent.environmentId);
-  if (!environment) throw new Error(`Environment for agent ${agent.id} not found.`);
-  return environment;
+  const env = readEnvironment(agent.environmentId);
+  if (!env) throw new Error(`Environment for agent ${agent.id} not found.`);
+  return env;
 }
 
-/**
- * Environments are owner-only. Attaching an agent to one hands that agent its
- * credentials, so sharing them across users would be sharing the secrets.
- */
 export function readOwnedEnvironment(userId: string, environmentId: string) {
-  const environment = readEnvironment(environmentId);
-  return environment?.ownerUserId === userId ? environment : undefined;
+  const env = readEnvironment(environmentId);
+  return env?.ownerUserId === userId ? env : undefined;
 }
 
-export function readOwnedEnvironments(userId: string) {
-  return db
-    .select()
-    .from(environments)
-    .where(eq(environments.ownerUserId, userId))
-    .orderBy(asc(environments.createdAt))
-    .all();
-}
+export const readOwnedEnvironments = (userId: string) =>
+  findAll(environments, eq(environments.ownerUserId, userId), asc(environments.createdAt));
 
-export function environmentAgents(environmentId: string) {
-  return db
+export const environmentAgents = (environmentId: string) =>
+  db
     .select({
       id: agents.id,
       name: agents.name,
@@ -66,34 +46,26 @@ export function environmentAgents(environmentId: string) {
     .where(eq(agents.environmentId, environmentId))
     .orderBy(asc(agents.createdAt))
     .all();
-}
 
-export function serializeEnvironment(environment: EnvironmentRecord): Environment {
-  return {
-    id: environment.id,
-    ownerUserId: environment.ownerUserId,
-    name: environment.name,
-    mounts: environment.mounts,
-    network: environment.network,
-    agents: environmentAgents(environment.id).map(({ id, name }) => ({ id, name })),
-    createdAt: environment.createdAt,
-    updatedAt: environment.updatedAt,
-  };
-}
+export const serializeEnvironment = (env: EnvironmentRecord): Environment => ({
+  id: env.id,
+  ownerUserId: env.ownerUserId,
+  name: env.name,
+  mounts: env.mounts,
+  network: env.network,
+  agents: environmentAgents(env.id).map(({ id, name }) => ({ id, name })),
+  createdAt: env.createdAt,
+  updatedAt: env.updatedAt,
+});
 
 export function assertEnvironmentHostPathAccess(
   role: UserRole,
   command: Pick<EnvironmentCommand, "mounts">,
 ) {
   if (role !== "admin" && command.mounts.length > 0)
-    throw new EnvironmentError("Host mounts are admin-only.", 403);
+    throw new HttpError("Host mounts are admin-only.", 403);
 }
 
-/**
- * The runner path an agent may work in: empty for its default folder, or an
- * existing folder inside one of the environment's mounts. An admin already
- * chose what the mounts expose, so picking a folder in one needs no more.
- */
 export function resolveAgentWorkingDir(
   environment: Pick<EnvironmentRecord, "mounts"> | undefined,
   workingDir: string,
@@ -101,16 +73,12 @@ export function resolveAgentWorkingDir(
   if (!workingDir) return "";
   const folder = environment && mountedFolder(environment.mounts, workingDir);
   if (!folder)
-    throw new EnvironmentError(
-      "The working folder must be inside one of the environment's mounts.",
-      400,
-    );
+    throw new HttpError("The working folder must be inside one of the environment's mounts.", 400);
   if (!statSync(folder.hostPath, { throwIfNoEntry: false })?.isDirectory())
-    throw new EnvironmentError(`Folder not found: ${folder.containerPath}`, 400);
+    throw new HttpError(`Folder not found: ${folder.containerPath}`, 400);
   return folder.containerPath;
 }
 
-/** Create or replace an environment's configuration. Callers check ownership and active runs. */
 export function writeEnvironment(
   user: { id: string; role: UserRole },
   command: EnvironmentCommand,
@@ -119,55 +87,47 @@ export function writeEnvironment(
   assertEnvironmentHostPathAccess(user.role, command);
   if (current) {
     const stranded = environmentAgents(current.id).find(
-      (agent) => agent.workingDir && !mountedFolder(command.mounts, agent.workingDir),
+      (a) => a.workingDir && !mountedFolder(command.mounts, a.workingDir),
     );
     if (stranded)
-      throw new EnvironmentError(
+      throw new HttpError(
         `${stranded.name} works in ${stranded.workingDir}, which would no longer be mounted.`,
         409,
       );
   }
   const environmentId = current?.id ?? id("env");
-  const timestamp = now();
+  const ts = now();
   const fields = {
     name: command.name,
     mounts: command.mounts,
     network: command.network,
-    updatedAt: timestamp,
+    updatedAt: ts,
   };
-  if (current) db.update(environments).set(fields).where(eq(environments.id, current.id)).run();
+  if (current) updateRows(environments, fields, eq(environments.id, current.id));
   else
-    db.insert(environments)
-      .values({
-        ...fields,
-        id: environmentId,
-        ownerUserId: user.id,
-        storageDir: environmentStorageDir(environmentId),
-        createdAt: timestamp,
-      })
-      .run();
+    insertRow(environments, {
+      ...fields,
+      id: environmentId,
+      ownerUserId: user.id,
+      storageDir: environmentStorageDir(environmentId),
+      createdAt: ts,
+    });
   return readEnvironment(environmentId)!;
 }
 
-/**
- * Live shells and browser viewers have the old binds, network, and secrets
- * baked in. Close them so the next attach starts from the saved environment.
- */
 export function closeEnvironmentSessions(environmentId: string, reason: string) {
   closeEnvironmentTerminals(environmentId, reason);
   closeEnvironmentBrowsers(environmentId);
 }
 
-/** The shared browser needs a bash-enabled agent; drop its control once none is left. */
 export function releaseUnusedBrowserControl(environmentId: string) {
-  if (!environmentAgents(environmentId).some((agent) => agent.permissions.bash))
+  if (!environmentAgents(environmentId).some((a) => a.permissions.bash))
     deleteBrowserControl(environmentId);
 }
 
-/** Workspace and home stay on disk, as they always have for deleted agents. */
 export async function deleteEnvironment(environment: EnvironmentRecord) {
   if (environmentAgents(environment.id).length > 0)
-    throw new EnvironmentError("Environment is used by agents.", 409);
+    throw new HttpError("Environment is used by agents.", 409);
   closeEnvironmentSessions(environment.id, "The environment was deleted.");
   deleteBrowserControl(environment.id);
   db.transaction((tx) => {

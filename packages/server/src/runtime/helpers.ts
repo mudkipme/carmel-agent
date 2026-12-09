@@ -1,23 +1,42 @@
-import { readVisibleAgent } from "../services/agent-access.ts";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import { obj, str, num, bool, opt } from "@earendil-works/pi-schema";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   configure,
   defineDoc,
   defineExtension,
   defineTask,
   defineTool,
-  type ConversationId,
-  type TaskId,
-  type Extension,
   hook,
+  section,
   ToolTask,
+  type ConversationHandle,
+  type ConversationId,
+  type EntryRecord,
+  type Extension,
+  type TaskId,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { helperHosts, sessions } from "../db/schema.ts";
+import { compactionSettingsForWindow } from "../effectors/compaction-policy.ts";
+import { fitToolImages } from "../effectors/pi-durable/index.ts";
+import { errorMessage } from "../errors.ts";
+import { readVisibleAgent } from "../services/agent-access.ts";
 import { publishHomeEvent } from "../services/home-events.ts";
-import { withPiSession, type PiSession } from "../services/pi-session-storage.ts";
+import { resolveRunModel } from "../services/model-context.ts";
+import {
+  closePiSession,
+  openPiSession,
+  piSessionHasPendingWork,
+  withPiSession,
+  type PiSession,
+} from "../services/pi-session-storage.ts";
+import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
+import { carmelLinkInstructions } from "./carmel-links.ts";
+import { getActiveAgentRunForSessionId } from "./run-stream.ts";
+import { createSessionSearchTools } from "./session-search-tools.ts";
+import { createServerExecution } from "./tools.ts";
 
 export type HelperRecord = {
   userId: string;
@@ -36,6 +55,7 @@ export type HelperRecord = {
   answer?: string;
   reportEntry?: number;
 };
+
 export const Helpers = defineDoc({
   kind: "carmel.helpers",
   version: 1,
@@ -43,156 +63,185 @@ export const Helpers = defineDoc({
   initial: () => ({ items: {} as Record<string, HelperRecord> }),
   checkpointWhen: () => false,
 });
-export const helperReadTools = new Set([
+
+const helperFileTools = new Set([
   "read",
   "grep",
   "find",
   "ls",
   "knowledge_search",
   "knowledge_read",
+  "load_builtin_skill",
+]);
+const helperNetworkTools = new Set(["exa_search", "fetch_url"]);
+export const helperReadTools = new Set([
+  ...helperFileTools,
   "session_search",
   "session_read",
-  "load_builtin_skill",
-  "exa_search",
-  "fetch_url",
+  ...helperNetworkTools,
 ]);
+
+const isActive = (h: HelperRecord) =>
+  h.status === "working" || h.status === "sleeping" || h.status === "reporting";
+const isActiveBg = (h: HelperRecord) => h.background && isActive(h);
+const textOut = (text: string) => ({ output: [{ type: "text" as const, text }] });
+const sessionRow = (id: string) => db.select().from(sessions).where(eq(sessions.id, id)).get();
+const subtaskPath = (owner: { sessionId: string; agentId: string }, id: number) => {
+  const issueId = sessionRow(owner.sessionId)?.issueId;
+  return issueId
+    ? `/agents/${owner.agentId}/tasks/${issueId}?subtask=${id}&subtaskSession=${owner.sessionId}`
+    : `/agents/${owner.agentId}/sessions/${owner.sessionId}?subtask=${id}`;
+};
+
+type HelperRunOutcome = { status: "done" | "failed" | "stopped"; answer: string };
+type HelperRunnerHost = {
+  now(): number;
+  conversation(id: ConversationId, context: Context): Promise<ConversationHandle | undefined>;
+  setTimer?(fn: () => void, ms: number): () => void;
+};
+
+async function runHelperChild(
+  host: HelperRunnerHost,
+  helper: HelperRecord,
+  requestId: string,
+  context: Context,
+  fallbackAnswer?: string,
+): Promise<(tx: Tx) => Promise<HelperRunOutcome>> {
+  const child = (await host.conversation(helper.id as ConversationId, context))!;
+  if (host.now() >= helper.deadline) {
+    await child.abort(context);
+    return async () => ({ status: "failed", answer: "The subtask reached its five-minute limit." });
+  }
+  const abortChild = () =>
+    void child.abort(host.setTimer ? context : BACKGROUND_CONTEXT).catch(() => {});
+  const cancelTimer = host.setTimer
+    ? host.setTimer(abortChild, helper.deadline - host.now())
+    : (() => {
+        const t = setTimeout(abortChild, Math.max(0, helper.deadline - host.now()));
+        return () => clearTimeout(t);
+      })();
+  try {
+    const settled = await (
+      await child.submit({ type: "input", content: helper.task, requestId }, context)
+    ).wait(context);
+    return async (tx) => {
+      if (settled.status === "done" && settled.type === "input") {
+        const m = ((await tx.entry(settled.answer)) as EntryRecord | undefined)?.model?.[0];
+        const text =
+          m?.role === "assistant"
+            ? m.content
+                .filter((p) => p.type === "text")
+                .map((p) => p.text)
+                .join("\n")
+                .slice(0, 12000)
+            : undefined;
+        return { status: "done", answer: text ?? fallbackAnswer ?? "" };
+      }
+      const status =
+        settled.status === "unanswered" && settled.reason === "aborted" ? "stopped" : "failed";
+      return {
+        status,
+        answer:
+          fallbackAnswer ??
+          `The subtask ${host.now() >= helper.deadline ? "reached its time limit" : settled.status === "unanswered" ? settled.reason : "stopped"}.`,
+      };
+    };
+  } finally {
+    cancelTimer();
+  }
+}
+
+async function reconcileForegroundHelpers(tx: Tx) {
+  const state = await tx.doc(Helpers);
+  for (const h of Object.values(state.items)) {
+    if (
+      !h.background &&
+      h.status === "working" &&
+      (await tx.task(h.callId as TaskId))?.state.status === "terminal"
+    )
+      h.status = "stopped";
+  }
+  return state;
+}
 
 const Anchor = defineTask<null, { phase: "done" }, null>({
   name: "carmel.helper-anchor",
   version: 1,
   initial: () => ({ phase: "done" }),
   phases: {
-    done: (_task, runtime, context) =>
-      runtime.commit(
+    done: (_t, rt, ctx) =>
+      rt.commit(
         () => ({ status: "terminal", outcome: { status: "completed", result: null } }),
-        context,
+        ctx,
       ),
   },
-  abort: (_task, runtime, context) =>
-    runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+  abort: (_t, rt, ctx) =>
+    rt.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
 });
 
 type ReporterInput = { sessionId: string; userId: string; agentId: string; helperId: number };
-function subtaskPath(owner: { sessionId: string; agentId: string }, id: number) {
-  const parent = db.select().from(sessions).where(eq(sessions.id, owner.sessionId)).get();
-  return parent?.issueId
-    ? `/agents/${owner.agentId}/tasks/${parent.issueId}?subtask=${id}&subtaskSession=${owner.sessionId}`
-    : `/agents/${owner.agentId}/sessions/${owner.sessionId}?subtask=${id}`;
-}
 type ReporterState =
   | { phase: "wait" }
   | { phase: "work" }
   | { phase: "report"; answer: string; failed: boolean };
+
 const Reporter = defineTask<ReporterInput, ReporterState, null>({
   name: "carmel.helper-reporter",
   version: 1,
   initial: () => ({ phase: "wait" }),
   phases: {
-    wait: async (task, runtime, context) => {
-      const helper = (await runtime.snapshot(Helpers, context))!.items[
-        String(task.input.helperId)
-      ]!;
-      await runtime.sleepUntil(helper.wakeAt, { phase: "work" }, context);
-    },
-    work: async (task, runtime, context) => {
-      const helper = (await runtime.snapshot(Helpers, context))!.items[
-        String(task.input.helperId)
-      ]!;
-      const child = (await runtime.conversation(helper.id as ConversationId, context))!;
-      if (runtime.now() >= helper.deadline) {
-        await child.abort(context);
-        await runtime.commit(
-          () => ({
-            status: "running",
-            checkpoint: {
-              phase: "report",
-              answer: "The subtask reached its five-minute limit.",
-              failed: true,
-            },
-          }),
-          context,
+    wait: async (t, rt, ctx) =>
+      rt.sleepUntil(
+        (await rt.snapshot(Helpers, ctx))!.items[String(t.input.helperId)]!.wakeAt,
+        { phase: "work" },
+        ctx,
+      ),
+    work: async (t, rt, ctx) => {
+      const h = (await rt.snapshot(Helpers, ctx))!.items[String(t.input.helperId)]!;
+      if (rt.now() < h.deadline)
+        await rt.commit(
+          async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "working"),
+          ctx,
         );
-        return;
-      }
-      await runtime.commit(async (tx) => {
-        (await tx.doc(Helpers)).items[String(helper.id)]!.status = "working";
-      }, context);
-      const cancelTimer = runtime.setTimer(() => {
-        void child.abort(context).catch(() => {});
-      }, helper.deadline - runtime.now());
-      try {
-        const settled = await (
-          await child.submit(
-            { type: "input", content: helper.task, requestId: `helper:${task.id}` },
-            context,
-          )
-        ).wait(context);
-        if (settled.status === "done" && settled.type === "input")
-          await runtime.commit(async (tx) => {
-            const entry = await tx.entry(settled.answer);
-            const message = entry?.model?.[0];
-            const text =
-              message?.role === "assistant"
-                ? message.content
-                    .filter((part) => part.type === "text")
-                    .map((part) => part.text)
-                    .join("\n")
-                : "";
-            return {
-              status: "running",
-              checkpoint: { phase: "report", answer: text.slice(0, 12000), failed: false },
-            };
-          }, context);
-        else
-          await runtime.commit(
-            () => ({
-              status: "running",
-              checkpoint: {
-                phase: "report",
-                answer: `The subtask ${runtime.now() >= helper.deadline ? "reached its time limit" : settled.status === "unanswered" ? settled.reason : "stopped"}.`,
-                failed: true,
-              },
-            }),
-            context,
-          );
-      } finally {
-        cancelTimer();
-      }
+      const resolveOutcome = await runHelperChild(rt, h, `helper:${t.id}`, ctx);
+      await rt.commit(async (tx) => {
+        const { status, answer } = await resolveOutcome(tx);
+        return {
+          status: "running",
+          checkpoint: { phase: "report", answer, failed: status !== "done" },
+        };
+      }, ctx);
     },
-    report: async (task, runtime, context) => {
-      const checkpoint = task.state.checkpoint;
-      if (checkpoint.phase !== "report") return;
-      const helper = (await runtime.snapshot(Helpers, context))!.items[
-        String(task.input.helperId)
-      ]!;
-      const parent = db.select().from(sessions).where(eq(sessions.id, task.input.sessionId)).get();
-      const text = `[${helper.name}](${subtaskPath(task.input, helper.id)}) ${checkpoint.failed ? "stopped" : "finished"}.`;
-      await runtime.commit(async (tx) => {
-        const record = (await tx.doc(Helpers)).items[String(helper.id)]!;
-        record.status = "reporting";
-      }, context);
-      if (!parent?.issueId)
-        publishHomeEvent(task.input.userId, task.input.agentId, {
-          sourceKey: `helper:${task.input.sessionId}:${task.id}`,
+    report: async (t, rt, ctx) => {
+      const cp = t.state.checkpoint;
+      if (cp.phase !== "report") return;
+      const h = (await rt.snapshot(Helpers, ctx))!.items[String(t.input.helperId)]!;
+      await rt.commit(
+        async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "reporting"),
+        ctx,
+      );
+      if (!sessionRow(t.input.sessionId)?.issueId)
+        publishHomeEvent(t.input.userId, t.input.agentId, {
+          sourceKey: `helper:${t.input.sessionId}:${t.id}`,
           kind: "notice",
-          text,
+          text: `[${h.name}](${subtaskPath(t.input, h.id)}) ${cp.failed ? "stopped" : "finished"}.`,
         });
-      await runtime.commit(async (tx) => {
-        const record = (await tx.doc(Helpers)).items[String(helper.id)]!;
-        record.status = checkpoint.failed ? "failed" : "done";
-        record.answer = checkpoint.answer;
+      await rt.commit(async (tx) => {
+        Object.assign((await tx.doc(Helpers)).items[String(h.id)]!, {
+          status: cp.failed ? "failed" : "done",
+          answer: cp.answer,
+        });
         return { status: "terminal", outcome: { status: "completed", result: null } };
-      }, context);
+      }, ctx);
     },
   },
-  abort: async (task, runtime, context) => {
-    const child = await runtime.conversation(task.input.helperId as ConversationId, context);
-    await child?.abort(context);
-    await runtime.commit(async (tx) => {
-      const helper = (await tx.doc(Helpers)).items[String(task.input.helperId)];
-      if (helper) helper.status = "stopped";
+  abort: async (t, rt, ctx) => {
+    await (await rt.conversation(t.input.helperId as ConversationId, ctx))?.abort(ctx);
+    await rt.commit(async (tx) => {
+      const h = (await tx.doc(Helpers)).items[String(t.input.helperId)];
+      if (h) h.status = "stopped";
       return { status: "terminal", outcome: { status: "aborted" } };
-    }, context);
+    }, ctx);
   },
 });
 
@@ -201,37 +250,39 @@ export const helperTasks: Extension = defineExtension({
   tasks: [Anchor, Reporter],
   hooks: [
     hook(ToolTask, {
-      beforeTool: async (call, api, context) => {
-        const helper = (await api.snapshot(Helpers, context))?.items[String(api.conversationId)];
-        if (!helper) return;
-        const agent = readVisibleAgent(helper.userId, helper.agentId);
+      beforeTool: async (call, api, ctx) => {
+        const h = (await api.snapshot(Helpers, ctx))?.items[String(api.conversationId)];
+        if (!h) return;
+        const agent = readVisibleAgent(h.userId, h.agentId);
         if (!agent) return { block: "This agent is no longer available." };
-        if (
-          [
-            "read",
-            "grep",
-            "find",
-            "ls",
-            "knowledge_search",
-            "knowledge_read",
-            "load_builtin_skill",
-          ].includes(call.name) &&
-          !agent.permissions.read
-        )
+        if (helperFileTools.has(call.name) && !agent.permissions.read)
           return { block: "Read permission is disabled for this agent." };
-        if (["exa_search", "fetch_url"].includes(call.name) && !agent.permissions.network)
+        if (helperNetworkTools.has(call.name) && !agent.permissions.network)
           return { block: "Network permission is disabled for this agent." };
-        return undefined;
       },
     }),
   ],
 });
+
+const HelpersExtensionPlaceholder = defineExtension({ name: "carmel-helpers" });
 
 export function createHelperExtension(owner: {
   sessionId: string;
   userId: string;
   agentId: string;
 }): Extension {
+  const requireOwned = async (
+    api: { conversationId: ConversationId; snapshot: typeof Helpers extends never ? never : any },
+    ctx: Context,
+    subtaskId: number,
+    msg: string,
+  ) => {
+    const h = (await api.snapshot(Helpers, ctx))?.items[String(subtaskId)] as
+      | HelperRecord
+      | undefined;
+    if (!h || h.parentId !== api.conversationId) throw new Error(msg);
+    return h;
+  };
   return defineExtension({
     name: "carmel-helpers",
     tools: [
@@ -247,9 +298,8 @@ export function createHelperExtension(owner: {
         }),
         replay: "safe",
         executionMode: "sequential",
-        execute: async (args, api, context) => {
-          const parent = await api.agent(context);
-          const enabled = parent.tools.filter((tool) => helperReadTools.has(tool.name));
+        execute: async (args, api, ctx) => {
+          const enabled = (await api.agent(ctx)).tools.filter((t) => helperReadTools.has(t.name));
           const background = args.background === true;
           const wakeAt = args.wakeAt ?? api.now();
           if ((!background && wakeAt > api.now()) || wakeAt > api.now() + 7 * 86400000)
@@ -260,40 +310,27 @@ export function createHelperExtension(owner: {
               .onConflictDoNothing()
               .run();
           const helper = await api.commit(async (tx) => {
-            const state = await tx.doc(Helpers);
-            for (const item of Object.values(state.items)) {
-              if (!item.background && item.status === "working") {
-                const call = await tx.task(item.callId as TaskId);
-                if (call?.state.status === "terminal") item.status = "stopped";
-              }
-            }
-            const existing = Object.values(state.items).find((item) => item.callId === api.taskId);
+            const state = await reconcileForegroundHelpers(tx);
+            const existing = Object.values(state.items).find((i) => i.callId === api.taskId);
             if (existing) return existing;
-            if (
-              Object.values(state.items).filter((item) =>
-                ["working", "sleeping", "reporting"].includes(item.status),
-              ).length >= 4
-            )
+            if (Object.values(state.items).filter(isActive).length >= 4)
               throw new Error("Four subtasks are already active. Wait for one or stop it.");
-            const ownership = background
-              ? {
-                  kind: "task" as const,
-                  taskId: await tx.createTask(Anchor, null, {
-                    ownership: { kind: "conversation" },
-                    background: true,
-                  }),
-                }
-              : { kind: "task" as const, taskId: api.taskId };
-            const child = await tx.createConversation({ ownership });
+            const taskId = background
+              ? await tx.createTask(Anchor, null, {
+                  ownership: { kind: "conversation" },
+                  background: true,
+                })
+              : api.taskId;
+            const child = await tx.createConversation({ ownership: { kind: "task", taskId } });
             await configure(tx, child.id, {
               tools: enabled,
               modelTools: enabled,
               extensions: { remove: [HelpersExtensionPlaceholder] },
               instructions: `You are executing the read-only subtask ${args.name}. Complete only the supplied task. Return a concise answer with evidence and uncertainties. You share this agent's readable files and, when enabled, its web search and fetch tools; you have no private filesystem copy. Do not ask the user questions or delegate.`,
             });
+            const effectiveWake = Math.max(wakeAt, api.now());
             const record: HelperRecord = {
-              userId: owner.userId,
-              agentId: owner.agentId,
+              ...owner,
               callId: api.taskId,
               id: child.id,
               parentId: api.conversationId,
@@ -301,84 +338,48 @@ export function createHelperExtension(owner: {
               task: args.task,
               background,
               createdAt: api.now(),
-              wakeAt: Math.max(wakeAt, api.now()),
-              deadline: Math.max(wakeAt, api.now()) + 300000,
+              wakeAt: effectiveWake,
+              deadline: effectiveWake + 300000,
               status: wakeAt > api.now() ? "sleeping" : "working",
+              ...(background
+                ? {
+                    reporterId: await tx.createTask(
+                      Reporter,
+                      { ...owner, helperId: child.id },
+                      { ownership: { kind: "conversation" }, background: true },
+                    ),
+                  }
+                : {}),
             };
-            if (background)
-              record.reporterId = await tx.createTask(
-                Reporter,
-                { ...owner, helperId: child.id },
-                { ownership: { kind: "conversation" }, background: true },
-              );
             state.items[String(child.id)] = record;
             return { ...record };
-          }, context);
-          await api.details({ conversationId: helper.id, sessionId: owner.sessionId }, context);
+          }, ctx);
+          await api.details({ conversationId: helper.id, sessionId: owner.sessionId }, ctx);
           if (background)
-            return {
-              output: [
-                {
-                  type: "text",
-                  text: JSON.stringify({
-                    subtaskId: helper.id,
-                    status: helper.status,
-                    link: subtaskPath(owner, helper.id),
-                  }),
-                },
-              ],
-            };
-          const child = (await api.conversation(helper.id as ConversationId, context))!;
-          if (api.now() >= helper.deadline) {
-            await child.abort(context);
-            const answer = "The subtask reached its five-minute limit.";
-            await api.commit(async (tx) => {
-              const record = (await tx.doc(Helpers)).items[String(helper.id)]!;
-              record.status = "failed";
-              record.answer = answer;
-            }, context);
-            return { output: [{ type: "text", text: answer }] };
-          }
-          const timeout = setTimeout(
-            () => {
-              void child.abort(BACKGROUND_CONTEXT).catch(() => {});
-            },
-            Math.max(0, helper.deadline - api.now()),
+            return textOut(
+              JSON.stringify({
+                subtaskId: helper.id,
+                status: helper.status,
+                link: subtaskPath(owner, helper.id),
+              }),
+            );
+          const resolveOutcome = await runHelperChild(
+            api,
+            helper,
+            `helper:${api.taskId}`,
+            ctx,
+            "The subtask stopped without an answer.",
           );
-          try {
-            const settled = await (
-              await child.submit(
-                { type: "input", content: args.task, requestId: `helper:${api.taskId}` },
-                context,
-              )
-            ).wait(context);
-            const answer = await api.commit(async (tx) => {
-              const record = (await tx.doc(Helpers)).items[String(helper.id)]!;
-              const entry =
-                settled.status === "done" && settled.type === "input"
-                  ? await tx.entry(settled.answer)
-                  : undefined;
-              const message = entry?.model?.[0];
-              record.status =
-                settled.status === "done"
-                  ? "done"
-                  : settled.status === "unanswered" && settled.reason === "aborted"
-                    ? "stopped"
-                    : "failed";
-              record.answer =
-                message?.role === "assistant"
-                  ? message.content
-                      .filter((part) => part.type === "text")
-                      .map((part) => part.text)
-                      .join("\n")
-                      .slice(0, 12000)
-                  : "The subtask stopped without an answer.";
-              return record.answer;
-            }, context);
-            return { output: [{ type: "text", text: answer }] };
-          } finally {
-            clearTimeout(timeout);
-          }
+          return textOut(
+            await api.commit(
+              async (tx) =>
+                Object.assign(
+                  (await tx.doc(Helpers)).items[String(helper.id)]!,
+                  await resolveOutcome(tx),
+                ).answer,
+              ctx,
+            ),
+          );
         },
       }),
       defineTool({
@@ -387,24 +388,11 @@ export function createHelperExtension(owner: {
           "Wait for a selected background subtask and return its answer. Join every background subtask before reporting the parent task complete; do not poll in a loop.",
         parameters: obj({ subtaskId: num() }),
         replay: "safe",
-        async execute(args, api, context) {
-          let helper = (await api.snapshot(Helpers, context))?.items[String(args.subtaskId)];
-          if (!helper || helper.parentId !== api.conversationId)
-            throw new Error("Select a subtask of this task.");
-          if (helper.reporterId) await api.waitForTask(helper.reporterId as TaskId, context);
-          helper = (await api.snapshot(Helpers, context))!.items[String(args.subtaskId)]!;
-          return {
-            output: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  subtaskId: helper.id,
-                  status: helper.status,
-                  answer: helper.answer,
-                }),
-              },
-            ],
-          };
+        async execute(args, api, ctx) {
+          let h = await requireOwned(api, ctx, args.subtaskId, "Select a subtask of this task.");
+          if (h.reporterId) await api.waitForTask(h.reporterId as TaskId, ctx);
+          h = (await api.snapshot(Helpers, ctx))!.items[String(args.subtaskId)]!;
+          return textOut(JSON.stringify({ subtaskId: h.id, status: h.status, answer: h.answer }));
         },
       }),
       defineTool({
@@ -412,99 +400,285 @@ export function createHelperExtension(owner: {
         description: "List this task's subtasks and their answers or progress.",
         parameters: obj({}),
         replay: "safe",
-        execute: async (_args, api, context) => ({
-          output: [
-            {
-              type: "text",
-              text: JSON.stringify(
-                Object.values((await api.snapshot(Helpers, context))?.items ?? {}).filter(
-                  (helper) => helper.parentId === api.conversationId,
-                ),
+        execute: async (_args, api, ctx) =>
+          textOut(
+            JSON.stringify(
+              Object.values((await api.snapshot(Helpers, ctx))?.items ?? {}).filter(
+                (h) => h.parentId === api.conversationId,
               ),
-            },
-          ],
-        }),
+            ),
+          ),
       }),
       defineTool({
         name: "stop_subtask",
         description: "Stop a selected subtask, including a subtask waiting to wake later.",
         parameters: obj({ subtaskId: num() }),
         replay: "unsafe",
-        execute: async (args, api, context) => {
-          const helper = (await api.snapshot(Helpers, context))?.items[String(args.subtaskId)];
-          if (!helper || helper.parentId !== api.conversationId)
-            throw new Error("Select a subtask of this conversation.");
-          await withPiSession(owner.sessionId, (pi) => stopHelper(pi, helper.id));
-          return { output: [{ type: "text", text: "Subtask stopped." }] };
+        execute: async (args, api, ctx) => {
+          const h = await requireOwned(
+            api,
+            ctx,
+            args.subtaskId,
+            "Select a subtask of this conversation.",
+          );
+          await withPiSession(owner.sessionId, (pi) => stopHelper(pi, h.id));
+          return textOut("Subtask stopped.");
         },
       }),
       defineTool({
         name: "send_subtask_update",
         description: "Send a steering update to a selected active subtask.",
-        parameters: obj({
-          subtaskId: num(),
-          text: str({ minLength: 1, maxLength: 16000 }),
-        }),
+        parameters: obj({ subtaskId: num(), text: str({ minLength: 1, maxLength: 16000 }) }),
         replay: "unsafe",
-        execute: async (args, api, context) => {
-          const helper = (await api.snapshot(Helpers, context))?.items[String(args.subtaskId)];
-          if (
-            !helper ||
-            helper.parentId !== api.conversationId ||
-            !["working", "sleeping"].includes(helper.status)
-          )
+        execute: async (args, api, ctx) => {
+          const h = await requireOwned(
+            api,
+            ctx,
+            args.subtaskId,
+            "Select an active subtask of this conversation.",
+          );
+          if (h.status !== "working" && h.status !== "sleeping")
             throw new Error("Select an active subtask of this conversation.");
-          if (helper.status === "sleeping") {
-            await api.commit(async (tx) => {
-              (await tx.doc(Helpers)).items[String(helper.id)]!.task += `\n\nUpdate: ${args.text}`;
-            }, context);
-          } else
-            await (await api.conversation(helper.id as ConversationId, context))!.submit(
+          if (h.status === "sleeping") {
+            await api.commit(
+              async (tx) =>
+                void ((await tx.doc(Helpers)).items[String(h.id)]!.task +=
+                  `\n\nUpdate: ${args.text}`),
+              ctx,
+            );
+          } else {
+            await (await api.conversation(h.id as ConversationId, ctx))!.submit(
               {
                 type: "input",
                 content: args.text,
                 whenBusy: "steer",
                 requestId: `helper-update:${api.taskId}`,
               },
-              context,
+              ctx,
             );
-          return { output: [{ type: "text", text: "Update sent." }] };
+          }
+          return textOut("Update sent.");
         },
       }),
     ],
   });
 }
 
-const HelpersExtensionPlaceholder = defineExtension({ name: "carmel-helpers" });
-
-export async function readHelpers(session: PiSession) {
-  return session.native.commit(async (tx) => {
-    const helpers = Object.values((await tx.doc(Helpers)).items);
-    for (const helper of helpers) {
-      if (!helper.background && helper.status === "working") {
-        const call = await tx.task(helper.callId as TaskId);
-        if (call?.state.status === "terminal") helper.status = "stopped";
-      }
-    }
-    return helpers.map((helper) => ({ ...helper }));
-  }, BACKGROUND_CONTEXT);
-}
+export const readHelpers = (session: PiSession) =>
+  session.native.commit(
+    async (tx) =>
+      Object.values((await reconcileForegroundHelpers(tx)).items).map((h) => ({ ...h })),
+    BACKGROUND_CONTEXT,
+  );
 
 export async function stopHelper(session: PiSession, helperId: number) {
-  const helper = (await readHelpers(session)).find((item) => item.id === helperId);
-  if (!helper) throw new Error("Subtask not found.");
+  const h = (await readHelpers(session)).find((i) => i.id === helperId);
+  if (!h) throw new Error("Subtask not found.");
   session.registry.install(helperTasks);
-  if (helper.reporterId)
-    await session.native.abortTask(helper.reporterId as TaskId, BACKGROUND_CONTEXT);
-  const child = await session.native.conversation(helper.id as ConversationId, BACKGROUND_CONTEXT);
-  await child?.abort(BACKGROUND_CONTEXT);
-  if (helper.reporterId)
-    await session.native.waitForTask(helper.reporterId as TaskId, BACKGROUND_CONTEXT);
-  await session.native.commit(async (tx) => {
-    (await tx.doc(Helpers)).items[String(helper.id)]!.status = "stopped";
-  }, BACKGROUND_CONTEXT);
+  if (h.reporterId) await session.native.abortTask(h.reporterId as TaskId, BACKGROUND_CONTEXT);
+  await (
+    await session.native.conversation(h.id as ConversationId, BACKGROUND_CONTEXT)
+  )?.abort(BACKGROUND_CONTEXT);
+  if (h.reporterId) await session.native.waitForTask(h.reporterId as TaskId, BACKGROUND_CONTEXT);
+  await session.native.commit(
+    async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "stopped"),
+    BACKGROUND_CONTEXT,
+  );
   db.update(helperHosts)
     .set({ updatedAt: Date.now() })
     .where(eq(helperHosts.sessionId, session.id))
     .run();
+}
+
+type HeldHost = {
+  session: PiSession;
+  cleanups: Array<() => Promise<void>>;
+  agentRevision?: number;
+};
+const held = new Map<string, HeldHost>();
+const preparing = new Set<string>();
+let hostLoop: WakeLoop | undefined;
+let stopped = false;
+
+export async function retainHelperHost(
+  session: PiSession,
+  execution: ReturnType<typeof createServerExecution>,
+) {
+  if (stopped || !(await readHelpers(session)).some(isActiveBg)) return false;
+  let host = held.get(session.id);
+  if (!host) {
+    const row = sessionRow(session.id);
+    host = {
+      session: await openPiSession(session.id),
+      cleanups: [],
+      agentRevision: row ? readVisibleAgent(row.userId, row.agentId)?.updatedAt : undefined,
+    };
+    held.set(session.id, host);
+  }
+  host.cleanups.push(() => execution.cleanup(BACKGROUND_CONTEXT));
+  db.insert(helperHosts)
+    .values({ sessionId: session.id, updatedAt: Date.now() })
+    .onConflictDoUpdate({
+      target: helperHosts.sessionId,
+      set: { error: null, updatedAt: Date.now() },
+    })
+    .run();
+  return true;
+}
+
+async function configureHost(host: HeldHost) {
+  const row = sessionRow(host.session.id);
+  if (!row) throw new Error("The subtask's session is unavailable.");
+  const agent = readVisibleAgent(row.userId, row.agentId);
+  if (!agent) throw new Error("This agent is no longer available. Stop its subtasks.");
+  const model = await resolveRunModel(row.userId, row.modelRefId, row.thinkingLevel);
+  if (!model.ok) throw new Error("Configure the session's model, then resume its subtasks.");
+  const execution = createServerExecution(agent, undefined, row.userId, row.id);
+  try {
+    await execution.prepare();
+    const tools = execution
+      .resolveTools(createSessionSearchTools(row.userId, row.agentId))
+      .filter((t) => helperReadTools.has(t.name));
+    const carmel = defineExtension({
+      name: "carmel",
+      tools,
+      sections: [
+        section(
+          "system",
+          () => agent.systemPrompt || "You are a helpful read-only research assistant.",
+          { tag: false },
+        ),
+        section("links", () => carmelLinkInstructions(agent.id), { tag: false }),
+      ],
+    });
+    const extensions = [
+      fitToolImages,
+      execution.guards(tools),
+      carmel,
+      helperTasks,
+      createHelperExtension({ sessionId: row.id, userId: row.userId, agentId: row.agentId }),
+    ];
+    for (const ext of extensions) host.session.registry.install(ext);
+    host.session.models = model.value.modelRuntime;
+    host.session.env = execution.env;
+    host.session.settings = {
+      extensions,
+      retry: { maxRetries: 2 },
+      compaction: compactionSettingsForWindow(model.value.model.contextWindow),
+    };
+    for (const h of await readHelpers(host.session)) {
+      if (!isActiveBg(h)) continue;
+      await (
+        await host.session.native.conversation(h.id as ConversationId, BACKGROUND_CONTEXT)
+      )?.configure(
+        {
+          model: { provider: model.value.model.provider, modelId: model.value.model.id },
+          tools,
+          modelTools: tools,
+          extensions: [carmel, helperTasks],
+        },
+        BACKGROUND_CONTEXT,
+      );
+    }
+    host.agentRevision = agent.updatedAt;
+    host.cleanups.push(() => execution.cleanup(BACKGROUND_CONTEXT));
+  } catch (error) {
+    await execution.cleanup(BACKGROUND_CONTEXT);
+    throw error;
+  }
+}
+
+async function releaseHost(sessionId: string, clearRow = false) {
+  if (clearRow) db.delete(helperHosts).where(eq(helperHosts.sessionId, sessionId)).run();
+  const host = held.get(sessionId);
+  if (!host) return;
+  held.delete(sessionId);
+  await closePiSession(host.session);
+  await Promise.allSettled(host.cleanups.map((fn) => fn()));
+}
+
+export async function resumeHelperHost(sessionId: string) {
+  if (stopped || preparing.has(sessionId) || getActiveAgentRunForSessionId(sessionId)) return;
+  preparing.add(sessionId);
+  try {
+    let host = held.get(sessionId);
+    if (!host) {
+      host = { session: await openPiSession(sessionId), cleanups: [] };
+      held.set(sessionId, host);
+      if (await piSessionHasPendingWork(host.session))
+        throw new Error(
+          "Resume or stop the unfinished parent conversation before recovering its subtasks.",
+        );
+      if (!(await readHelpers(host.session)).some(isActiveBg)) return releaseHost(sessionId, true);
+      await configureHost(host);
+    }
+    const row = sessionRow(sessionId);
+    const agent = row ? readVisibleAgent(row.userId, row.agentId) : undefined;
+    if (!agent) throw new Error("This agent is no longer available. Stop its subtasks.");
+    if (host.agentRevision !== undefined && host.agentRevision !== agent.updatedAt)
+      await configureHost(host);
+    host.session.native.resume();
+    const inspection = await host.session.native.inspect(BACKGROUND_CONTEXT);
+    if (inspection.tasks.some((t) => t.state.kind === "blocked"))
+      throw new Error(
+        "A helper task is blocked. Inspect it, then stop it or retry after fixing its configuration.",
+      );
+    if (!inspection.tasks.length && !inspection.submissions.length)
+      await releaseHost(sessionId, true);
+    else
+      db.update(helperHosts).set({ error: null }).where(eq(helperHosts.sessionId, sessionId)).run();
+  } catch (error) {
+    db.update(helperHosts)
+      .set({ error: errorMessage(error, "Unable to recover helpers.") })
+      .where(eq(helperHosts.sessionId, sessionId))
+      .run();
+    await releaseHost(sessionId);
+  } finally {
+    preparing.delete(sessionId);
+  }
+}
+
+export function startHelperHosts() {
+  if (hostLoop) return;
+  stopped = false;
+  hostLoop = startWakeLoop({
+    topics: ["subtasks", "sessions", "workspace"],
+    sweepMs: 60_000,
+    run() {
+      const rows = db
+        .select()
+        .from(helperHosts)
+        .all()
+        .filter((r) => !r.error);
+      for (const r of rows)
+        void resumeHelperHost(r.sessionId).catch((e) =>
+          console.warn("Helper host resume failed:", errorMessage(e)),
+        );
+      return rows.length ? Date.now() + 5_000 : undefined;
+    },
+    onError: (e) => console.warn("Helper host poll failed:", errorMessage(e)),
+  });
+}
+
+export function pauseHelperHosts() {
+  stopped = true;
+  hostLoop?.stop();
+  hostLoop = undefined;
+}
+
+export async function shutdownHelperHosts() {
+  pauseHelperHosts();
+  await Promise.allSettled([...held.keys()].map((id) => releaseHost(id)));
+}
+
+export async function stopAllHelpers(sessionId: string) {
+  const pi = await openPiSession(sessionId);
+  try {
+    pi.registry.install(helperTasks);
+    for (const h of await readHelpers(pi)) if (isActive(h)) await stopHelper(pi, h.id);
+    db.delete(helperHosts).where(eq(helperHosts.sessionId, sessionId)).run();
+  } finally {
+    await closePiSession(pi);
+    await releaseHost(sessionId);
+  }
 }

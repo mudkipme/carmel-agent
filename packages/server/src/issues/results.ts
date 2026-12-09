@@ -8,19 +8,35 @@ import { AgentExecutionEnv } from "../runtime/execution-env.ts";
 import { readEnvironmentSecretEnv } from "../services/environment-secrets.ts";
 import { createSecretRedactor } from "../runtime/sandbox/redaction.ts";
 
-type FileVersion = { hash: string; text: string | null };
 export type WorkspaceCapture = {
-  files: Map<string, FileVersion>;
+  files: Map<string, { hash: string; text: string | null }>;
   complete: boolean;
   warning?: string;
 };
+
 const ignored =
   /^(?:\.git|node_modules|\.cache|\.ssh|\.aws|\.env(?:\..*)?|.*\.(?:pem|key|p12)|credentials|secrets)$/i;
 const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 
-/** Bounded workspace reads. Symlinks and credentials are never followed or retained. */
+async function readBoundedFile(path: string, remaining: number): Promise<Buffer | null> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (stat.size > MAX_FILE_BYTES || stat.size > remaining) return null;
+    const buffer = Buffer.alloc(Math.min(MAX_FILE_BYTES + 1, stat.size + 1));
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead > MAX_FILE_BYTES) return null;
+    const after = await handle.stat();
+    if (bytesRead !== stat.size || after.mtimeMs !== stat.mtimeMs || after.size !== stat.size)
+      return null;
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function captureIssueWorkspace(
   agent: typeof agents.$inferSelect,
 ): Promise<WorkspaceCapture> {
@@ -32,9 +48,9 @@ export async function captureIssueWorkspace(
       warning: "File capture requires the agent's read permission.",
     };
   const env = new AgentExecutionEnv(agent);
-  let secrets: ReturnType<typeof readEnvironmentSecretEnv>;
+  let redactor: ReturnType<typeof createSecretRedactor>;
   try {
-    secrets = readEnvironmentSecretEnv(agent.environmentId);
+    redactor = createSecretRedactor(readEnvironmentSecretEnv(agent.environmentId));
   } catch {
     return {
       ...capture,
@@ -51,19 +67,11 @@ export async function captureIssueWorkspace(
       "File capture is partial: unreadable, binary, large, or excluded files are not included.";
   };
   async function walk(path: string, depth: number) {
-    if (depth > 12 || visited >= MAX_FILES || Date.now() > deadline) {
-      warn();
-      return;
-    }
+    if (depth > 12 || visited >= MAX_FILES || Date.now() > deadline) return warn();
     try {
-      for (const entry of await readdir(env.resolveBrowserPath(path), {
-        withFileTypes: true,
-      })) {
+      for (const entry of await readdir(env.resolveBrowserPath(path), { withFileTypes: true })) {
         if (ignored.test(entry.name)) continue;
-        if (++visited > MAX_FILES || Date.now() > deadline) {
-          warn();
-          return;
-        }
+        if (++visited > MAX_FILES || Date.now() > deadline) return warn();
         const file = path ? `${path}/${entry.name}` : entry.name;
         if (entry.isSymbolicLink()) {
           warn();
@@ -76,43 +84,17 @@ export async function captureIssueWorkspace(
         if (!entry.isFile()) continue;
         const authorized = env.resolveBrowserPath(file);
         if (relative(env.hostCwd, authorized).startsWith("..")) continue;
-        const handle = await open(authorized, constants.O_RDONLY | constants.O_NOFOLLOW);
-        try {
-          const stat = await handle.stat();
-          if (stat.size > MAX_FILE_BYTES || bytes + stat.size > MAX_TOTAL_BYTES) {
-            warn();
-            continue;
-          }
-          // Read at most the budget even if a file grows after stat().
-          const buffer = Buffer.alloc(Math.min(MAX_FILE_BYTES + 1, stat.size + 1));
-          const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-          if (bytesRead > MAX_FILE_BYTES) {
-            warn();
-            continue;
-          }
-          const afterRead = await handle.stat();
-          if (
-            bytesRead !== stat.size ||
-            afterRead.mtimeMs !== stat.mtimeMs ||
-            afterRead.size !== stat.size
-          ) {
-            warn();
-            continue;
-          }
-          const content = buffer.subarray(0, bytesRead);
-          bytes += bytesRead;
-          const redactor = createSecretRedactor(secrets);
-          const text = content.includes(0)
-            ? null
-            : redactor.push(content.toString("utf8")) + redactor.flush();
-          if (text === null) warn(false);
-          capture.files.set(file, {
-            hash: createHash("sha256").update(content).digest("hex"),
-            text,
-          });
-        } finally {
-          await handle.close();
+        const content = await readBoundedFile(authorized, MAX_TOTAL_BYTES - bytes);
+        if (!content) {
+          warn();
+          continue;
         }
+        bytes += content.length;
+        const text = content.includes(0)
+          ? null
+          : redactor.push(content.toString("utf8")) + redactor.flush();
+        if (text === null) warn(false);
+        capture.files.set(file, { hash: createHash("sha256").update(content).digest("hex"), text });
       }
     } catch {
       warn();
@@ -130,9 +112,8 @@ export function compareIssueWorkspace(
   for (const path of new Set([...before.files.keys(), ...after.files.keys()])) {
     const old = before.files.get(path);
     const next = after.files.get(path);
-    if (old?.hash === next?.hash) continue;
-    // Partial inventories cannot safely identify a missing file as deleted.
-    if ((!next && !after.complete) || (!old && !before.complete)) continue;
+    if (old?.hash === next?.hash || (!next && !after.complete) || (!old && !before.complete))
+      continue;
     files.push({
       path,
       change: !old ? "added" : !next ? "deleted" : "modified",

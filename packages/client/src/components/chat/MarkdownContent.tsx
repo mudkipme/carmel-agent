@@ -1,30 +1,185 @@
+import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
 import {
   isValidElement,
   memo,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import remarkGfm from "remark-gfm";
-import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
-import { cn } from "@/lib/utils";
-import { preserveSoftLineBreaks } from "@/lib/markdown";
-import { api } from "@/lib/api";
+import type { Mounted } from "pele";
 import { resolveCarmelLinks } from "@carmel-agent/shared";
+import { CopyButton } from "@/components/harness/form-primitives";
+import { api } from "@/lib/api";
+import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
+import { highlightCode } from "@/lib/highlight";
+import { preserveSoftLineBreaks } from "@/lib/markdown";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
+import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
-import { CodeBlock } from "./CodeBlock";
-import { MermaidBlock } from "./MermaidBlock";
 import { WorkspaceFileLinkAgentContext, WorkspaceFilePathContext } from "./workspace-file-links";
 
-type MarkdownContentProps = {
-  content: string;
-  thinking?: boolean;
-  preserveLineBreaks?: boolean;
-};
+const DIAGRAM_LIMITS = { limit: 50_000, outputLimit: 4_000_000, maxEdges: 5_000 } as const;
+const FORBIDDEN_SVG_TAGS = new Set([
+  "script",
+  "style",
+  "foreignobject",
+  "a",
+  "image",
+  "use",
+  "iframe",
+  "object",
+  "embed",
+  "animate",
+  "animatemotion",
+  "animatetransform",
+  "set",
+]);
+const UNSAFE_ATTR_VALUE =
+  /(?:https?:|data:|blob:|javascript:|vbscript:|@import|image-set\s*\(|\/\/|\\)/i;
+const SAFE_FRAGMENT_REF = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+let nextDiagramId = 0;
+
+function sanitizeDiagramSvg(svg: string): Node {
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.localName !== "svg" || doc.querySelector("parsererror"))
+    throw new Error("Invalid diagram SVG");
+  for (const el of Array.from(root.querySelectorAll("*"))) {
+    if (FORBIDDEN_SVG_TAGS.has(el.localName.toLowerCase())) el.remove();
+  }
+  for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const hasUnsafeUrl = Array.from(attr.value.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)).some(
+        (m) => !SAFE_FRAGMENT_REF.test(m[2]?.trim() ?? ""),
+      );
+      if (
+        name === "href" ||
+        name === "xlink:href" ||
+        name.startsWith("on") ||
+        (UNSAFE_ATTR_VALUE.test(attr.value) && name !== "xmlns") ||
+        hasUnsafeUrl
+      ) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  }
+  return document.importNode(root, true);
+}
+
+export function CodeBlock({
+  code,
+  language,
+  label,
+}: {
+  code: string;
+  language?: string;
+  label?: string;
+}) {
+  const { i18n } = useLingui();
+  const displayLanguage = language || "plaintext";
+  const plainText = language === "text" || language === "plaintext";
+  const highlighted = useMemo(
+    () => (plainText ? "" : highlightCode(code, language ?? "")),
+    [code, language, plainText],
+  );
+  const copyTitle = label
+    ? i18n._("Copy {value}", { value: label.toLowerCase() })
+    : i18n._("Copy code");
+
+  return (
+    <div className="code-block min-w-0 overflow-hidden rounded-lg border border-border/70 bg-muted/60">
+      <div className="flex items-center justify-between border-b border-border/60 px-3 py-1.5">
+        <span className="font-mono text-xs text-muted-foreground">{label ?? displayLanguage}</span>
+        <CopyButton
+          text={code}
+          size="xs"
+          label={i18n._("Copy")}
+          copiedLabel={i18n._("Copied!")}
+          title={copyTitle}
+          aria-label={copyTitle}
+          className="text-ui-smaller h-auto gap-1 rounded px-2 py-1 text-muted-foreground"
+        />
+      </div>
+      <div className="max-h-96 overflow-auto">
+        <pre className="m-0 p-4 font-mono text-xs leading-relaxed text-foreground">
+          {plainText ? (
+            <code className="hljs">{code}</code>
+          ) : (
+            <code
+              className={`hljs language-${displayLanguage}`}
+              dangerouslySetInnerHTML={{ __html: highlighted }}
+            />
+          )}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+function MermaidBlock({ code }: { code: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let cancelled = false;
+    let diagram: Mounted | undefined;
+    void import("pele")
+      .then(({ mount }) => {
+        if (cancelled) return;
+        diagram = mount(container, code, {
+          ...DIAGRAM_LIMITS,
+          autoDirection: false,
+          links: false,
+          images: false,
+          idPrefix: `carmel-diagram-${++nextDiagramId}`,
+          sanitize: sanitizeDiagramSvg,
+          onRender: () => setFailed(false),
+          onError: () => setFailed(true),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      diagram?.destroy();
+      container.replaceChildren();
+    };
+  }, [code]);
+
+  return (
+    <div className="mermaid-block min-w-0">
+      <div
+        ref={containerRef}
+        className={cn("mermaid-diagram min-w-0 overflow-hidden", failed && "h-0")}
+        aria-hidden={failed || undefined}
+      />
+      {failed ? (
+        <CodeBlock code={code} language="mermaid" />
+      ) : (
+        <details className="mt-2">
+          <summary className="w-fit cursor-pointer rounded text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <Trans>Source</Trans>
+          </summary>
+          <div className="mt-2">
+            <CodeBlock code={code} language="mermaid" />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
 
 const components: Components = {
   a: MarkdownLink,
@@ -36,11 +191,11 @@ const components: Components = {
   ),
   pre: ({ children }) => {
     const code = isValidElement<ComponentPropsWithoutRef<"code">>(children) ? children : null;
-    const language = languageFromClassName(code?.props.className);
+    const language = /language-(\w+)/.exec(code?.props.className ?? "")?.[1] ?? "text";
     const source = childrenToText(code?.props.children);
     return (
       <div className="mt-2">
-        {language?.toLowerCase() === "mermaid" ? (
+        {language.toLowerCase() === "mermaid" ? (
           <MermaidBlock code={source} />
         ) : (
           <CodeBlock code={source} language={language} />
@@ -50,18 +205,19 @@ const components: Components = {
   },
 };
 
-// Memoized because each render re-runs the full remark parse; unchanged content
-// (everything but the actively streaming part) must skip it.
 export const MarkdownContent = memo(function MarkdownContent({
   content,
   thinking = false,
   preserveLineBreaks = true,
-}: MarkdownContentProps) {
+}: {
+  content: string;
+  thinking?: boolean;
+  preserveLineBreaks?: boolean;
+}) {
   const source = useMemo(
     () => resolveCarmelLinks(preserveLineBreaks ? preserveSoftLineBreaks(content) : content, ""),
     [content, preserveLineBreaks],
   );
-
   return (
     <div
       className={cn(
@@ -144,16 +300,10 @@ function MarkdownImage({
   );
 }
 
-function languageFromClassName(className?: string) {
-  const match = /language-(\w+)/.exec(className ?? "");
-  return match?.[1] ?? "text";
-}
-
 function childrenToText(children: ReactNode): string {
   if (typeof children === "string") return children.replace(/\n$/, "");
   if (Array.isArray(children)) return children.map(childrenToText).join("");
   if (isValidElement<{ children?: ReactNode }>(children))
     return childrenToText(children.props.children);
-  if (children == null || children === false) return "";
-  return String(children);
+  return children == null || children === false ? "" : String(children);
 }

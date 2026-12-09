@@ -35,7 +35,7 @@ import {
   type PromptOutcome,
   type TranscriptState,
 } from "./remote-agent-state.ts";
-import { openRunEventStream, type RunEventStream } from "./update-connection.ts";
+import { openRunEventStream } from "./update-connection.ts";
 
 export type { AgentConnection, AgentSnapshot, ContextPressure, PromptOutcome };
 
@@ -151,13 +151,7 @@ export class RemoteAgent {
       const controller = this.beginRun();
       try {
         await api.abortSession(this.config.sessionId);
-        const connection = await this.readConnection(controller.signal);
-        this.applyConnectionSnapshot(connection);
-        if (connection.activeRun) {
-          this.runId = connection.activeRun.runId;
-          this.lastSequence = connection.activeRun.eventCursor;
-          await this.watchRun(this.runId, controller.signal);
-        }
+        await this.syncAndWatch(controller.signal, { remember: false });
         await this.notifyRunComplete();
       } catch (error) {
         this.fail(error);
@@ -326,13 +320,7 @@ export class RemoteAgent {
           "This conversation already has a run in progress; your message was not sent.",
         );
         if (!activeRunId) throw new Error(rejection);
-        const connection = await this.readConnection(controller.signal);
-        this.applyConnectionSnapshot(connection);
-        if (connection.activeRun && connection.activeRun.runId === activeRunId) {
-          this.rememberRun(activeRunId);
-          this.lastSequence = connection.activeRun.eventCursor;
-          await this.watchRun(activeRunId, controller.signal);
-        }
+        await this.syncAndWatch(controller.signal, { expectedRunId: activeRunId, remember: true });
         this.state.errorMessage = rejection;
         await this.notifyRunComplete();
         return { status: "rejected", error: rejection };
@@ -482,78 +470,76 @@ export class RemoteAgent {
     }
   }
 
-  private async watchRun(runId: string, signal: AbortSignal) {
+  private async syncAndWatch(
+    signal: AbortSignal,
+    options: { expectedRunId?: string; remember: boolean },
+  ) {
+    const connection = await this.readConnection(signal);
+    this.applyConnectionSnapshot(connection);
+    const active = connection.activeRun;
+    if (!active || (options.expectedRunId && active.runId !== options.expectedRunId)) return false;
+    if (options.remember) this.rememberRun(active.runId);
+    else this.runId = active.runId;
+    this.lastSequence = active.eventCursor;
+    await this.watchRun(active.runId, signal);
+    return true;
+  }
+
+  private async retryWithBackoff<T>(
+    signal: AbortSignal,
+    step: () => Promise<
+      { done: true; value: T } | { done: false; resetDelay?: boolean } | { fatal: Error }
+    >,
+  ): Promise<T> {
     let retryDelayMs = 0;
     while (true) {
-      if (this.runFinished) return;
       if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
       if (retryDelayMs > 0) await waitForReconnect(retryDelayMs, signal);
-
-      let response: RunEventStream;
       try {
-        response = await (this.config.openRunStream ?? openRunEventStream)(
-          runId,
-          this.lastSequence,
-          signal,
-        );
+        const result = await step();
+        if ("fatal" in result) throw result.fatal;
+        if (result.done) return result.value;
+        if (result.resetDelay) retryDelayMs = 0;
       } catch (error) {
-        if (signal.aborted) throw error;
+        if (signal.aborted || error instanceof FatalStreamError) throw error;
         this.markReconnecting(error);
-        retryDelayMs = nextReconnectDelay(retryDelayMs);
-        continue;
+        retryDelayMs = retryDelayMs === 0 ? 100 : Math.min(retryDelayMs * 2, 2_000);
       }
-
-      if (response.status === 404) return;
-      if (response.status === 409) {
-        try {
-          const connection = await this.readConnection(signal);
-          this.applyConnectionSnapshot(connection);
-          if (!connection.activeRun || connection.activeRun.runId !== runId) return;
-          this.lastSequence = connection.activeRun.eventCursor;
-          retryDelayMs = 0;
-        } catch (error) {
-          if (signal.aborted) throw error;
-          this.markReconnecting(error);
-          retryDelayMs = nextReconnectDelay(retryDelayMs);
-        }
-        continue;
-      }
-      if (response.status !== 200) throw new Error(i18n._("Invalid agent event cursor."));
-
-      this.clearReconnectError();
-      try {
-        await this.consumeEvents(response.events);
-        if (this.runFinished) return;
-        retryDelayMs = 0;
-      } catch (error) {
-        if (signal.aborted) throw error;
-        this.markReconnecting(error);
-        retryDelayMs = nextReconnectDelay(retryDelayMs);
-      }
-      // A clean EOF without run_finished is not terminal authority. Reconnect;
-      // a replayed terminal event or a 404 confirms that the server finalized it.
     }
   }
 
-  private async recoverSubmittedRun(signal: AbortSignal) {
-    let retryDelayMs = 0;
-    while (true) {
-      if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-      if (retryDelayMs > 0) await waitForReconnect(retryDelayMs, signal);
-      try {
+  private async watchRun(runId: string, signal: AbortSignal) {
+    await this.retryWithBackoff<void>(signal, async () => {
+      if (this.runFinished) return { done: true, value: undefined };
+      const response = await (this.config.openRunStream ?? openRunEventStream)(
+        runId,
+        this.lastSequence,
+        signal,
+      );
+      if (response.status === 404) return { done: true, value: undefined };
+      if (response.status === 409) {
         const connection = await this.readConnection(signal);
         this.applyConnectionSnapshot(connection);
-        if (!connection.activeRun) return false;
-        this.rememberRun(connection.activeRun.runId);
+        if (!connection.activeRun || connection.activeRun.runId !== runId)
+          return { done: true, value: undefined };
         this.lastSequence = connection.activeRun.eventCursor;
-        await this.watchRun(connection.activeRun.runId, signal);
-        return true;
-      } catch (error) {
-        if (signal.aborted) throw error;
-        this.markReconnecting(error);
-        retryDelayMs = nextReconnectDelay(retryDelayMs);
+        return { done: false, resetDelay: true };
       }
-    }
+      if (response.status !== 200)
+        return { fatal: new FatalStreamError(i18n._("Invalid agent event cursor.")) };
+      this.clearReconnectError();
+      await this.consumeEvents(response.events);
+      return this.runFinished
+        ? { done: true, value: undefined }
+        : { done: false, resetDelay: true };
+    });
+  }
+
+  private recoverSubmittedRun(signal: AbortSignal) {
+    return this.retryWithBackoff<boolean>(signal, async () => ({
+      done: true,
+      value: await this.syncAndWatch(signal, { remember: true }),
+    }));
   }
 
   private readConnection(signal: AbortSignal): Promise<SessionConnection> {
@@ -661,9 +647,7 @@ export class RemoteAgent {
   }
 }
 
-function nextReconnectDelay(currentMs: number) {
-  return currentMs === 0 ? 100 : Math.min(currentMs * 2, 2_000);
-}
+class FatalStreamError extends Error {}
 
 function waitForReconnect(delayMs: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

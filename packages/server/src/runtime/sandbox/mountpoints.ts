@@ -1,30 +1,77 @@
 import { closeSync, constants, mkdirSync, openSync, statSync } from "node:fs";
-import { posix } from "node:path";
+import nativePath, { isAbsolute, posix, resolve } from "node:path";
+import type { AgentMount } from "@carmel-agent/shared";
+import { containerHome, containerWorkspace } from "./environment.ts";
 
 export type MountDirectory = { source: string; target: string; readOnly?: boolean };
+export type PathMapping = { containerPath: string; hostPath: string };
+export type EnvironmentMount = PathMapping & { readOnly: boolean };
 
-/**
- * OCI runtimes create missing nested bind targets as container root. With
- * keep-id that leaves subordinate-UID files on the host (e.g. a manual
- * /tmp/project workspace nested in our private /tmp bind). Create those targets
- * as the server user first. Never follow agent-controlled symlinks while doing
- * so: hold each directory open and address its child through /proc/self/fd.
- */
+export function relativeInside(
+  root: string,
+  target: string,
+  mode: "native" | "posix" = "native",
+): string | undefined {
+  const api = mode === "posix" ? posix : nativePath;
+  const rel = api.relative(api.resolve(root), api.resolve(target));
+  return rel === ".." || rel.startsWith(`..${api.sep}`) || api.isAbsolute(rel) ? undefined : rel;
+}
+
+export const isInsideRoot = (root: string, target: string, mode: "native" | "posix" = "native") =>
+  relativeInside(root, target, mode) !== undefined;
+
+export function normalizeMountEntries(mounts: readonly AgentMount[]): MountDirectory[] {
+  return mounts.flatMap((m) => {
+    const source = m.source?.trim();
+    return source ? [{ source, target: m.target?.trim() || source, readOnly: m.readOnly }] : [];
+  });
+}
+
+export function buildEnvironmentMounts(
+  workspaceDir: string,
+  tmpDir: string,
+  homeDir: string,
+  mounts: readonly AgentMount[],
+): EnvironmentMount[] {
+  return [
+    { containerPath: containerWorkspace, hostPath: resolve(workspaceDir), readOnly: false },
+    { containerPath: "/tmp", hostPath: resolve(tmpDir), readOnly: false },
+    { containerPath: containerHome, hostPath: resolve(homeDir), readOnly: false },
+    ...normalizeMountEntries(mounts).map((m) => ({
+      containerPath: resolve(m.target),
+      hostPath: resolve(m.source),
+      readOnly: Boolean(m.readOnly),
+    })),
+  ];
+}
+
+export function remapContainerPath(filePath: string, mappings: readonly PathMapping[]): string {
+  if (!isAbsolute(filePath)) return filePath;
+  const normalized = resolve(filePath);
+  for (const { containerPath, hostPath } of mappings) {
+    const child = relativeInside(containerPath, normalized);
+    if (child !== undefined) return child ? resolve(hostPath, child) : resolve(hostPath);
+  }
+  return filePath;
+}
+
+// Create nested bind targets as the server user via /proc/self/fd without following symlinks.
 export function prepareNestedMountpoints(mounts: MountDirectory[]) {
+  const dirFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
   for (const mount of mounts) {
     const parent = mounts
-      .filter((other) => other !== mount && isBelow(other.target, mount.target))
+      .filter(
+        (other) => other !== mount && Boolean(relativeInside(other.target, mount.target, "posix")),
+      )
       .sort((a, b) => b.target.length - a.target.length)[0];
     if (!parent) continue;
     const parts = posix.relative(parent.target, mount.target).split("/");
     let fd: number | undefined;
     try {
-      const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
-      fd = openSync(parent.source, directoryFlags);
+      fd = openSync(parent.source, dirFlags);
       for (const [index, part] of parts.entries()) {
         const child = `/proc/self/fd/${fd}/${part}`;
-        const last = index === parts.length - 1;
-        if (last && !statSync(mount.source).isDirectory()) {
+        if (index === parts.length - 1 && !statSync(mount.source).isDirectory()) {
           const flags =
             constants.O_RDONLY |
             constants.O_NOFOLLOW |
@@ -39,7 +86,7 @@ export function prepareNestedMountpoints(mounts: MountDirectory[]) {
               if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
             }
           }
-          const next = openSync(child, directoryFlags);
+          const next = openSync(child, dirFlags);
           closeSync(fd);
           fd = next;
         }
@@ -53,9 +100,4 @@ export function prepareNestedMountpoints(mounts: MountDirectory[]) {
       if (fd !== undefined) closeSync(fd);
     }
   }
-}
-
-function isBelow(parent: string, child: string) {
-  const rel = posix.relative(parent, child);
-  return Boolean(rel && rel !== ".." && !rel.startsWith("../") && !posix.isAbsolute(rel));
 }

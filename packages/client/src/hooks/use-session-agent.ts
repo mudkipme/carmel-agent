@@ -5,17 +5,19 @@ import {
   type ImageContent,
   type Model,
 } from "@carmel-agent/shared/pi";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type AgentSnapshot, type PromptOutcome, RemoteAgent } from "@/lib/remote-agent";
-import { useHarnessStore } from "@/store/harness-store";
-import { updateConnection } from "@/lib/update-connection";
 import {
   resolveModelRef,
   type AgentConfig,
+  type MessageReference,
   type ModelRef,
   type Session,
-  type MessageReference,
+  type UserRequest,
 } from "@carmel-agent/shared";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type AgentSnapshot, type PromptOutcome, RemoteAgent } from "@/lib/remote-agent";
+import { prependOlderHistoryPage, type TranscriptState } from "@/lib/remote-agent-state";
+import { updateConnection } from "@/lib/update-connection";
+import { useHarnessStore } from "@/store/harness-store";
 
 const EMPTY_SNAPSHOT: AgentSnapshot = {
   messages: [],
@@ -35,135 +37,119 @@ const EMPTY_SNAPSHOT: AgentSnapshot = {
 
 export function useSessionAgent(agentConfig: AgentConfig, session: Session, modelRef: ModelRef) {
   const { i18n } = useLingui();
-  const connectSession = useHarnessStore((state) => state.connectSession);
+  const connectSession = useHarnessStore((s) => s.connectSession);
   const resolvedModel = useMemo(() => resolveModelRef(modelRef), [modelRef]);
   const agentRef = useRef<RemoteAgent | null>(null);
   const sessionRef = useRef(session);
-  const seedMessagesRef = useRef(session.messages);
-  const modelSeedRef = useRef({ modelRefId: modelRef.id, model: resolvedModel });
+  const seedRef = useRef(session.messages);
+  const modelRefSeed = useRef({ modelRefId: modelRef.id, model: resolvedModel });
   const [agent, setAgent] = useState<RemoteAgent | null>(null);
 
-  const subscribeStore = useCallback(
-    (onChange: () => void) => agent?.subscribeStore(onChange) ?? (() => {}),
+  const subscribe = useCallback(
+    (cb: () => void) => agent?.subscribeStore(cb) ?? (() => {}),
     [agent],
   );
-  const getSnapshot = useCallback(() => agent?.getSnapshot() ?? EMPTY_SNAPSHOT, [agent]);
-  const snapshot = useSyncExternalStore(subscribeStore, getSnapshot);
+  const getSnap = useCallback(() => agent?.getSnapshot() ?? EMPTY_SNAPSHOT, [agent]);
+  const snapshot = useSyncExternalStore(subscribe, getSnap);
 
   useEffect(() => {
     sessionRef.current = session;
-    seedMessagesRef.current = session.messages;
+    seedRef.current = session.messages;
   }, [session]);
-
   useEffect(() => {
-    modelSeedRef.current = { modelRefId: modelRef.id, model: resolvedModel };
+    modelRefSeed.current = { modelRefId: modelRef.id, model: resolvedModel };
   }, [modelRef.id, resolvedModel]);
 
   useEffect(() => {
     let cancelled = false;
-    let activeAgent: RemoteAgent | undefined;
+    let active: RemoteAgent | undefined;
     let refreshPending = false;
-    const createAgent = (
-      authoritativeSession: Session,
-      pendingWork?: boolean,
-      userRequests?: import("@carmel-agent/shared").UserRequest[],
-    ) => {
-      const seed = modelSeedRef.current;
-      const nextAgent = new RemoteAgent({
+    const mount = (auth: Session, pendingWork?: boolean, userRequests?: UserRequest[]) => {
+      const { modelRefId, model } = modelRefSeed.current;
+      const next = new RemoteAgent({
         agentId: agentConfig.id,
-        sessionId: authoritativeSession.id,
-        modelRefId: seed.modelRefId,
-        model: seed.model,
-        thinkingLevel: clampThinkingLevel(seed.model, authoritativeSession.thinkingLevel),
-        messages: authoritativeSession.messages,
-        messageEntryIds: authoritativeSession.messageEntryIds,
-        home: authoritativeSession.home,
-        olderCursor: authoritativeSession.olderCursor,
-        onConnection: (connection) => {
-          sessionRef.current = connection.session;
-        },
-        onHistoryPage: (page) => {
-          const current = sessionRef.current;
-          sessionRef.current = {
-            ...current,
-            messages: [...page.messages, ...current.messages].slice(0, 500),
-            messageEntryIds: [...page.messageEntryIds, ...current.messageEntryIds].slice(0, 500),
-            olderCursor: page.olderCursor,
-          };
-        },
+        sessionId: auth.id,
+        modelRefId,
+        model,
+        thinkingLevel: clampThinkingLevel(model, auth.thinkingLevel),
+        messages: auth.messages,
+        messageEntryIds: auth.messageEntryIds,
+        home: auth.home,
+        olderCursor: auth.olderCursor,
         pendingWork,
         userRequests,
+        onConnection: (c) => {
+          sessionRef.current = c.session;
+        },
+        onHistoryPage: (page) => {
+          const st = {
+            ...sessionRef.current,
+            loadedEarlier: false,
+            historyOnly: false,
+          } as unknown as TranscriptState;
+          prependOlderHistoryPage(st, page);
+          sessionRef.current = {
+            ...sessionRef.current,
+            messages: st.messages,
+            messageEntryIds: st.messageEntryIds,
+            olderCursor: st.olderCursor,
+          };
+        },
         onRunComplete: async () => {
-          const connection = await connectSession(authoritativeSession.id);
-          if (cancelled || activeAgent !== nextAgent) return;
-          sessionRef.current = connection.session;
-          seedMessagesRef.current = connection.session.messages;
-          nextAgent.applyConnectionSnapshot(connection);
+          const c = await connectSession(auth.id);
+          if (cancelled || active !== next) return;
+          sessionRef.current = c.session;
+          seedRef.current = c.session.messages;
+          next.applyConnectionSnapshot(c);
         },
       });
-      return nextAgent;
+      active = agentRef.current = next;
+      setAgent(next);
+      if (refreshPending) void next.refreshHome().catch(() => {});
+      return next;
     };
 
     void connectSession(session.id).then(
-      (connection) => {
+      (c) => {
         if (cancelled) return;
-        sessionRef.current = connection.session;
-        seedMessagesRef.current = connection.session.messages;
-        activeAgent = createAgent(
-          connection.session,
-          connection.pendingWork,
-          connection.userRequests,
-        );
-        agentRef.current = activeAgent;
-        setAgent(activeAgent);
-        if (connection.activeRun) {
-          void activeAgent.attachToRun(
-            connection.activeRun.runId,
-            connection.session.messages,
-            connection.activeRun.eventCursor,
-            connection.runProgress,
+        sessionRef.current = c.session;
+        seedRef.current = c.session.messages;
+        const mounted = mount(c.session, c.pendingWork, c.userRequests);
+        if (c.activeRun)
+          void mounted.attachToRun(
+            c.activeRun.runId,
+            c.session.messages,
+            c.activeRun.eventCursor,
+            c.runProgress,
           );
-        }
-        if (refreshPending) void activeAgent.refreshHome().catch(() => {});
       },
-      () => {
-        if (cancelled) return;
-        activeAgent = createAgent({ ...sessionRef.current, messages: seedMessagesRef.current });
-        agentRef.current = activeAgent;
-        setAgent(activeAgent);
-        if (refreshPending) void activeAgent.refreshHome().catch(() => {});
-      },
+      () => !cancelled && mount({ ...sessionRef.current, messages: seedRef.current }),
     );
 
-    const unsubscribe = updateConnection.subscribe(["sessions", "homes"], () => {
-      if (activeAgent) void activeAgent.refreshHome().catch(() => {});
+    const unsub = updateConnection.subscribe(["sessions", "homes"], () => {
+      if (active) void active.refreshHome().catch(() => {});
       else refreshPending = true;
     });
     return () => {
-      unsubscribe();
+      unsub();
       cancelled = true;
-      if (activeAgent) seedMessagesRef.current = activeAgent.getSnapshot().messages;
-      activeAgent?.detach();
+      if (active) seedRef.current = active.getSnapshot().messages;
+      active?.detach();
       agentRef.current = null;
       setAgent(null);
     };
   }, [agentConfig.id, connectSession, session.id, session.home]);
 
-  // Returns what happened to the submission so the composer can keep a message
-  // the server never took. Everything that can stop a send before the prompt
-  // reaches the agent has to answer with a rejection rather than nothing.
   const sendMessage = useCallback(
     async (
       text: string,
       images?: ImageContent[],
       references?: MessageReference[],
       mode?: "followUp" | "steer",
-    ): Promise<PromptOutcome> => {
-      const activeAgent = agentRef.current;
-      if (!activeAgent)
-        return { status: "rejected", error: i18n._("Not connected to this conversation yet.") };
-      return activeAgent.prompt(text, images, references, mode);
-    },
+    ): Promise<PromptOutcome> =>
+      agentRef.current
+        ? agentRef.current.prompt(text, images, references, mode)
+        : { status: "rejected", error: i18n._("Not connected to this conversation yet.") },
     [i18n],
   );
 

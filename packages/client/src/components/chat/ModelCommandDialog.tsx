@@ -41,24 +41,21 @@ export function ModelCommandDialog({
           <Trans>No configured models found.</Trans>
         </CommandEmpty>
         <CommandGroup heading={i18n._("Models")}>
-          {modelRefs.map((configuredModel) => {
-            const configuredProvider = providerConfigs.find(
-              (item) => item.id === configuredModel.providerConfigId,
-            );
-            const selected = configuredModel.id === selectedModelRefId;
-            const providerLabel = configuredProvider?.label ?? configuredModel.provider;
+          {modelRefs.map((m) => {
+            const providerLabel =
+              providerConfigs.find((p) => p.id === m.providerConfigId)?.label ?? m.provider;
             return (
               <CommandItem
-                key={configuredModel.id}
-                value={`${configuredModel.label} ${providerLabel} ${configuredModel.modelId}`}
+                key={m.id}
+                value={`${m.label} ${providerLabel} ${m.modelId}`}
                 className="min-w-0"
-                onSelect={() => onSelect(configuredModel)}
+                onSelect={() => onSelect(m)}
               >
-                <CheckIcon className={selected ? "opacity-100" : "opacity-0"} />
+                <CheckIcon className={m.id === selectedModelRefId ? "opacity-100" : "opacity-0"} />
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{configuredModel.label}</span>
+                  <span className="truncate">{m.label}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {providerLabel} · {configuredModel.modelId}
+                    {providerLabel} · {m.modelId}
                   </span>
                 </div>
               </CommandItem>

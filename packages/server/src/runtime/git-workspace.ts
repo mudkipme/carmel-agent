@@ -13,72 +13,61 @@ import type { AgentExecutionEnv } from "./execution-env.ts";
 import { execSandboxCommand } from "./sandbox/bash-operations.ts";
 import type { EnvironmentRecord } from "./sandbox/container-manager.ts";
 
-/** The agent's working folder in both namespaces, and the runner it lives in. */
-type GitWorkspace = Pick<AgentExecutionEnv, "cwd" | "hostCwd"> & {
-  environment: EnvironmentRecord;
+type GitWorkspace = Pick<AgentExecutionEnv, "cwd" | "hostCwd"> & { environment: EnvironmentRecord };
+
+export const MAX_DIFF_SIDE_BYTES = 1024 * 1024;
+const MAX_STATUS_BYTES = 1024 * 1024;
+const GIT = "git --no-optional-locks -c core.quotePath=false";
+const CHANGE_KINDS: Record<string, GitChangeKind> = {
+  A: "added",
+  D: "deleted",
+  R: "renamed",
+  C: "copied",
+  T: "type_changed",
 };
 
-/**
- * Read-only git for the Changes view.
- *
- * Git runs in the agent's sandbox, never on the host. The workspace -- and its
- * `.git/config` and `.gitattributes` -- is written by the agent, and plain
- * `git status` will run programs that config names: clean filters, fsmonitor.
- * Inside the sandbox that is the agent running its own code, which it can do
- * anyway; on the host it would be an escape.
- *
- * Nothing here writes to the repository: `--no-optional-locks` keeps status
- * from refreshing the index behind the agent's back, and blobs are read with
- * `cat-file`, which applies no textconv or smudge filter.
- */
-
-/** Per side of a diff. Past this the viewer would be unusable anyway. */
-export const MAX_DIFF_SIDE_BYTES = 1024 * 1024;
-/** The status listing; an untracked `node_modules` is what reaches it. */
-const MAX_STATUS_BYTES = 1024 * 1024;
-const GIT_TIMEOUT_SECONDS = 30;
-const GIT = "git --no-optional-locks -c core.quotePath=false";
-
 export class GitRequestError extends Error {}
+export const isGitRequestError = (e: unknown): e is GitRequestError | FileError =>
+  e instanceof GitRequestError || e instanceof FileError;
+
+let executeGit: typeof execSandboxCommand = execSandboxCommand;
+export const setGitExecutorForTests = (executor: typeof execSandboxCommand | undefined) =>
+  void (executeGit = executor ?? execSandboxCommand);
+
+const gitFailure = (cmd: string, stderr: string) => {
+  const detail = stderr.trim().split("\n").at(-1);
+  return detail ? `${cmd} failed: ${detail}` : `${cmd} failed.`;
+};
+const workspacePrefix = (ws: GitWorkspace, toplevel: string) => {
+  const rel = posix.relative(ws.cwd, toplevel);
+  return rel.startsWith("..") || posix.isAbsolute(rel) ? undefined : rel;
+};
 
 export async function readGitStatus(workspace: GitWorkspace): Promise<GitStatus> {
-  const result = await runGit(
+  const res = await runGit(
     workspace,
-    `top=$(${GIT} rev-parse --show-toplevel 2>/dev/null) || exit 3
-printf '%s\\0' "$top"
-${GIT} status --porcelain=v2 --branch -z --untracked-files=all | head -c ${MAX_STATUS_BYTES + 1}`,
+    `top=$(${GIT} rev-parse --show-toplevel 2>/dev/null) || exit 3\nprintf '%s\\0' "$top"\n${GIT} status --porcelain=v2 --branch -z --untracked-files=all | head -c ${MAX_STATUS_BYTES + 1}`,
     {},
     MAX_STATUS_BYTES + 4096,
   );
-  if (result.exitCode === 3) return { repository: false };
-  if (result.exitCode !== 0) throw new Error(gitFailure("git status", result.stderr));
-
-  const separator = result.stdout.indexOf("\0");
-  const toplevel = result.stdout.slice(0, separator);
-  const listing = result.stdout.slice(separator + 1);
+  if (res.exitCode === 3) return { repository: false };
+  if (res.exitCode !== 0) throw new Error(gitFailure("git status", res.stderr));
+  const sep = res.stdout.indexOf("\0");
+  const toplevel = res.stdout.slice(0, sep),
+    listing = res.stdout.slice(sep + 1);
   const truncated = Buffer.byteLength(listing) > MAX_STATUS_BYTES;
   const parsed = parsePorcelainV2(listing, { truncated });
   const prefix = workspacePrefix(workspace, toplevel);
   return {
     repository: true,
     ...parsed.branch,
-    changes: parsed.changes.map((change) =>
-      prefix === undefined ? change : { ...change, workspacePath: posix.join(prefix, change.path) },
+    changes: parsed.changes.map((c) =>
+      prefix === undefined ? c : { ...c, workspacePath: posix.join(prefix, c.path) },
     ),
     truncated,
   };
 }
 
-/**
- * Both sides of one file's change, as texts the client diffs itself.
- *
- * | area       | original            | modified          |
- * | ---------- | ------------------- | ----------------- |
- * | staged     | HEAD (or its rename) | index            |
- * | unstaged   | index               | working tree      |
- * | untracked  | --                  | working tree      |
- * | conflicted | index stage 2 (ours) | working tree     |
- */
 export async function readGitFileDiff(
   env: AgentExecutionEnv,
   request: { path: string; originalPath?: string; area: GitChangeArea },
@@ -86,8 +75,7 @@ export async function readGitFileDiff(
   const path = normalizeRepoPath(request.path);
   const originalPath = request.originalPath ? normalizeRepoPath(request.originalPath) : undefined;
   const { area } = request;
-
-  const originalSpec =
+  const spec =
     area === "staged"
       ? `HEAD:${originalPath ?? path}`
       : area === "unstaged"
@@ -95,76 +83,63 @@ export async function readGitFileDiff(
         : area === "conflicted"
           ? `:2:${path}`
           : undefined;
-  const first = await readBlob(env, originalSpec);
+  const first = await readBlob(env, spec);
   if (!first.repository) throw new GitRequestError("This workspace is not a git repository.");
-
-  const modified =
-    area === "staged"
-      ? await readIndexSide(env, path)
-      : await readWorktreeSide(env, workspacePrefix(env, first.toplevel), path);
+  let modified: GitDiffSide;
+  if (area === "staged") {
+    const blob = await readBlob(env, `:0:${path}`);
+    if (!blob.repository) throw new GitRequestError("This workspace is not a git repository.");
+    modified = blob.side;
+  } else {
+    modified = await readWorktreeSide(env, workspacePrefix(env, first.toplevel), path);
+  }
   return { path, originalPath, area, original: first.side, modified };
 }
 
-/**
- * Parse `git status --porcelain=v2 --branch -z`.
- *
- * A file changed in both the index and the working tree is listed twice, once
- * per area, because each is its own diff. With `truncated`, the last record
- * may be cut mid-way and is dropped.
- */
 export function parsePorcelainV2(listing: string, options: { truncated?: boolean } = {}) {
   const records = listing.split("\0");
   if (records.at(-1) === "" || options.truncated) records.pop();
   const branch: { branch?: string; head?: string; ahead?: number; behind?: number } = {};
   const changes: GitChange[] = [];
-
-  for (let index = 0; index < records.length; index++) {
-    const record = records[index]!;
-    if (record.startsWith("# branch.oid ")) {
-      const oid = record.slice("# branch.oid ".length);
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i]!;
+    if (r.startsWith("# branch.oid ")) {
+      const oid = r.slice(13);
       if (oid !== "(initial)") branch.head = oid;
-    } else if (record.startsWith("# branch.head ")) {
-      const head = record.slice("# branch.head ".length);
+    } else if (r.startsWith("# branch.head ")) {
+      const head = r.slice(14);
       if (head !== "(detached)") branch.branch = head;
-    } else if (record.startsWith("# branch.ab ")) {
-      const [ahead, behind] = record.slice("# branch.ab ".length).split(" ");
-      branch.ahead = Math.abs(Number(ahead));
-      branch.behind = Math.abs(Number(behind));
-    } else if (record.startsWith("1 ") || record.startsWith("2 ")) {
-      const fields = record.split(" ");
-      const renamed = record.startsWith("2 ");
+    } else if (r.startsWith("# branch.ab ")) {
+      const [a, b] = r.slice(12).split(" ");
+      branch.ahead = Math.abs(Number(a));
+      branch.behind = Math.abs(Number(b));
+    } else if (r.startsWith("1 ") || r.startsWith("2 ")) {
+      const fields = r.split(" "),
+        renamed = r.startsWith("2 ");
       const path = fields.slice(renamed ? 9 : 8).join(" ");
-      // A rename's original path is the next NUL-separated record.
-      const originalPath = renamed ? records[++index] : undefined;
-      const [indexStatus, worktreeStatus] = fields[1]!;
-      if (indexStatus !== ".") {
+      const originalPath = renamed ? records[++i] : undefined;
+      const [idx, wt] = fields[1]!;
+      if (idx !== ".")
         changes.push({
           path,
           ...(originalPath ? { originalPath } : {}),
           area: "staged",
-          kind: changeKind(indexStatus!),
+          kind: CHANGE_KINDS[idx!] ?? "modified",
         });
-      }
-      if (worktreeStatus !== ".")
-        changes.push({ path, area: "unstaged", kind: changeKind(worktreeStatus!) });
-    } else if (record.startsWith("u ")) {
+      if (wt !== ".")
+        changes.push({ path, area: "unstaged", kind: CHANGE_KINDS[wt!] ?? "modified" });
+    } else if (r.startsWith("u "))
       changes.push({
-        path: record.split(" ").slice(10).join(" "),
+        path: r.split(" ").slice(10).join(" "),
         area: "conflicted",
         kind: "conflicted",
       });
-    } else if (record.startsWith("? ")) {
-      changes.push({ path: record.slice(2), area: "untracked", kind: "untracked" });
-    }
+    else if (r.startsWith("? "))
+      changes.push({ path: r.slice(2), area: "untracked", kind: "untracked" });
   }
   return { branch, changes };
 }
 
-/**
- * A repository-relative path from the client. It only ever names a file inside
- * the repository, and it must not read as one of git's revision syntaxes --
- * `:/text` after a stage prefix is a commit-message search.
- */
 export function normalizeRepoPath(path: string) {
   if (
     !path ||
@@ -172,80 +147,37 @@ export function normalizeRepoPath(path: string) {
     path.includes("\0") ||
     posix.isAbsolute(path) ||
     path.includes("\\")
-  ) {
+  )
     throw new GitRequestError("Invalid path.");
-  }
-  const normalized = posix.normalize(path);
-  if (
-    normalized === "." ||
-    normalized === ".." ||
-    normalized.startsWith("../") ||
-    normalized.startsWith("/")
-  ) {
+  const norm = posix.normalize(path);
+  if (norm === "." || norm === ".." || norm.startsWith("../") || norm.startsWith("/"))
     throw new GitRequestError("Invalid path.");
-  }
-  return normalized;
-}
-
-function changeKind(status: string): GitChangeKind {
-  switch (status) {
-    case "A":
-      return "added";
-    case "D":
-      return "deleted";
-    case "R":
-      return "renamed";
-    case "C":
-      return "copied";
-    case "T":
-      return "type_changed";
-    default:
-      return "modified";
-  }
-}
-
-/** The repository root relative to the workspace, or undefined when it is outside it. */
-function workspacePrefix(workspace: GitWorkspace, toplevel: string) {
-  const relative = posix.relative(workspace.cwd, toplevel);
-  return relative.startsWith("..") || posix.isAbsolute(relative) ? undefined : relative;
+  return norm;
 }
 
 async function readBlob(
   workspace: GitWorkspace,
   spec: string | undefined,
 ): Promise<{ repository: false } | { repository: true; toplevel: string; side: GitDiffSide }> {
-  // The spec rides in the environment rather than the script, so no path can
-  // change what the shell runs.
-  const result = await runGit(
+  const res = await runGit(
     workspace,
-    `top=$(${GIT} rev-parse --show-toplevel 2>/dev/null) || exit 3
-printf '%s\\0' "$top"
-[ -n "$CARMEL_GIT_SPEC" ] || { printf 'absent'; exit 0; }
-size=$(${GIT} cat-file -s "$CARMEL_GIT_SPEC" 2>/dev/null) || { printf 'absent'; exit 0; }
-if [ "$size" -gt ${MAX_DIFF_SIDE_BYTES} ]; then printf 'too_large\\0%s' "$size"; exit 0; fi
-printf 'text\\0'
-${GIT} cat-file blob "$CARMEL_GIT_SPEC"`,
+    `top=$(${GIT} rev-parse --show-toplevel 2>/dev/null) || exit 3\nprintf '%s\\0' "$top"\n[ -n "$CARMEL_GIT_SPEC" ] || { printf 'absent'; exit 0; }\nsize=$(${GIT} cat-file -s "$CARMEL_GIT_SPEC" 2>/dev/null) || { printf 'absent'; exit 0; }\nif [ "$size" -gt ${MAX_DIFF_SIDE_BYTES} ]; then printf 'too_large\\0%s' "$size"; exit 0; fi\nprintf 'text\\0'\n${GIT} cat-file blob "$CARMEL_GIT_SPEC"`,
     { CARMEL_GIT_SPEC: spec ?? "" },
     MAX_DIFF_SIDE_BYTES + 8192,
   );
-  if (result.exitCode === 3) return { repository: false };
-  if (result.exitCode !== 0) throw new Error(gitFailure("git cat-file", result.stderr));
-
-  const [toplevel = "", kind = "", ...rest] = result.stdout.split("\0");
+  if (res.exitCode === 3) return { repository: false };
+  if (res.exitCode !== 0) throw new Error(gitFailure("git cat-file", res.stderr));
+  const [toplevel = "", kind = "", ...rest] = res.stdout.split("\0");
   const body = rest.join("\0");
   const side: GitDiffSide =
     kind === "too_large"
       ? { kind: "too_large", bytes: Number(body) }
       : kind === "text"
-        ? textSide(body)
+        ? body.slice(0, 8000).includes("\0")
+          ? { kind: "binary" }
+          : { kind: "text", text: body }
         : { kind: "absent" };
   return { repository: true, toplevel, side };
-}
-
-async function readIndexSide(workspace: GitWorkspace, path: string): Promise<GitDiffSide> {
-  const blob = await readBlob(workspace, `:0:${path}`);
-  if (!blob.repository) throw new GitRequestError("This workspace is not a git repository.");
-  return blob.side;
 }
 
 async function readWorktreeSide(
@@ -255,12 +187,9 @@ async function readWorktreeSide(
 ): Promise<GitDiffSide> {
   if (prefix === undefined)
     throw new GitRequestError("This repository's root is outside the agent's workspace.");
-  // The same path authority the file editor uses: inside the workspace, with
-  // the agent's read permission.
-  const absolute = env.resolveBrowserPath(posix.join(prefix, path), "read");
   let handle;
   try {
-    handle = await open(absolute, "r");
+    handle = await open(env.resolveBrowserPath(posix.join(prefix, path), "read"), "r");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
     throw error;
@@ -269,60 +198,37 @@ async function readWorktreeSide(
     const stats = await handle.stat();
     if (!stats.isFile()) return { kind: "absent" };
     if (stats.size > MAX_DIFF_SIDE_BYTES) return { kind: "too_large", bytes: stats.size };
-    const buffer = await handle.readFile();
-    return buffer.subarray(0, 8000).includes(0)
+    const buf = await handle.readFile();
+    return buf.subarray(0, 8000).includes(0)
       ? { kind: "binary" }
-      : { kind: "text", text: buffer.toString("utf8") };
+      : { kind: "text", text: buf.toString("utf8") };
   } finally {
     await handle.close();
   }
 }
 
-function textSide(text: string): GitDiffSide {
-  return text.slice(0, 8000).includes("\0") ? { kind: "binary" } : { kind: "text", text };
-}
-
-type GitExecutor = typeof execSandboxCommand;
-let executeGit: GitExecutor = execSandboxCommand;
-
-/**
- * Tests only: run the git scripts somewhere other than the sandbox, since a
- * test must not start containers on a runtime other things may share.
- */
-export function setGitExecutorForTests(executor: GitExecutor | undefined) {
-  executeGit = executor ?? execSandboxCommand;
-}
-
 async function runGit(
-  workspace: GitWorkspace,
+  ws: GitWorkspace,
   script: string,
   env: Record<string, string>,
   maxBytes: number,
 ) {
-  let stdout = "";
-  let stdoutBytes = 0;
-  let stderr = "";
-  const { exitCode } = await executeGit(workspace.environment, script, workspace.hostCwd, {
-    dotEnvDir: workspace.hostCwd,
-    timeout: GIT_TIMEOUT_SECONDS,
+  let stdout = "",
+    stdoutBytes = 0,
+    stderr = "";
+  const { exitCode } = await executeGit(ws.environment, script, ws.hostCwd, {
+    dotEnvDir: ws.hostCwd,
+    timeout: 30,
     env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
-    onStdout: (chunk) => {
-      if (stdoutBytes >= maxBytes) return;
-      stdoutBytes += Buffer.byteLength(chunk);
-      stdout += chunk;
+    onStdout: (c) => {
+      if (stdoutBytes < maxBytes) {
+        stdoutBytes += Buffer.byteLength(c);
+        stdout += c;
+      }
     },
-    onStderr: (chunk) => {
-      if (stderr.length < 4096) stderr += chunk;
+    onStderr: (c) => {
+      if (stderr.length < 4096) stderr += c;
     },
   });
   return { exitCode, stdout, stderr };
-}
-
-function gitFailure(command: string, stderr: string) {
-  const detail = stderr.trim().split("\n").at(-1);
-  return detail ? `${command} failed: ${detail}` : `${command} failed.`;
-}
-
-export function isGitRequestError(error: unknown): error is GitRequestError | FileError {
-  return error instanceof GitRequestError || error instanceof FileError;
 }

@@ -2,17 +2,11 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 
-const maxDotEnvBytes = 1024 * 1024;
+export const readWorkspaceDotEnv = (workingDir: string) =>
+  readWorkspaceDotEnvFile(workingDir) ?? {};
+export const workspaceDotEnvAvailable = (workingDir: string) =>
+  readWorkspaceDotEnvFile(workingDir) !== undefined;
 
-export function readWorkspaceDotEnv(workingDir: string): Record<string, string> {
-  return readWorkspaceDotEnvFile(workingDir) ?? {};
-}
-
-export function workspaceDotEnvAvailable(workingDir: string): boolean {
-  return readWorkspaceDotEnvFile(workingDir) !== undefined;
-}
-
-/** Read the file through a no-follow descriptor so a workspace symlink cannot expose host secrets. */
 export function readWorkspaceDotEnvFile(workingDir: string): Record<string, string> | undefined {
   let fd: number;
   try {
@@ -25,7 +19,7 @@ export function readWorkspaceDotEnvFile(workingDir: string): Record<string, stri
   }
   try {
     const stats = fstatSync(fd);
-    if (!stats.isFile() || stats.size > maxDotEnvBytes) return undefined;
+    if (!stats.isFile() || stats.size > 1024 * 1024) return undefined;
     return parseEnv(readFileSync(fd, "utf8")) as Record<string, string>;
   } catch {
     return undefined;

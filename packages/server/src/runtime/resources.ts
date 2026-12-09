@@ -9,12 +9,9 @@ import {
   type SkillDiagnostic,
 } from "../effectors/pi-durable/index.ts";
 import { resolve } from "node:path";
-import { agents } from "../db/schema.ts";
+import type { agents } from "../db/schema.ts";
 import { loadBuiltinSkills } from "./builtin-skills.ts";
 
-type AgentRecord = typeof agents.$inferSelect;
-
-/** Resource loading runs once at session open and was never cancellable. */
 const ctx = BACKGROUND_CONTEXT;
 type ContextFile = { path: string; content: string };
 type ContextDiagnostic = {
@@ -23,7 +20,6 @@ type ContextDiagnostic = {
   message: string;
   path: string;
 };
-
 export type AgentResources = {
   skills: Skill[];
   promptTemplates: PromptTemplate[];
@@ -31,45 +27,30 @@ export type AgentResources = {
   diagnostics: Array<SkillDiagnostic | PromptTemplateDiagnostic | ContextDiagnostic>;
 };
 
-/** Workspace resources use agent authority; built-ins come from the application bundle. */
+const sortByName = <T extends { name: string }>(items: T[]) =>
+  [...items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
 export async function loadAgentResources(
-  agent: AgentRecord,
+  agent: typeof agents.$inferSelect,
   env: ExecutionEnv,
 ): Promise<AgentResources> {
   const cwd = env.cwd;
-  const [skillResult, promptResult, contextResult, builtins] = await Promise.all([
+  const [skillRes, promptRes, contextRes, builtins] = await Promise.all([
     loadSkills(env, resolve(cwd, ".agents", "skills"), ctx),
     loadPromptTemplates(env, resolve(cwd, ".pi", "prompts"), ctx),
     loadWorkspaceContext(env, cwd),
     loadBuiltinSkills(agent),
   ]);
   return {
-    // Sorted, because both of these reach the system prompt and Pi discovers
-    // them with `readdirSync` and no ordering of its own. Directory order is
-    // usually stable on one filesystem, but nothing promises it -- and an order
-    // that shifts silently invalidates the cached prompt prefix for the whole
-    // session, which costs far more than the sort.
-    // Carmel's workflow wins a name collision with a workspace copy of upstream.
+    // Stable sort keeps the cached prompt prefix deterministic; built-ins win name collisions.
     skills: sortByName([
-      ...skillResult.skills.filter(
-        (skill) => !builtins.some((builtin) => builtin.name === skill.name),
-      ),
+      ...skillRes.skills.filter((s) => !builtins.some((b) => b.name === s.name)),
       ...builtins,
     ]),
-    promptTemplates: sortByName(promptResult.promptTemplates),
-    contextFiles: contextResult.contextFiles,
-    diagnostics: [
-      ...skillResult.diagnostics,
-      ...promptResult.diagnostics,
-      ...contextResult.diagnostics,
-    ],
+    promptTemplates: sortByName(promptRes.promptTemplates),
+    contextFiles: contextRes.contextFiles,
+    diagnostics: [...skillRes.diagnostics, ...promptRes.diagnostics, ...contextRes.diagnostics],
   };
-}
-
-function sortByName<T extends { name: string }>(items: T[]): T[] {
-  return [...items].sort((left, right) =>
-    left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
-  );
 }
 
 async function loadWorkspaceContext(
@@ -81,14 +62,13 @@ async function loadWorkspaceContext(
     const path = resolve(cwd, name);
     const info = await env.fileInfo(path, ctx);
     if (!info.ok) {
-      if (info.error.code !== "not_found") {
+      if (info.error.code !== "not_found")
         diagnostics.push({
           type: "warning",
           code: "file_info_failed",
           message: info.error.message,
           path,
         });
-      }
       continue;
     }
     const content = await env.readTextFile(path, ctx);

@@ -20,22 +20,12 @@ export type SandboxExecOptions = {
   onStderr?: (chunk: string) => void;
   signal?: AbortSignal;
   timeout?: number;
-  /** Lowest precedence: the workspace `.env`, `env`, and secrets all override it. */
   defaults?: Record<string, string>;
-  /** The agent working folder whose `.env` the command loads. */
   dotEnvDir?: string;
   env?: Record<string, string>;
 };
 
-/**
- * Tags every process a command starts, so stopping it can find the whole tree
- * -- backgrounded and `nohup`ed children included -- without touching what
- * other agents sharing the runner are doing.
- */
 const execMarker = "CARMEL_EXEC_ID";
-
-// Repeated because a process can fork between one /proc scan and the next.
-// Exits 1 if anything is still alive after the last pass.
 const killExecScript = `for pass in 1 2 3 4 5; do
   found=
   for proc in /proc/[0-9]*; do
@@ -54,13 +44,8 @@ export async function execSandboxCommand(
   options: SandboxExecOptions,
 ) {
   if (!isSandboxConfigured()) throw new Error(sandboxUnavailableMessage());
-  // Read per exec rather than per container: containers are long-lived and
-  // reused, so baking secrets into the container's Env at creation would both
-  // pin a stale value until the reaper came round and put it in `inspect`
-  // output. This way a rotated secret takes effect on the next command.
+  // Read secrets & .env per exec so rotations/edits apply without restarting the runner.
   const secrets = readEnvironmentSecretEnv(environment.id, options.sessionId);
-  // Same reasoning for the workspace `.env`: editing it takes effect on the
-  // next command, with no container restart.
   const dotEnv = options.dotEnvDir ? readWorkspaceDotEnv(options.dotEnvDir) : {};
   const containerId = await ensureEnvironmentContainer(environment);
   const workingDir = toContainerWorkdir(environment, cwd);
@@ -70,12 +55,10 @@ export async function execSandboxCommand(
     ? ["timeout", "--signal=KILL", String(Math.ceil(options.timeout!)), "bash", "-lc", command]
     : ["bash", "-lc", command];
 
-  // One redactor per stream: they share no ordering, and a single held-back
-  // tail would interleave stdout and stderr into each other.
   const stdoutRedactor = createSecretRedactor(secrets);
   const stderrRedactor = createSecretRedactor(secrets);
-  const emit = (callback: ((chunk: string) => void) | undefined, text: string) => {
-    if (text) callback?.(text);
+  const emit = (cb: ((chunk: string) => void) | undefined, text: string) => {
+    if (text) cb?.(text);
   };
 
   let timedOut = false;
@@ -108,25 +91,17 @@ export async function execSandboxCommand(
       },
     );
 
-    if (hasTimeout && (timedOut || exitCode === 124 || exitCode === 137)) {
+    if (hasTimeout && (timedOut || exitCode === 124 || exitCode === 137))
       throw new Error(`timeout:${options.timeout}`);
-    }
     return { exitCode };
   } finally {
     if (backstop) clearTimeout(backstop);
     options.signal?.removeEventListener("abort", onAbort);
-    // Always flush, including on the timeout and abort paths: whatever the
-    // redactor is holding is real output the caller would otherwise never see.
     emit(options.onStdout, stdoutRedactor.flush());
     emit(options.onStderr, stderrRedactor.flush());
   }
 }
 
-/**
- * Stop one command's processes and leave the runner alone: other agents in the
- * environment, terminals, and the browser keep running. Only if that cannot be
- * confirmed is the whole runner removed, as the last way to stop the command.
- */
 async function killSandboxExec(environmentId: string, containerId: string, execId: string) {
   try {
     const { exitCode } = await execInContainer(
@@ -141,14 +116,7 @@ async function killSandboxExec(environmentId: string, containerId: string, execI
   await killEnvironmentContainer(environmentId).catch(() => {});
 }
 
-// Never inherit the server process environment into a container.
-// PATH here is only a floor: commands run through `bash -lc`, and Debian's
-// /etc/profile unconditionally reassigns PATH. Per-agent bin directories under
-// $HOME are prepended by /etc/profile.d/carmel-home.sh in the runner image.
-//
-// Environment secrets are applied last, so a caller-supplied `env` -- or the
-// workspace `.env` folded into it -- cannot shadow a configured credential with
-// a value of its own choosing.
+// Never inherit server env; apply secrets last so overrides/.env cannot shadow credentials.
 export function sandboxEnv(
   overrides?: Record<string, string>,
   secrets: ReadonlyArray<{ name: string; value: string }> = [],

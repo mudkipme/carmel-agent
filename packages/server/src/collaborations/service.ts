@@ -1,5 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { CollaborationConnection, IssueCreateCommand } from "@carmel-agent/shared";
+import type {
+  AgentRunResult,
+  CollaborationConnection,
+  IssueCreateCommand,
+} from "@carmel-agent/shared";
 import { db } from "../db/index.ts";
 import {
   sessions,
@@ -22,21 +26,17 @@ import { resolveRunModel } from "../services/model-context.ts";
 import { sessionHome } from "../services/agent-homes.ts";
 import { prepareSessionRun } from "../services/session-launch.ts";
 import { startDetachedAgentRun } from "../runtime/agent-runtime.ts";
-import {
-  abortAgentRun,
-  getActiveAgentRunForSessionId,
-  onRunFinished,
-} from "../runtime/run-stream.ts";
+import { getActiveAgentRunForSessionId, onRunFinished } from "../runtime/run-stream.ts";
 import { readSessionMessages } from "../services/session-store.ts";
 import { publishHomeEvent } from "../services/home-events.ts";
-import { errorMessage } from "../errors.ts";
+import { errorMessage, HttpError } from "../errors.ts";
 import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import {
   assertReceiverAccess,
   authorizeCollaboration,
+  cancelCollaborationRow,
   cancelSourceCollaborations as cancelSourceCollaborationsWith,
   collaborationDenied as denied,
-  CollaborationError,
   listCollaborators,
   readCollaborators,
   receiverCollaboration,
@@ -48,7 +48,6 @@ import {
 export {
   assertReceiverAccess,
   authorizeCollaboration,
-  CollaborationError,
   listCollaborators,
   readCollaborators,
   receiverCollaboration,
@@ -56,19 +55,29 @@ export {
   type CollaborationOwner,
 };
 
-export function readConnections(userId: string, agentId: string) {
+const getCollab = (cid: string) =>
+  db.select().from(collaborations).where(eq(collaborations.id, cid)).get();
+const getIssue = (iid: string) => db.select().from(issues).where(eq(issues.id, iid)).get();
+const patchCollab = (cid: string, patch: Partial<typeof collaborations.$inferInsert>) =>
+  db.update(collaborations).set(patch).where(eq(collaborations.id, cid)).run();
+const addExchange = (collaborationId: string, agentId: string, text: string, delivered = false) =>
+  db
+    .insert(messages)
+    .values({ id: id("exchange"), collaborationId, agentId, text, delivered, createdAt: now() })
+    .run();
+const capFor = (row: Collaboration): "consult" | "createTask" =>
+  row.kind === "consult" ? "consult" : "createTask";
+
+export function readConnections(userId: string, agentId: string): CollaborationConnection[] {
   if (readVisibleAgent(userId, agentId)?.ownerUserId !== userId) throw denied();
   return db
     .select()
     .from(connections)
     .where(and(eq(connections.agentId, agentId), eq(connections.direction, "outgoing")))
     .all()
-    .map(({ peerAgentId, capabilities }): CollaborationConnection => ({
-      peerAgentId,
-      direction: "outgoing",
-      capabilities,
-    }));
+    .map(({ peerAgentId, capabilities }) => ({ peerAgentId, direction: "outgoing", capabilities }));
 }
+
 export function saveConnection(userId: string, agentId: string, input: CollaborationConnection) {
   if (
     readVisibleAgent(userId, agentId)?.ownerUserId !== userId ||
@@ -85,29 +94,21 @@ export function saveConnection(userId: string, agentId: string, input: Collabora
     .run();
   return readConnections(userId, agentId);
 }
+
 export function readCollaboration(owner: CollaborationOwner, collaborationId: string) {
-  const row = db.select().from(collaborations).where(eq(collaborations.id, collaborationId)).get();
-  if (
-    !row ||
-    row.userId !== owner.userId ||
-    !(
-      (row.sourceAgentId === owner.agentId && row.sourceSessionId === owner.sessionId) ||
-      (row.targetAgentId === owner.agentId &&
-        receiverCollaboration(
-          owner.sessionId,
-          db.select().from(sessions).where(eq(sessions.id, owner.sessionId)).get()?.issueId,
-        )?.id === row.id)
-    )
-  )
-    throw denied();
-  authorizeCollaboration(
-    row.userId,
-    row.sourceAgentId,
-    row.targetAgentId,
-    row.kind === "consult" ? "consult" : "createTask",
-  );
+  const row = getCollab(collaborationId);
+  const isSource = row?.sourceAgentId === owner.agentId && row.sourceSessionId === owner.sessionId;
+  const isTarget =
+    row?.targetAgentId === owner.agentId &&
+    receiverCollaboration(
+      owner.sessionId,
+      db.select().from(sessions).where(eq(sessions.id, owner.sessionId)).get()?.issueId,
+    )?.id === row.id;
+  if (!row || row.userId !== owner.userId || (!isSource && !isTarget)) throw denied();
+  authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, capFor(row));
   return row;
 }
+
 export function collaborationView(owner: CollaborationOwner, collaborationId: string) {
   const row = readCollaboration(owner, collaborationId);
   return {
@@ -121,6 +122,7 @@ export function collaborationView(owner: CollaborationOwner, collaborationId: st
         : undefined,
   };
 }
+
 export function createCollaboration(
   owner: CollaborationOwner,
   target: string,
@@ -149,8 +151,9 @@ export function createCollaboration(
     )
     .all();
   if (outstanding.length >= 4)
-    throw new CollaborationError(
+    throw new HttpError(
       "Collect or cancel outstanding collaborations before starting more (maximum four).",
+      403,
     );
   const collaborationId = id("collaboration");
   let queuedTargetIssueId: string | undefined;
@@ -174,128 +177,88 @@ export function createCollaboration(
         createdAt: now(),
       })
       .run();
-    db.insert(messages)
-      .values({
-        id: id("exchange"),
-        collaborationId,
-        agentId: owner.agentId,
-        text: request,
-        createdAt: now(),
-      })
-      .run();
-    if (targetIssue) {
-      db.update(issues).set({ collaborationId }).where(eq(issues.id, targetIssue.id)).run();
+    addExchange(collaborationId, owner.agentId, request);
+    if (!targetIssue) return;
+    db.update(issues).set({ collaborationId }).where(eq(issues.id, targetIssue.id)).run();
+    addIssueNote(
+      owner.userId,
+      target,
+      targetIssue.id,
+      `Requested by [${readVisibleAgent(owner.userId, owner.agentId)!.name}](/agents/${owner.agentId}/${source.issueId ? `tasks/${source.issueId}` : `sessions/${source.id}`})`,
+    );
+    if (source.issueId)
       addIssueNote(
         owner.userId,
-        target,
-        targetIssue.id,
-        `Requested by [${readVisibleAgent(owner.userId, owner.agentId)!.name}](/agents/${owner.agentId}/${source.issueId ? `tasks/${source.issueId}` : `sessions/${source.id}`})`,
+        owner.agentId,
+        source.issueId,
+        `Delegated to [${readVisibleAgent(owner.userId, target)!.name}](/agents/${target}/tasks/${targetIssue.id})`,
       );
-      if (source.issueId)
-        addIssueNote(
-          owner.userId,
-          owner.agentId,
-          source.issueId,
-          `Delegated to [${readVisibleAgent(owner.userId, target)!.name}](/agents/${target}/tasks/${targetIssue.id})`,
-        );
-    }
-    if (targetIssue && task?.queue) queuedTargetIssueId = targetIssue.id;
+    if (task?.queue) queuedTargetIssueId = targetIssue.id;
   });
   if (queuedTargetIssueId)
     void runIssue(owner.userId, target, queuedTargetIssueId, {}).catch(() => {});
   return collaborationView(owner, collaborationId);
 }
+
 export async function sendCollaborationMessage(
   owner: CollaborationOwner,
   collaborationId: string,
   text: string,
 ) {
   const row = readCollaboration(owner, collaborationId);
-  if (row.status === "cancelled") throw new CollaborationError("This collaboration was cancelled.");
-  if (owner.agentId === row.sourceAgentId && row.kind === "task")
+  if (row.status === "cancelled") throw new HttpError("This collaboration was cancelled.", 403);
+  const fromSource = owner.agentId === row.sourceAgentId;
+  if (fromSource && row.kind === "task")
     authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, "queueTask");
-  if (owner.agentId === row.sourceAgentId && row.kind === "consult" && row.status === "working")
-    throw new CollaborationError(
-      "Wait for the current consultation to finish before following up.",
-    );
-  db.insert(messages)
-    .values({ id: id("exchange"), collaborationId, agentId: owner.agentId, text, createdAt: now() })
-    .run();
-  if (owner.agentId === row.sourceAgentId) {
-    if (row.kind === "consult") {
-      if (row.status === "working")
-        throw new CollaborationError(
-          "Wait for the current consultation to finish before following up.",
-        );
-      db.update(collaborations)
-        .set({ request: text, answer: null, status: "queued", deliveredKey: null })
-        .where(eq(collaborations.id, row.id))
-        .run();
-    } else if (row.targetIssueId) {
-      const issue = db.select().from(issues).where(eq(issues.id, row.targetIssueId)).get();
-      if (issue?.status === "in_progress")
-        await sendIssueUpdate(row.userId, row.targetAgentId, issue.id, text);
-      else if (issue && !["done", "cancelled"].includes(issue.status)) {
-        authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, "queueTask");
-        db.update(collaborations)
-          .set({ status: "queued", answer: null })
-          .where(eq(collaborations.id, row.id))
-          .run();
-        if (issue.status === "queued") addIssueNote(row.userId, row.targetAgentId, issue.id, text);
-        else await runIssue(row.userId, row.targetAgentId, issue.id, { instructions: text });
-      }
+  if (fromSource && row.kind === "consult" && row.status === "working")
+    throw new HttpError("Wait for the current consultation to finish before following up.", 403);
+  addExchange(collaborationId, owner.agentId, text);
+  if (!fromSource) patchCollab(row.id, { answer: text });
+  else if (row.kind === "consult")
+    patchCollab(row.id, { request: text, answer: null, status: "queued", deliveredKey: null });
+  else if (row.targetIssueId) {
+    const issue = getIssue(row.targetIssueId);
+    if (issue?.status === "in_progress")
+      await sendIssueUpdate(row.userId, row.targetAgentId, issue.id, text);
+    else if (issue && !["done", "cancelled"].includes(issue.status)) {
+      patchCollab(row.id, { status: "queued", answer: null });
+      if (issue.status === "queued") addIssueNote(row.userId, row.targetAgentId, issue.id, text);
+      else await runIssue(row.userId, row.targetAgentId, issue.id, { instructions: text });
     }
-  } else {
-    db.update(collaborations).set({ answer: text }).where(eq(collaborations.id, row.id)).run();
   }
   return collaborationView(owner, row.id);
 }
+
 export function cancelCollaboration(owner: CollaborationOwner, collaborationId: string) {
-  const row = readCollaboration(owner, collaborationId);
-  db.update(collaborations)
-    .set({ status: "cancelled", waiting: false })
-    .where(eq(collaborations.id, row.id))
-    .run();
-  if (row.targetIssueId) {
-    const target = db.select().from(issues).where(eq(issues.id, row.targetIssueId)).get();
-    if (target && !["in_review", "done", "cancelled"].includes(target.status))
-      cancelIssue(row.userId, row.targetAgentId, row.targetIssueId);
-  }
-  if (row.targetSessionId) {
-    const run = getActiveAgentRunForSessionId(row.targetSessionId);
-    if (run) abortAgentRun(row.userId, run.runId);
-  }
+  cancelCollaborationRow(readCollaboration(owner, collaborationId), cancelIssue);
   return { cancelled: true };
 }
+
 export function waitForCollaboration(owner: CollaborationOwner, collaborationId: string) {
   const row = readCollaboration(owner, collaborationId);
   if (row.sourceAgentId !== owner.agentId) throw denied();
   if (["answered", "failed", "cancelled"].includes(row.status)) {
-    db.update(collaborations).set({ waiting: false }).where(eq(collaborations.id, row.id)).run();
+    patchCollab(row.id, { waiting: false });
     return { ...collaborationView(owner, row.id), waiting: false as const };
   }
   db.transaction(() => {
-    db.update(collaborations).set({ waiting: true }).where(eq(collaborations.id, row.id)).run();
-    if (row.sourceIssueId) {
-      const summary = `Waiting for ${readVisibleAgent(row.userId, row.targetAgentId)!.name}.`;
-      db.update(issues)
-        .set({ verdict: "waiting", verdictSummary: summary })
-        .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "in_progress")))
-        .run();
-      db.update(issueAttempts)
-        .set({
-          summary,
-          evidence: "The collaboration reply will continue this task automatically.",
-        })
-        .where(
-          and(
-            eq(issueAttempts.issueId, row.sourceIssueId),
-            eq(issueAttempts.sessionId, owner.sessionId),
-            eq(issueAttempts.outcome, "running"),
-          ),
-        )
-        .run();
-    }
+    patchCollab(row.id, { waiting: true });
+    if (!row.sourceIssueId) return;
+    const summary = `Waiting for ${readVisibleAgent(row.userId, row.targetAgentId)!.name}.`;
+    db.update(issues)
+      .set({ verdict: "waiting", verdictSummary: summary })
+      .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "in_progress")))
+      .run();
+    db.update(issueAttempts)
+      .set({ summary, evidence: "The collaboration reply will continue this task automatically." })
+      .where(
+        and(
+          eq(issueAttempts.issueId, row.sourceIssueId),
+          eq(issueAttempts.sessionId, owner.sessionId),
+          eq(issueAttempts.outcome, "running"),
+        ),
+      )
+      .run();
   });
   return {
     id: row.id,
@@ -304,16 +267,16 @@ export function waitForCollaboration(owner: CollaborationOwner, collaborationId:
       "This run has yielded. The reply will be pushed and resume this conversation automatically. Do not poll or sleep.",
   };
 }
-export function cancelSourceCollaborations(sessionId: string) {
+
+export const cancelSourceCollaborations = (sessionId: string) =>
   cancelSourceCollaborationsWith(sessionId, cancelIssue);
-}
 
 let dispatcherLoop: WakeLoop | undefined;
-let pumping = false;
 const consultationSettlements = new Set<Promise<void>>();
-export async function drainCollaborationResults() {
+export const drainCollaborationResults = async () => {
   await Promise.allSettled(consultationSettlements);
-}
+};
+
 export function startCollaborationDispatcher() {
   if (dispatcherLoop) return;
   db.update(collaborations)
@@ -327,125 +290,105 @@ export function startCollaborationDispatcher() {
     topics: ["issues", "sessions"],
     sweepMs: 60_000,
     run: () => dispatchCollaborations(),
-    onError: (error) => console.warn("Collaboration delivery failed:", errorMessage(error)),
+    onError: (e) => console.warn("Collaboration delivery failed:", errorMessage(e)),
   });
 }
+
 export function stopCollaborationDispatcher() {
   dispatcherLoop?.stop();
   dispatcherLoop = undefined;
 }
+
 export async function dispatchCollaborations() {
-  if (pumping) return;
-  pumping = true;
-  try {
-    for (const row of db
-      .select()
-      .from(collaborations)
-      .where(inArray(collaborations.status, ["queued", "working", "answered", "failed"]))
-      .all()) {
-      try {
-        for (const message of db
+  for (const row of db
+    .select()
+    .from(collaborations)
+    .where(inArray(collaborations.status, ["queued", "working", "answered", "failed"]))
+    .all()) {
+    const settle = async (answer: string, status: "answered" | "failed", key: string) => {
+      if (row.deliveredKey === key) return;
+      patchCollab(row.id, { answer, status });
+      await deliver(row, answer, key);
+    };
+    try {
+      for (const m of db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.collaborationId, row.id),
+            eq(messages.agentId, row.targetAgentId),
+            eq(messages.delivered, false),
+          ),
+        )
+        .all()) {
+        if (await deliver(row, m.text, `exchange:${m.id}`, false))
+          db.update(messages).set({ delivered: true }).where(eq(messages.id, m.id)).run();
+      }
+      if (row.kind === "consult" && row.status === "queued") await launchConsultation(row);
+      if (row.kind === "task" && !row.targetIssueId)
+        throw new HttpError("The delegated task was deleted.", 403);
+      if (row.kind === "task" && row.targetIssueId) {
+        const issue = getIssue(row.targetIssueId);
+        const attempt = db
           .select()
-          .from(messages)
-          .where(
-            and(
-              eq(messages.collaborationId, row.id),
-              eq(messages.agentId, row.targetAgentId),
-              eq(messages.delivered, false),
-            ),
+          .from(issueAttempts)
+          .where(eq(issueAttempts.issueId, row.targetIssueId))
+          .all()
+          .at(-1);
+        if (issue?.status === "cancelled" && !attempt)
+          await settle(
+            "The delegated task was cancelled before it started.",
+            "failed",
+            `cancelled:${row.id}`,
+          );
+        else if (
+          issue &&
+          attempt?.finishedAt &&
+          ["in_review", "needs_input", "blocked", "done", "cancelled", "backlog"].includes(
+            issue.status,
           )
-          .all()) {
-          if (await deliver(row, message.text, `exchange:${message.id}`, false))
-            db.update(messages).set({ delivered: true }).where(eq(messages.id, message.id)).run();
-        }
-        if (row.kind === "consult" && row.status === "queued") await launchConsultation(row);
-        if (row.kind === "task" && !row.targetIssueId)
-          throw new CollaborationError("The delegated task was deleted.");
-        if (row.kind === "task" && row.targetIssueId) {
-          const issue = db.select().from(issues).where(eq(issues.id, row.targetIssueId)).get();
-          const attempt = db
-            .select()
-            .from(issueAttempts)
-            .where(eq(issueAttempts.issueId, row.targetIssueId))
-            .all()
-            .at(-1);
-          // A cancelled task may never have had an attempt. The source is still waiting for
-          // an answer, so settle it here rather than leaving the collaboration queued forever.
-          if (issue?.status === "cancelled" && !attempt) {
-            const answer = "The delegated task was cancelled before it started.";
-            const key = `cancelled:${row.id}`;
-            if (row.deliveredKey !== key) {
-              db.update(collaborations)
-                .set({ answer, status: "failed" })
-                .where(eq(collaborations.id, row.id))
-                .run();
-              await deliver(row, answer, key);
-            }
-          } else if (
-            issue &&
-            attempt?.finishedAt &&
-            ["in_review", "needs_input", "blocked", "done", "cancelled", "backlog"].includes(
-              issue.status,
-            )
-          ) {
-            const answer = [attempt.summary, attempt.evidence].filter(Boolean).join("\n\n");
-            const key = attempt.id;
-            if (row.deliveredKey !== key) {
-              db.update(collaborations)
-                .set({ answer, status: attempt.outcome === "succeeded" ? "answered" : "failed" })
-                .where(eq(collaborations.id, row.id))
-                .run();
-              await deliver(row, answer, key);
-            }
-          }
-        } else if (["answered", "failed"].includes(row.status) && !row.deliveredKey)
-          await deliver(row, row.answer ?? "No answer.", `${row.id}:${row.targetSessionId}`);
-      } catch (error) {
-        const answer = errorMessage(error);
-        db.update(collaborations)
-          .set({ status: "failed", answer })
-          .where(eq(collaborations.id, row.id))
-          .run();
-        try {
-          await deliver(row, answer, `failure:${row.id}`);
-        } catch {
-          db.update(collaborations)
-            .set({ waiting: false })
-            .where(eq(collaborations.id, row.id))
+        )
+          await settle(
+            [attempt.summary, attempt.evidence].filter(Boolean).join("\n\n"),
+            attempt.outcome === "succeeded" ? "answered" : "failed",
+            attempt.id,
+          );
+      } else if (["answered", "failed"].includes(row.status) && !row.deliveredKey)
+        await deliver(row, row.answer ?? "No answer.", `${row.id}:${row.targetSessionId}`);
+    } catch (error) {
+      const answer = errorMessage(error);
+      patchCollab(row.id, { status: "failed", answer });
+      try {
+        await deliver(row, answer, `failure:${row.id}`);
+      } catch {
+        patchCollab(row.id, { waiting: false });
+        if (row.sourceIssueId)
+          db.update(issues)
+            .set({ status: "needs_input", updatedAt: now() })
+            .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "waiting")))
             .run();
-          if (row.sourceIssueId) {
-            db.update(issues)
-              .set({ status: "needs_input", updatedAt: now() })
-              .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "waiting")))
-              .run();
-          }
-        }
       }
     }
-  } finally {
-    pumping = false;
   }
 }
+
 async function launchConsultation(row: Collaboration) {
   authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, "consult");
-  const agent = readVisibleAgent(row.userId, row.targetAgentId)!;
   const prepared = await prepareSessionRun({
-    agent,
+    agent: readVisibleAgent(row.userId, row.targetAgentId)!,
     userId: row.userId,
     session: { title: "Agent consultation" },
   });
-  if (!prepared.ok) throw new CollaborationError("The target agent's model is unavailable.");
-  db.update(collaborations)
-    .set({ targetSessionId: prepared.value.session.id, status: "working" })
-    .where(eq(collaborations.id, row.id))
-    .run();
+  if (!prepared.ok) throw new HttpError("The target agent's model is unavailable.", 403);
+  patchCollab(row.id, { targetSessionId: prepared.value.session.id, status: "working" });
   const exchange = db
     .select()
     .from(messages)
     .where(eq(messages.collaborationId, row.id))
     .all()
     .slice(-20)
-    .map((message) => `${message.agentId}: ${message.text}`)
+    .map((m) => `${m.agentId}: ${m.text}`)
     .join("\n");
   db.update(sessions)
     .set({ collaborationId: row.id })
@@ -458,81 +401,58 @@ async function launchConsultation(row: Collaboration) {
     },
   });
   onRunFinished(run, (result) => {
-    const job = finishConsultation(row, prepared.value.session.id, result).catch((error) => {
-      db.update(collaborations)
-        .set({ status: "failed", answer: errorMessage(error) })
-        .where(eq(collaborations.id, row.id))
-        .run();
+    const job = finishConsultation(row, prepared.value.session.id, result).catch((e) => {
+      patchCollab(row.id, { status: "failed", answer: errorMessage(e) });
     });
     consultationSettlements.add(job);
     void job.finally(() => consultationSettlements.delete(job));
   });
 }
-async function finishConsultation(
-  row: Collaboration,
-  sessionId: string,
-  result: import("@carmel-agent/shared").AgentRunResult,
-) {
-  const current = db.select().from(collaborations).where(eq(collaborations.id, row.id)).get();
+
+async function finishConsultation(row: Collaboration, sessionId: string, result: AgentRunResult) {
+  const current = getCollab(row.id);
   if (!current || current.status === "cancelled") return;
   let answer = result.detail ?? "The consultation failed.";
   if (result.outcome === "succeeded") {
     const final = (await readSessionMessages(sessionId))
-      .filter((message) => message.role === "assistant")
+      .filter((m) => m.role === "assistant")
       .at(-1);
     if (final)
       answer =
         typeof final.content === "string"
           ? final.content
           : final.content
-              .filter((part) => part.type === "text")
-              .map((part) => part.text)
+              .filter((p) => p.type === "text")
+              .map((p) => p.text)
               .join("\n");
   }
   answer = answer.slice(0, 16000);
-  db.insert(messages)
-    .values({
-      id: id("exchange"),
-      collaborationId: row.id,
-      agentId: row.targetAgentId,
-      text: answer,
-      delivered: true,
-      createdAt: now(),
-    })
-    .run();
-  db.update(collaborations)
-    .set({
-      answer,
-      deliveredKey: null,
-      status: result.outcome === "succeeded" ? "answered" : "failed",
-    })
-    .where(eq(collaborations.id, row.id))
-    .run();
+  addExchange(row.id, row.targetAgentId, answer, true);
+  patchCollab(row.id, {
+    answer,
+    deliveredKey: null,
+    status: result.outcome === "succeeded" ? "answered" : "failed",
+  });
 }
+
 async function deliver(row: Collaboration, answer: string, key: string, final = true) {
-  row = db.select().from(collaborations).where(eq(collaborations.id, row.id)).get()!;
+  row = getCollab(row.id)!;
   if (!row || row.status === "cancelled") return false;
   if (final && row.deliveredKey === key) return true;
-  authorizeCollaboration(
-    row.userId,
-    row.sourceAgentId,
-    row.targetAgentId,
-    row.kind === "consult" ? "consult" : "createTask",
-  );
+  authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, capFor(row));
   const targetName = readVisibleAgent(row.userId, row.targetAgentId)!.name;
   const text = `${targetName} replied:\n${answer.slice(0, 16000)}${row.targetIssueId ? `\nTask: /agents/${row.targetAgentId}/tasks/${row.targetIssueId}. Reported results still require human acceptance.` : ""}`;
+  const markDelivered = () =>
+    patchCollab(row.id, { ...(final ? { deliveredKey: key } : {}), waiting: false });
   if (row.sourceIssueId) {
-    const parent = db.select().from(issues).where(eq(issues.id, row.sourceIssueId)).get();
+    const parent = getIssue(row.sourceIssueId);
     if (parent && !["done", "cancelled"].includes(parent.status)) {
       if (row.waiting && parent.status === "in_progress") return false;
       let resumeParent = false;
       db.transaction(() => {
         addIssueNote(row.userId, row.sourceAgentId, parent.id, text);
         resumeParent = Boolean(row.waiting && parent.status === "waiting");
-        db.update(collaborations)
-          .set({ ...(final ? { deliveredKey: key } : {}), waiting: false })
-          .where(eq(collaborations.id, row.id))
-          .run();
+        markDelivered();
       });
       if (resumeParent)
         void runIssue(row.userId, row.sourceAgentId, parent.id, { instructions: text }).catch(
@@ -546,7 +466,7 @@ async function deliver(row: Collaboration, answer: string, key: string, final = 
     const agent = readVisibleAgent(row.userId, row.sourceAgentId);
     if (!session || !agent) return false;
     const model = await resolveRunModel(row.userId, session.modelRefId, session.thinkingLevel);
-    if (!model.ok) throw new CollaborationError("The requesting agent model is unavailable.");
+    if (!model.ok) throw new HttpError("The requesting agent model is unavailable.", 403);
     startDetachedAgentRun({
       agent,
       session,
@@ -569,9 +489,6 @@ async function deliver(row: Collaboration, answer: string, key: string, final = 
       },
     });
   }
-  db.update(collaborations)
-    .set({ ...(final ? { deliveredKey: key } : {}), waiting: false })
-    .where(eq(collaborations.id, row.id))
-    .run();
+  markDelivered();
   return true;
 }

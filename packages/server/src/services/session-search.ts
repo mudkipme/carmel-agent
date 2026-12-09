@@ -1,73 +1,65 @@
 import type { SessionSearchResult } from "@carmel-agent/shared";
-import { and, desc, eq, gte, ne, or } from "drizzle-orm";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Cursor } from "@earendil-works/pi-durable";
-import { db, sqlite } from "../db/index.ts";
-import { agents, issueAttempts, issues, sessions } from "../db/schema.ts";
+import { sqlite } from "../db/index.ts";
 import { errorMessage } from "../errors.ts";
+import * as TS from "../text-search.ts";
+import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import { readVisibleAgent } from "./agent-access.ts";
 import {
   displayEntries,
-  SessionEntryNotFoundError,
-  withPiSession,
   resolveEntryId,
+  SessionEntryNotFoundError,
+  textFromContent,
+  withPiSession,
 } from "./pi-session-storage.ts";
-import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
-import {
-  extractLiteralAnchors,
-  extractSearchTerms,
-  hasCjk,
-  matchesLiteralAnchors,
-  queryEffectiveLength,
-  sameSearchWord,
-} from "../text-search.ts";
 
 export const RECENT_WORK_WINDOW_MS = 48 * 3_600_000;
 export const RECENT_WORK_MAX_LINES = 10;
 export const RECENT_WORK_MAX_CHARS = 1_400;
+export type SessionSearchOptions = {
+  since?: string;
+  until?: string;
+  excludeSessionId?: string;
+  beforeSeqBySession?: ReadonlyMap<string, number>;
+  limit?: number;
+};
 
-function requireSession(userId: string, agentId: string, sessionId: string) {
-  if (!readVisibleAgent(userId, agentId)) throw new Error("Agent not found.");
-  const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  if (!session || session.userId !== userId || session.agentId !== agentId)
-    throw new Error("Conversation not found.");
-  return session;
-}
+type SearchRow = {
+  sessionId: string;
+  entryId: string;
+  title: string;
+  text: string;
+  updatedAt: number;
+};
+type StaleRow = { id: string; revision: number; updatedAt: number; archivedAt: number | null };
 
-function textOf(entry: ReturnType<typeof displayEntries>[number]) {
-  if (
-    entry.type !== "message" ||
-    (entry.message.role !== "user" && entry.message.role !== "assistant")
-  )
-    return "";
-  const content = entry.message.content;
-  return typeof content === "string"
-    ? content
-    : content
-        .filter((part) => part.type === "text")
-        .map((part) => part.text)
-        .join("\n");
-}
-
-const BACKGROUND_INDEX_BATCH = 10;
-const QUERY_CATCHUP_LIMIT = 8;
+const SPAN_UNITS = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000 } as const;
 const inFlightIndexes = new Map<string, Promise<void>>();
 let indexerLoop: WakeLoop | undefined;
 let indexerBatch: Promise<unknown> | undefined;
 let indexerStopped = false;
 
-function indexedRevision(sessionId: string) {
-  const row = sqlite
-    .prepare("SELECT revision FROM session_search_state WHERE session_id = ?")
-    .get(sessionId) as { revision: number } | undefined;
-  return row?.revision;
-}
+const sqlAll = <T>(query: string, ...params: unknown[]) =>
+  sqlite.prepare(query).all(...params) as T[];
+const sqlGet = <T>(query: string, ...params: unknown[]) =>
+  sqlite.prepare(query).get(...params) as T | undefined;
+const sessionLink = (agentId: string, sessionId: string, entryId?: string | null) =>
+  `/agents/${agentId}/sessions/${sessionId}${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`;
+const textOf = (entry: ReturnType<typeof displayEntries>[number]) =>
+  entry.type === "message" && (entry.message.role === "user" || entry.message.role === "assistant")
+    ? textFromContent(entry.message.content, "\n")
+    : "";
+const indexedRevision = (sessionId: string) =>
+  sqlGet<{ revision: number }>(
+    "SELECT revision FROM session_search_state WHERE session_id = ?",
+    sessionId,
+  )?.revision;
 
 async function indexSession(sessionId: string, revision: number): Promise<void> {
   if (indexedRevision(sessionId) === revision) return;
-  const active = inFlightIndexes.get(sessionId);
-  if (active) {
-    await active;
+  if (inFlightIndexes.has(sessionId)) {
+    await inFlightIndexes.get(sessionId);
     if (indexedRevision(sessionId) === revision) return;
   }
   const task = (async () => {
@@ -75,8 +67,7 @@ async function indexSession(sessionId: string, revision: number): Promise<void> 
     const entries: Array<{ entryId: string; text: string }> = [];
     try {
       await withPiSession(sessionId, async (pi) => {
-        let cursor: Cursor | undefined;
-        do {
+        for (let cursor: Cursor | undefined; ;) {
           const page = await pi.conversation.entries(
             { order: "ascending" },
             250,
@@ -87,25 +78,20 @@ async function indexSession(sessionId: string, revision: number): Promise<void> 
             const text = textOf(entry);
             if (text) entries.push({ entryId: entry.id, text });
           }
-          cursor = page.next;
-        } while (cursor);
+          if (!(cursor = page.next)) break;
+        }
       });
     } catch (error) {
       if (error instanceof SessionEntryNotFoundError) return;
       throw error;
     }
     sqlite.transaction(() => {
-      const current = db
-        .select({ revision: sessions.revision })
-        .from(sessions)
-        .where(eq(sessions.id, sessionId))
-        .get();
-      if (!current) return;
+      if (!sqlGet("SELECT 1 FROM sessions WHERE id = ?", sessionId)) return;
       sqlite.prepare("DELETE FROM session_search WHERE session_id = ?").run(sessionId);
-      const insert = sqlite.prepare(
+      const ins = sqlite.prepare(
         "INSERT INTO session_search(session_id, entry_id, text) VALUES (?, ?, ?)",
       );
-      for (const entry of entries) insert.run(sessionId, entry.entryId, entry.text);
+      for (const e of entries) ins.run(sessionId, e.entryId, e.text);
       sqlite
         .prepare("INSERT OR REPLACE INTO session_search_state(session_id, revision) VALUES (?, ?)")
         .run(sessionId, revision);
@@ -118,27 +104,21 @@ async function indexSession(sessionId: string, revision: number): Promise<void> 
 }
 
 async function indexStaleSessionsBatch(): Promise<number | undefined> {
-  const stale = sqlite
-    .prepare(
-      `SELECT s.id, s.revision
-       FROM sessions s
-       LEFT JOIN session_search_state st ON st.session_id = s.id
-       WHERE st.revision IS NULL OR st.revision != s.revision
-       ORDER BY s.updated_at DESC
-       LIMIT ?`,
-    )
-    .all(BACKGROUND_INDEX_BATCH) as Array<{ id: string; revision: number }>;
+  const stale = sqlAll<{ id: string; revision: number }>(
+    `SELECT s.id, s.revision FROM sessions s LEFT JOIN session_search_state st ON st.session_id = s.id
+     WHERE st.revision IS NULL OR st.revision != s.revision ORDER BY s.updated_at DESC LIMIT 10`,
+  );
   let indexed = 0;
   for (const row of stale) {
     if (indexerStopped) return undefined;
     try {
       await indexSession(row.id, row.revision);
       indexed++;
-    } catch (error) {
-      console.warn(`Session search indexing failed for ${row.id}:`, errorMessage(error));
+    } catch (e) {
+      console.warn(`Session search indexing failed for ${row.id}:`, errorMessage(e));
     }
   }
-  return stale.length === BACKGROUND_INDEX_BATCH && indexed > 0 ? Date.now() + 50 : undefined;
+  return stale.length === 10 && indexed > 0 ? Date.now() + 50 : undefined;
 }
 
 export function startSessionSearchIndexer() {
@@ -152,10 +132,9 @@ export function startSessionSearchIndexer() {
       const batch = indexStaleSessionsBatch().finally(() => {
         if (indexerBatch === batch) indexerBatch = undefined;
       });
-      indexerBatch = batch;
-      return batch;
+      return (indexerBatch = batch);
     },
-    onError: (error) => console.warn("Session search indexer failed:", errorMessage(error)),
+    onError: (e) => console.warn("Session search indexer failed:", errorMessage(e)),
   });
 }
 
@@ -164,18 +143,16 @@ export function stopSessionSearchIndexer() {
   indexerLoop?.stop();
   indexerLoop = undefined;
 }
+export const drainSessionSearchIndexer = async () =>
+  void (await Promise.allSettled([indexerBatch, ...inFlightIndexes.values()]));
 
-export async function drainSessionSearchIndexer() {
-  await Promise.allSettled([indexerBatch, ...inFlightIndexes.values()]);
-}
-
-async function indexSessions(owned: (typeof sessions.$inferSelect)[]) {
-  const stale = owned.filter((session) => indexedRevision(session.id) !== session.revision);
+async function indexSessions(owned: Array<{ id: string; revision: number; updatedAt: number }>) {
+  const stale = owned.filter((s) => indexedRevision(s.id) !== s.revision);
   if (!stale.length) return;
   const targets = indexerLoop
-    ? [...stale].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, QUERY_CATCHUP_LIMIT)
+    ? [...stale].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8)
     : stale;
-  for (const session of targets) await indexSession(session.id, session.revision);
+  for (const s of targets) await indexSession(s.id, s.revision);
   if (indexerLoop && stale.length > targets.length) indexerLoop.wake();
 }
 
@@ -184,66 +161,39 @@ export function parseSessionTimeBound(
   endOfDay = false,
   nowMs = Date.now(),
 ): number | null {
-  if (!value) return null;
-  const text = value.trim().toLowerCase();
+  const text = value?.trim().toLowerCase();
   if (!text) return null;
   const span = /^(\d{1,4})\s*([mhdw])$/u.exec(text);
-  if (span) {
-    const amount = Number(span[1]);
-    const unit =
-      span[2] === "m"
-        ? 60_000
-        : span[2] === "h"
-          ? 3_600_000
-          : span[2] === "d"
-            ? 86_400_000
-            : 7 * 86_400_000;
-    return nowMs - amount * unit;
-  }
+  if (span) return nowMs - Number(span[1]) * SPAN_UNITS[span[2] as keyof typeof SPAN_UNITS];
+  const bound = (ms: number) => (endOfDay ? new Date(ms).setHours(23, 59, 59, 999) : ms);
   if (text === "today" || text === "yesterday") {
     const day = new Date(nowMs);
     day.setHours(0, 0, 0, 0);
     if (text === "yesterday") day.setDate(day.getDate() - 1);
-    if (endOfDay) day.setHours(23, 59, 59, 999);
-    return day.getTime();
+    return bound(day.getTime());
   }
   if (/^\d{12,}$/u.test(text)) return Number(text);
-  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/u.test(text);
-  const parsed = Date.parse(isDateOnly ? `${text}T00:00` : value.trim());
-  if (!Number.isFinite(parsed)) return null;
-  if (endOfDay && isDateOnly) {
-    const end = new Date(parsed);
-    end.setHours(23, 59, 59, 999);
-    return end.getTime();
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/u.test(text);
+  const parsed = Date.parse(dateOnly ? `${text}T00:00` : value!.trim());
+  return Number.isFinite(parsed) ? (dateOnly ? bound(parsed) : parsed) : null;
+}
+
+function ownedSessions(userId: string, agentId?: string) {
+  if (agentId) {
+    if (!readVisibleAgent(userId, agentId)) throw new Error("Agent not found.");
+    return sqlAll<StaleRow>(
+      `SELECT id, revision, updated_at AS updatedAt, archived_at AS archivedAt
+       FROM sessions WHERE user_id = ? AND agent_id = ? ORDER BY updated_at DESC, id`,
+      userId,
+      agentId,
+    );
   }
-  return parsed;
-}
-
-function ftsTermExpression(term: string) {
-  if (!/^[\p{L}\p{N}_-]+$/u.test(term)) return `"${term.replaceAll('"', "")}"`;
-  const stem =
-    term.length > 4 && term.endsWith("s") && !term.endsWith("ss") ? term.slice(0, -1) : term;
-  return stem.length >= 4 && /^\p{L}+$/u.test(stem) ? `"${stem}"*` : `"${term}"`;
-}
-
-function textMatchedTerms(text: string, terms: readonly string[]) {
-  const lower = text.normalize("NFKC").toLowerCase();
-  const words = lower.match(/[\p{L}\p{N}_-]{2,}/gu) ?? [];
-  let matched = 0;
-  for (const term of terms) {
-    if (hasCjk(term) || !/^[\p{L}\p{N}_-]+$/u.test(term)) {
-      if (lower.includes(term)) matched++;
-    } else if (words.some((word) => sameSearchWord(term, word)) || lower.includes(term)) {
-      matched++;
-    }
-  }
-  return matched;
-}
-
-function requiredSessionMatches(terms: readonly string[]) {
-  const cjkCount = terms.filter(hasCjk).length;
-  const wordCount = terms.length - cjkCount + Math.ceil(cjkCount / 2);
-  return wordCount >= 5 ? 2 : 1;
+  return sqlAll<StaleRow>(
+    `SELECT s.id, s.revision, s.updated_at AS updatedAt, s.archived_at AS archivedAt
+     FROM sessions s JOIN agents a ON a.id = s.agent_id
+     WHERE s.user_id = @userId AND (a.owner_user_id = @userId OR a.shared = 1)`,
+    { userId },
+  );
 }
 
 export async function searchGlobalSessions(
@@ -252,66 +202,37 @@ export async function searchGlobalSessions(
 ): Promise<SessionSearchResult[]> {
   const text = query.trim();
   if (!text) return [];
-  const owned = db
-    .select({ session: sessions })
-    .from(sessions)
-    .innerJoin(agents, eq(agents.id, sessions.agentId))
-    .where(
-      and(eq(sessions.userId, userId), or(eq(agents.ownerUserId, userId), eq(agents.shared, true))),
-    )
-    .all()
-    .map((row) => row.session);
-  await indexSessions(owned);
-  const matches = sqlite
-    .prepare(`WITH message_matches AS (
-        SELECT s.id AS sessionId, s.agent_id AS agentId, s.title,
-          f.entry_id AS entryId,
-          substr(f.text, max(1, instr(lower(f.text), lower(?)) - 80), max(280, length(?) + 80)) AS excerpt,
-          s.updated_at AS updatedAt,
-          row_number() OVER (
-            PARTITION BY f.text ORDER BY s.updated_at DESC, s.id, f.entry_id
-          ) AS duplicateIndex
-        FROM session_search f JOIN sessions s ON s.id = f.session_id
-          JOIN agents a ON a.id = s.agent_id
-        WHERE s.user_id = ? AND (a.owner_user_id = ? OR a.shared = 1)
-          AND instr(lower(f.text), lower(?)) > 0
-      )
-      SELECT s.id AS sessionId, s.agent_id AS agentId, s.title,
-        NULL AS entryId, '' AS excerpt, s.updated_at AS updatedAt, 0 AS kind
-      FROM sessions s JOIN agents a ON a.id = s.agent_id
-      WHERE s.user_id = ? AND (a.owner_user_id = ? OR a.shared = 1)
-        AND instr(lower(s.title), lower(?)) > 0
-      UNION ALL
-      SELECT sessionId, agentId, title, entryId, excerpt, updatedAt, 1 AS kind
-      FROM message_matches WHERE duplicateIndex = 1
-      ORDER BY kind, updatedAt DESC, sessionId, entryId LIMIT 50`)
-    .all(text, text, userId, userId, text, userId, userId, text) as Array<{
+  await indexSessions(ownedSessions(userId));
+  return sqlAll<{
     sessionId: string;
     agentId: string;
     title: string;
     entryId: string | null;
     excerpt: string;
-  }>;
-  return matches.map(({ sessionId, agentId, title, entryId, excerpt }) => ({
+  }>(
+    `WITH message_matches AS (
+       SELECT s.id AS sessionId, s.agent_id AS agentId, s.title, f.entry_id AS entryId,
+         substr(f.text, max(1, instr(lower(f.text), lower(@text)) - 80), max(280, length(@text) + 80)) AS excerpt,
+         s.updated_at AS updatedAt,
+         row_number() OVER (PARTITION BY f.text ORDER BY s.updated_at DESC, s.id, f.entry_id) AS dup
+       FROM session_search f JOIN sessions s ON s.id = f.session_id JOIN agents a ON a.id = s.agent_id
+       WHERE s.user_id = @userId AND (a.owner_user_id = @userId OR a.shared = 1) AND instr(lower(f.text), lower(@text)) > 0
+     )
+     SELECT s.id AS sessionId, s.agent_id AS agentId, s.title, NULL AS entryId, '' AS excerpt, s.updated_at AS updatedAt, 0 AS kind
+     FROM sessions s JOIN agents a ON a.id = s.agent_id
+     WHERE s.user_id = @userId AND (a.owner_user_id = @userId OR a.shared = 1) AND instr(lower(s.title), lower(@text)) > 0
+     UNION ALL
+     SELECT sessionId, agentId, title, entryId, excerpt, updatedAt, 1 AS kind FROM message_matches WHERE dup = 1
+     ORDER BY kind, updatedAt DESC, sessionId, entryId LIMIT 50`,
+    { text, userId },
+  ).map(({ sessionId, agentId, title, entryId, excerpt }) => ({
     sessionId,
     agentId,
     title,
     ...(entryId ? { entryId } : {}),
     excerpt,
-    link: `/agents/${agentId}/sessions/${sessionId}${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`,
+    link: sessionLink(agentId, sessionId, entryId),
   }));
-}
-
-export type SessionSearchOptions = {
-  since?: string;
-  until?: string;
-  excludeSessionId?: string;
-  beforeSeqBySession?: ReadonlyMap<string, number>;
-  limit?: number;
-};
-
-function parseDurableSeq(entryId: string): number | null {
-  return /^durable:\d+$/u.test(entryId) ? Number(entryId.slice(8)) : null;
 }
 
 export async function searchSessions(
@@ -321,207 +242,117 @@ export async function searchSessions(
   includeArchived = false,
   options?: SessionSearchOptions,
 ) {
-  if (!readVisibleAgent(userId, agentId)) throw new Error("Agent not found.");
   const sinceMs = parseSessionTimeBound(options?.since, false);
   const untilMs = parseSessionTimeBound(options?.until, true);
   const bound = Math.min(20, Math.max(1, options?.limit ?? 20));
-  const owned = db
-    .select()
-    .from(sessions)
-    .where(and(eq(sessions.userId, userId), eq(sessions.agentId, agentId)))
-    .orderBy(desc(sessions.updatedAt), sessions.id)
-    .all()
-    .filter(
-      (session) =>
-        (includeArchived || !session.archivedAt) &&
-        (!options?.excludeSessionId || session.id !== options.excludeSessionId) &&
-        (sinceMs === null || session.updatedAt >= sinceMs),
-    );
+  const owned = ownedSessions(userId, agentId).filter(
+    (s) =>
+      (includeArchived || !s.archivedAt) &&
+      (!options?.excludeSessionId || s.id !== options.excludeSessionId) &&
+      (sinceMs === null || s.updatedAt >= sinceMs),
+  );
   if (!owned.length) return [];
   await indexSessions(owned);
 
   const trimmed = query.trim();
+  const candidates = new Map<string, SearchRow & { ftsOrder: number }>();
+  const addRows = (where: string, orderBy: string, extra: unknown[] = [], offset = 0) => {
+    sqlAll<SearchRow>(
+      `SELECT f.session_id AS sessionId, f.entry_id AS entryId, s.title, f.text, s.updated_at AS updatedAt
+       FROM session_search f JOIN sessions s ON s.id = f.session_id
+       WHERE ${where} AND s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
+       ORDER BY ${orderBy} LIMIT ?`,
+      ...extra,
+      userId,
+      agentId,
+      includeArchived ? 1 : 0,
+      bound * 3,
+    ).forEach((row, i) => {
+      const key = `${row.sessionId}:${row.entryId}`;
+      if (!candidates.has(key)) candidates.set(key, { ...row, ftsOrder: offset + i });
+    });
+  };
+
+  let terms: string[] = [];
   if (!trimmed) {
     if (sinceMs === null && untilMs === null) return [];
-    const recentRows = sqlite
-      .prepare(
-        `SELECT f.session_id AS sessionId, f.entry_id AS entryId, s.title, f.text AS excerpt, s.updated_at AS updatedAt
-         FROM session_search f JOIN sessions s ON s.id = f.session_id
-         WHERE s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
-         ORDER BY s.updated_at DESC, f.rowid DESC LIMIT ?`,
-      )
-      .all(userId, agentId, includeArchived ? 1 : 0, bound * 3) as Array<{
-      sessionId: string;
-      entryId: string;
-      title: string;
-      excerpt: string;
-      updatedAt: number;
-    }>;
-    const results = [];
-    for (const match of recentRows) {
-      if (options?.excludeSessionId && match.sessionId === options.excludeSessionId) continue;
-      const maxSeq = options?.beforeSeqBySession?.get(match.sessionId);
-      const seq = parseDurableSeq(match.entryId);
-      if (maxSeq !== undefined && seq !== null && seq >= maxSeq) continue;
-      if (sinceMs !== null && match.updatedAt < sinceMs) continue;
-      if (untilMs !== null && match.updatedAt > untilMs && sinceMs === null) continue;
-      const source = await readSessionExcerpt(userId, agentId, match.sessionId, match.entryId, 1);
-      if (!source.messages.length) continue;
-      results.push({
-        sessionId: match.sessionId,
-        entryId: match.entryId,
-        title: match.title,
-        excerpt: source.messages[0]!.text.slice(0, 1600),
-        link: `/agents/${agentId}/sessions/${match.sessionId}?entry=${encodeURIComponent(match.entryId)}`,
-      });
-      if (results.length >= bound) break;
+    addRows("1 = 1", "s.updated_at DESC, f.rowid DESC");
+  } else {
+    terms = TS.extractSearchTerms(trimmed);
+    if (!terms.length) terms = (trimmed.toLowerCase().match(/[^\s]+/gu) ?? []).slice(0, 8);
+    if (!terms.length) return [];
+    const isFtsWord = (t: string) => !TS.hasCjk(t) && /^[\p{L}\p{N}_-]+$/u.test(t);
+    const ftsTerms = terms.filter(isFtsWord);
+    const subTerms = terms.filter((t) => !isFtsWord(t));
+    if (ftsTerms.length) {
+      try {
+        addRows("session_search MATCH ?", "rank", [
+          ftsTerms.map(TS.ftsTermExpression).join(" OR "),
+        ]);
+      } catch {}
     }
-    return results;
+    if (subTerms.length || !candidates.size)
+      addRows(
+        "instr(lower(f.text), lower(?)) > 0",
+        "s.updated_at DESC, f.rowid DESC",
+        [subTerms[0] ?? trimmed.toLowerCase()],
+        1000,
+      );
   }
 
-  let terms = extractSearchTerms(trimmed);
-  if (!terms.length) {
-    terms = (trimmed.toLowerCase().match(/[^\s]+/gu) ?? []).slice(0, 8);
-  }
-  if (!terms.length) return [];
-  const minMatches = requiredSessionMatches(terms);
-  const ftsTerms = terms.filter((term) => !hasCjk(term) && /^[\p{L}\p{N}_-]+$/u.test(term));
-  const substringTerms = terms.filter((term) => hasCjk(term) || !/^[\p{L}\p{N}_-]+$/u.test(term));
-
-  const candidateMap = new Map<
-    string,
-    {
-      sessionId: string;
-      entryId: string;
-      title: string;
-      text: string;
-      updatedAt: number;
-      ftsOrder: number;
-    }
-  >();
-
-  if (ftsTerms.length) {
-    try {
-      const ftsMatches = sqlite
-        .prepare(`SELECT f.session_id AS sessionId, f.entry_id AS entryId, s.title, f.text, s.updated_at AS updatedAt
-        FROM session_search f JOIN sessions s ON s.id = f.session_id
-        WHERE session_search MATCH ? AND s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
-        ORDER BY rank LIMIT ?`)
-        .all(
-          ftsTerms.map(ftsTermExpression).join(" OR "),
-          userId,
-          agentId,
-          includeArchived ? 1 : 0,
-          bound * 3,
-        ) as Array<{
-        sessionId: string;
-        entryId: string;
-        title: string;
-        text: string;
-        updatedAt: number;
-      }>;
-      ftsMatches.forEach((row, index) => {
-        candidateMap.set(`${row.sessionId}:${row.entryId}`, { ...row, ftsOrder: index });
-      });
-    } catch {
-      // Fallback to substring scan below.
-    }
-  }
-
-  if (substringTerms.length || candidateMap.size === 0) {
-    const probe = substringTerms[0] ?? trimmed.toLowerCase();
-    const subMatches = sqlite
-      .prepare(`SELECT f.session_id AS sessionId, f.entry_id AS entryId, s.title, f.text, s.updated_at AS updatedAt
-      FROM session_search f JOIN sessions s ON s.id = f.session_id
-      WHERE s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
-        AND instr(lower(f.text), lower(?)) > 0
-      ORDER BY s.updated_at DESC, f.rowid DESC LIMIT ?`)
-      .all(userId, agentId, includeArchived ? 1 : 0, probe, bound * 3) as Array<{
-      sessionId: string;
-      entryId: string;
-      title: string;
-      text: string;
-      updatedAt: number;
-    }>;
-    subMatches.forEach((row, index) => {
-      const key = `${row.sessionId}:${row.entryId}`;
-      if (!candidateMap.has(key)) candidateMap.set(key, { ...row, ftsOrder: 1000 + index });
-    });
-  }
-
-  const anchors = extractLiteralAnchors(trimmed);
-  const ranked = [...candidateMap.values()]
-    .filter((row) => {
-      if (options?.excludeSessionId && row.sessionId === options.excludeSessionId) return false;
+  const anchors = trimmed ? TS.extractLiteralAnchors(trimmed) : [];
+  const minMatches = terms.length ? TS.requiredTermMatches(terms) : 0;
+  return [...candidates.values()]
+    .flatMap((row) => {
+      if (options?.excludeSessionId && row.sessionId === options.excludeSessionId) return [];
       const maxSeq = options?.beforeSeqBySession?.get(row.sessionId);
-      const seq = parseDurableSeq(row.entryId);
-      if (maxSeq !== undefined && seq !== null && seq >= maxSeq) return false;
-      if (sinceMs !== null && row.updatedAt < sinceMs) return false;
-      if (untilMs !== null && row.updatedAt > untilMs && sinceMs === null) return false;
-      if (anchors.length && !matchesLiteralAnchors(row.text, anchors)) return false;
-      return textMatchedTerms(row.text, terms) >= minMatches;
+      const seq = /^durable:\d+$/u.test(row.entryId) ? Number(row.entryId.slice(8)) : null;
+      if (maxSeq !== undefined && seq !== null && seq >= maxSeq) return [];
+      if (sinceMs !== null && row.updatedAt < sinceMs) return [];
+      if (untilMs !== null && row.updatedAt > untilMs && sinceMs === null) return [];
+      const excerpt = row.text.slice(0, 1600);
+      if (!excerpt || (anchors.length && !TS.matchesLiteralAnchors(row.text, anchors))) return [];
+      if (terms.length && TS.countMatchedTerms(excerpt, terms) < minMatches) return [];
+      return [{ ...row, excerpt, score: terms.length ? TS.countMatchedTerms(row.text, terms) : 0 }];
     })
-    .sort(
-      (a, b) =>
-        textMatchedTerms(b.text, terms) - textMatchedTerms(a.text, terms) ||
-        a.ftsOrder - b.ftsOrder ||
-        b.updatedAt - a.updatedAt,
+    .sort((a, b) =>
+      trimmed
+        ? b.score - a.score || a.ftsOrder - b.ftsOrder || b.updatedAt - a.updatedAt
+        : a.ftsOrder - b.ftsOrder,
     )
-    .slice(0, bound);
-
-  const results = [];
-  for (const match of ranked) {
-    const source = await readSessionExcerpt(userId, agentId, match.sessionId, match.entryId, 1);
-    if (!source.messages.length) continue;
-    const excerptText = source.messages[0]!.text.slice(0, 1600);
-    if (textMatchedTerms(excerptText, terms) < minMatches) continue;
-    results.push({
-      sessionId: match.sessionId,
-      entryId: match.entryId,
-      title: match.title,
-      excerpt: excerptText,
-      link: `/agents/${agentId}/sessions/${match.sessionId}?entry=${encodeURIComponent(match.entryId)}`,
-    });
-  }
-  return results;
+    .slice(0, bound)
+    .map(({ sessionId, entryId, title, excerpt }) => ({
+      sessionId,
+      entryId,
+      title,
+      excerpt,
+      link: sessionLink(agentId, sessionId, entryId),
+    }));
 }
 
-export async function recallHomeConversations(
+export const recallHomeConversations = (
   userId: string,
   agentId: string,
   homeSessionId: string,
   query: string,
   limit = 4,
-) {
-  const recallQuery = query.trim().slice(0, 500);
-  if (queryEffectiveLength(recallQuery) < 8) return [];
-  return searchSessions(userId, agentId, recallQuery, false, {
-    excludeSessionId: homeSessionId,
-    limit,
-  });
-}
+) => {
+  const q = query.trim().slice(0, 500);
+  return TS.queryEffectiveLength(q) < 8
+    ? Promise.resolve([])
+    : searchSessions(userId, agentId, q, false, { excludeSessionId: homeSessionId, limit });
+};
 
-function formatWhenLabel(at: number, nowMs: number) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const then = new Date(at);
-  const today = new Date(nowMs);
-  const time = `${pad(then.getHours())}:${pad(then.getMinutes())}`;
-  const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  if (dayOf(then) === dayOf(today)) return `today ${time}`;
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (dayOf(then) === dayOf(yesterday)) return `yesterday ${time}`;
-  return `${dayOf(then)} ${time}`;
-}
-
-function foldBriefText(text: string, maxChars: number) {
-  const folded = text
+const pad = (n: number) => String(n).padStart(2, "0");
+const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const foldBriefText = (text: string, max: number) => {
+  const s = text
     .replace(/<\/?[a-z_][\w-]*[^>]*>/giu, "")
     .replace(/```/gu, "'''")
     .replace(/\s+/gu, " ")
     .trim();
-  return folded.length > maxChars ? `${folded.slice(0, maxChars - 1)}…` : folded;
-}
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
 
 export function buildHomeRecentWorkBrief(
   userId: string,
@@ -530,70 +361,53 @@ export function buildHomeRecentWorkBrief(
   nowMs = Date.now(),
 ): string | undefined {
   if (!readVisibleAgent(userId, agentId)) return undefined;
-  const since = nowMs - RECENT_WORK_WINDOW_MS;
-  const items: Array<{ at: number; line: string }> = [];
-
-  const recentIssues = db
-    .select()
-    .from(issues)
-    .where(
-      and(eq(issues.userId, userId), eq(issues.agentId, agentId), gte(issues.updatedAt, since)),
-    )
-    .orderBy(desc(issues.updatedAt))
-    .limit(RECENT_WORK_MAX_LINES)
-    .all();
-
-  for (const issue of recentIssues) {
-    const latestAttempt = db
-      .select()
-      .from(issueAttempts)
-      .where(eq(issueAttempts.issueId, issue.id))
-      .orderBy(desc(issueAttempts.createdAt))
-      .get();
-    const detail =
-      latestAttempt?.summary || issue.verdictSummary || issue.lastRunDetail || issue.description;
-    const summary = detail ? ` · "${foldBriefText(detail, 160)}"` : "";
-    items.push({
-      at: issue.updatedAt,
-      line: `- ${formatWhenLabel(issue.updatedAt, nowMs)} · task "${foldBriefText(issue.title, 60)}" (${issue.status} · /agents/${agentId}/tasks/${issue.id})${summary}`,
-    });
-  }
-
-  const recentSessions = db
-    .select()
-    .from(sessions)
-    .where(
-      and(
-        eq(sessions.userId, userId),
-        eq(sessions.agentId, agentId),
-        ne(sessions.id, homeSessionId),
-        gte(sessions.updatedAt, since),
-      ),
-    )
-    .orderBy(desc(sessions.updatedAt))
-    .limit(RECENT_WORK_MAX_LINES)
-    .all()
-    .filter((session) => !session.archivedAt && !session.issueId);
-
-  for (const session of recentSessions) {
-    const latestRow = sqlite
-      .prepare("SELECT text FROM session_search WHERE session_id = ? ORDER BY rowid DESC LIMIT 1")
-      .get(session.id) as { text: string } | undefined;
-    const summary = latestRow?.text ? ` · "${foldBriefText(latestRow.text, 160)}"` : "";
-    items.push({
-      at: session.updatedAt,
-      line: `- ${formatWhenLabel(session.updatedAt, nowMs)} · session "${foldBriefText(session.title || "Chat", 60)}" (/agents/${agentId}/sessions/${session.id})${summary}`,
-    });
-  }
-
-  if (!items.length) return undefined;
-  items.sort((a, b) => b.at - a.at);
+  const rows = sqlAll<{
+    kind: "task" | "session";
+    id: string;
+    title: string;
+    status: string | null;
+    updatedAt: number;
+    detail: string | null;
+  }>(
+    `SELECT 'task' AS kind, i.id, i.title, i.status, i.updated_at AS updatedAt,
+       COALESCE(
+         NULLIF((SELECT a.summary FROM issue_attempts a WHERE a.issue_id = i.id ORDER BY a.created_at DESC LIMIT 1), ''),
+         NULLIF(i.verdict_summary, ''), NULLIF(i.last_run_detail, ''), i.description
+       ) AS detail
+     FROM issues i WHERE i.user_id = @userId AND i.agent_id = @agentId AND i.updated_at >= @since
+     UNION ALL
+     SELECT 'session' AS kind, s.id, s.title, NULL AS status, s.updated_at AS updatedAt,
+       (SELECT f.text FROM session_search f WHERE f.session_id = s.id ORDER BY f.rowid DESC LIMIT 1) AS detail
+     FROM sessions s
+     WHERE s.user_id = @userId AND s.agent_id = @agentId AND s.id != @homeSessionId AND s.updated_at >= @since
+       AND s.archived_at IS NULL AND s.issue_id IS NULL
+     ORDER BY updatedAt DESC LIMIT @limit`,
+    {
+      userId,
+      agentId,
+      homeSessionId,
+      since: nowMs - RECENT_WORK_WINDOW_MS,
+      limit: RECENT_WORK_MAX_LINES,
+    },
+  );
+  const today = new Date(nowMs);
+  const yest = new Date(today);
+  yest.setDate(today.getDate() - 1);
+  const [todayDay, yestDay] = [dayOf(today), dayOf(yest)];
   const lines: string[] = [];
   let chars = 0;
-  for (const item of items.slice(0, RECENT_WORK_MAX_LINES)) {
-    if (chars + item.line.length + 1 > RECENT_WORK_MAX_CHARS) break;
-    lines.push(item.line);
-    chars += item.line.length + 1;
+  for (const r of rows) {
+    const d = new Date(r.updatedAt);
+    const day = dayOf(d);
+    const when = `${day === todayDay ? "today" : day === yestDay ? "yesterday" : day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const label =
+      r.kind === "task"
+        ? `task "${foldBriefText(r.title, 60)}" (${r.status} · /agents/${agentId}/tasks/${r.id})`
+        : `session "${foldBriefText(r.title || "Chat", 60)}" (${sessionLink(agentId, r.id)})`;
+    const line = `- ${when} · ${label}${r.detail ? ` · "${foldBriefText(r.detail, 160)}"` : ""}`;
+    if (chars + line.length + 1 > RECENT_WORK_MAX_CHARS) break;
+    lines.push(line);
+    chars += line.length + 1;
   }
   return lines.length ? lines.join("\n") : undefined;
 }
@@ -605,7 +419,14 @@ export async function readSessionExcerpt(
   beforeEntryId?: string,
   limit = 30,
 ) {
-  const session = requireSession(userId, agentId, sessionId);
+  if (!readVisibleAgent(userId, agentId)) throw new Error("Agent not found.");
+  const session = sqlGet<{ title: string }>(
+    "SELECT title FROM sessions WHERE id = ? AND user_id = ? AND agent_id = ?",
+    sessionId,
+    userId,
+    agentId,
+  );
+  if (!session) throw new Error("Conversation not found.");
   return withPiSession(sessionId, async (pi) => {
     const maxEntryId = beforeEntryId ? await resolveEntryId(pi, beforeEntryId) : undefined;
     const page = await pi.conversation.entries(

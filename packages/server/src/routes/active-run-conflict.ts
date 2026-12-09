@@ -1,12 +1,14 @@
 import type { ActiveAgentRunSummary } from "@carmel-agent/shared";
-import type { Context } from "hono";
-import type { AuthVariables } from "../auth.ts";
+import { RouteResponseError } from "../openapi/routes.ts";
 import { activeRunLeaseConflict } from "../services/active-run-lease.ts";
 
-export function activeRunConflictResponse(
-  c: Context<{ Variables: AuthVariables }>,
-  run: ActiveAgentRunSummary & { background?: boolean },
+export function assertNoActiveRun(
+  run: (ActiveAgentRunSummary & { background?: boolean }) | undefined,
 ) {
-  if (!run.background) c.header("x-agent-run-id", run.runId);
-  return c.json(activeRunLeaseConflict(run), 409);
+  if (!run) return;
+  throw new RouteResponseError(
+    409,
+    activeRunLeaseConflict(run),
+    run.background ? undefined : { "x-agent-run-id": run.runId },
+  );
 }

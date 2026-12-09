@@ -4,22 +4,19 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  ClipboardPasteIcon,
+  CopyIcon,
   GlobeIcon,
   KeyboardIcon,
   RotateCwIcon,
-  CopyIcon,
-  ClipboardPasteIcon,
 } from "lucide-react";
 import type { AgentConfig } from "@carmel-agent/shared";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { AgentRequestArea, BrowserRequestCard } from "@/components/chat/AgentRequestCard";
+import { ActionBtn, IconBtn } from "@/components/chat/ui-kit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { AgentRequestArea } from "@/components/chat/AgentRequestCard";
-import { BrowserRequestCard } from "@/components/chat/BrowserRequestCard";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -27,6 +24,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -35,38 +34,39 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useAgentBrowser } from "@/hooks/use-agent-browser";
 import { browserAddress, browserModifiers, browserPoint } from "@/lib/browser-input";
 import { errorMessage } from "@/lib/errors";
 
+const TOP = { position: "top-center" as const };
+
 export function BrowserPanel({ agent }: { agent: AgentConfig }) {
   const { i18n } = useLingui();
   const browser = useAgentBrowser(agent.id);
-  const { send, frame, hasControl } = browser;
+  const { send, frame, hasControl, control } = browser;
   const image = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const keyboard = useRef<HTMLTextAreaElement>(null);
   const clipboardBusy = useRef(false);
+  const touch = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const [transferring, setTransferring] = useState(false);
   const [copiedText, setCopiedText] = useState<string>();
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string>();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const touch = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
-  const control = browser.control;
   const canInput = hasControl && Boolean(frame);
-  const clipboardLease = useRef({ active: canInput, revision: browser.control.revision });
-  clipboardLease.current = { active: canInput, revision: browser.control.revision };
+  const lease = useRef({ active: canInput, revision: control.revision });
+  lease.current = { active: canInput, revision: control.revision };
+
   useEffect(
     () => () => {
-      clipboardLease.current.active = false;
+      lease.current.active = false;
     },
     [],
   );
-  useEffect(() => {
-    setAddress(browser.url);
-  }, [browser.url]);
+  useEffect(() => setAddress(browser.url), [browser.url]);
   useEffect(() => {
     if (!hasControl) {
       setTyped("");
@@ -75,187 +75,164 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
     }
   }, [hasControl]);
   useEffect(() => {
-    // Consecutive frames can have identical pixels. React then keeps the same src,
-    // so no load event fires; acknowledge the new sequence if that image is decoded.
     if (frame && image.current?.complete) send({ type: "ack", seq: frame.seq });
   }, [frame, send]);
 
-  // Wheel listeners must be non-passive to avoid scrolling the host conversation.
   useEffect(() => {
-    const element = surface.current;
-    if (!element || !frame || !canInput) return;
-    const wheel = (event: WheelEvent) => {
-      const img = image.current;
-      if (!img) return;
-      event.preventDefault();
-      const point = browserPoint(
-        event.clientX,
-        event.clientY,
-        img.getBoundingClientRect(),
+    const el = surface.current;
+    if (!el || !frame || !canInput) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!image.current) return;
+      e.preventDefault();
+      const pt = browserPoint(
+        e.clientX,
+        e.clientY,
+        image.current.getBoundingClientRect(),
         frame.metadata,
       );
-      const scale =
-        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? frame.metadata.deviceHeight : 1;
-      const bounded = (value: number) => Math.max(-10000, Math.min(10000, value * scale));
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? frame.metadata.deviceHeight : 1;
+      const clamp = (v: number) => Math.max(-10000, Math.min(10000, v * scale));
       send({
         type: "input_mouse",
         eventType: "mouseWheel",
-        ...point,
-        deltaX: bounded(event.deltaX),
-        deltaY: bounded(event.deltaY),
-        modifiers: browserModifiers(event),
+        ...pt,
+        deltaX: clamp(e.deltaX),
+        deltaY: clamp(e.deltaY),
+        modifiers: browserModifiers(e),
       });
     };
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
   }, [canInput, frame, send]);
 
+  const sendMouse = (
+    eventType: "mousePressed" | "mouseMoved" | "mouseReleased" | "mouseWheel",
+    pt: { x: number; y: number },
+    extra?: Partial<{
+      button: "left" | "middle" | "right";
+      buttons: number;
+      clickCount: number;
+      deltaX: number;
+      deltaY: number;
+      modifiers: number;
+    }>,
+  ) => send({ type: "input_mouse", eventType, ...pt, ...extra });
+
   const pointer = (
-    event: PointerEvent<HTMLImageElement>,
+    e: PointerEvent<HTMLImageElement>,
     kind: "mousePressed" | "mouseMoved" | "mouseReleased",
   ) => {
     if (!canInput || !frame) return;
-    event.preventDefault();
-    const point = browserPoint(
-      event.clientX,
-      event.clientY,
-      event.currentTarget.getBoundingClientRect(),
+    e.preventDefault();
+    const pt = browserPoint(
+      e.clientX,
+      e.clientY,
+      e.currentTarget.getBoundingClientRect(),
       frame.metadata,
     );
     if (kind === "mousePressed") {
       keyboard.current?.focus({ preventScroll: true });
-      event.currentTarget.setPointerCapture(event.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
     }
-    if (event.pointerType === "touch") {
-      if (kind === "mousePressed") {
-        touch.current = { ...point, moved: false };
-        return;
-      }
-      const previous = touch.current;
-      if (!previous) return;
+    if (e.pointerType === "touch") {
+      if (kind === "mousePressed") return void (touch.current = { ...pt, moved: false });
+      const prev = touch.current;
+      if (!prev) return;
       if (kind === "mouseMoved") {
-        const dx = previous.x - point.x,
-          dy = previous.y - point.y;
-        if (Math.abs(dx) + Math.abs(dy) > 3 || previous.moved) {
-          send({ type: "input_mouse", eventType: "mouseWheel", ...point, deltaX: dx, deltaY: dy });
-          touch.current = { ...point, moved: true };
+        const dx = prev.x - pt.x,
+          dy = prev.y - pt.y;
+        if (Math.abs(dx) + Math.abs(dy) > 3 || prev.moved) {
+          sendMouse("mouseWheel", pt, { deltaX: dx, deltaY: dy });
+          touch.current = { ...pt, moved: true };
         }
         return;
       }
-      if (!previous.moved) {
-        send({
-          type: "input_mouse",
-          eventType: "mousePressed",
-          ...point,
-          button: "left",
-          clickCount: 1,
-        });
-        send({
-          type: "input_mouse",
-          eventType: "mouseReleased",
-          ...point,
-          button: "left",
-          clickCount: 1,
-        });
+      if (!prev.moved) {
+        sendMouse("mousePressed", pt, { button: "left", clickCount: 1 });
+        sendMouse("mouseReleased", pt, { button: "left", clickCount: 1 });
       }
-      touch.current = undefined;
-      return;
+      return void (touch.current = undefined);
     }
-    send({
-      type: "input_mouse",
-      eventType: kind,
-      ...point,
-      button: event.button === 2 ? "right" : event.button === 1 ? "middle" : "left",
-      buttons: event.buttons,
+    sendMouse(kind, pt, {
+      button: e.button === 2 ? "right" : e.button === 1 ? "middle" : "left",
+      buttons: e.buttons,
       clickCount: 1,
-      modifiers: browserModifiers(event),
+      modifiers: browserModifiers(e),
     });
   };
-  const key = (event: KeyboardEvent<HTMLDivElement>, eventType: "keyDown" | "keyUp") => {
-    if (!canInput || event.nativeEvent.isComposing) return;
-    if (event.key === "Escape" && event.shiftKey) {
-      event.preventDefault();
-      surface.current?.blur();
-      keyboard.current?.blur();
-      return;
-    }
-    if ((event.ctrlKey || event.metaKey) && ["c", "v"].includes(event.key.toLowerCase())) {
-      // The hidden text input receives a trusted paste event, including on HTTP hosts.
-      if (event.key.toLowerCase() === "v") return;
-      event.preventDefault();
-      if (eventType === "keyDown" && !event.repeat) void transfer("copy");
-      return;
-    }
-    event.preventDefault();
-    send({
-      type: "input_keyboard",
-      eventType,
-      key: event.key,
-      code: event.code,
-      windowsVirtualKeyCode: event.keyCode,
-      modifiers: browserModifiers(event),
-      text:
-        eventType === "keyDown" &&
-        event.key.length === 1 &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey
-          ? event.key
-          : undefined,
-    });
-  };
-  const transfer = async (operation: "copy" | "paste", text?: string) => {
+
+  const transfer = async (op: "copy" | "paste", text?: string) => {
     if (!canInput || clipboardBusy.current) return;
-    const revision = clipboardLease.current.revision;
-    const active = () =>
-      clipboardLease.current.active && clipboardLease.current.revision === revision;
+    const { revision } = lease.current;
+    const active = () => lease.current.active && lease.current.revision === revision;
     clipboardBusy.current = true;
     setTransferring(true);
     setCopiedText(undefined);
     try {
-      if (operation === "paste" && text === undefined) {
+      if (op === "paste" && text === undefined) {
         try {
           text = await navigator.clipboard.readText();
         } catch {
           if (active()) {
             setKeyboardOpen(true);
-            toast.info(i18n._("Paste text into the text entry field, then select Send text."), {
-              position: "top-center",
-            });
+            toast.info(i18n._("Paste text into the text entry field, then select Send text."), TOP);
           }
           return;
         }
       }
       if (!active()) return;
-      const result = await browser.clipboard(operation, text);
+      const result = await browser.clipboard(op, text);
       if (!active()) return;
-      if (operation === "copy") {
-        if (!result) {
-          toast.info(i18n._("Select text in the remote page before copying."), {
-            position: "top-center",
-          });
-          return;
-        }
+      if (op === "copy") {
+        if (!result)
+          return void toast.info(i18n._("Select text in the remote page before copying."), TOP);
         try {
           await navigator.clipboard.writeText(result);
-          toast.success(i18n._("Copied from browser"), { position: "top-center" });
+          toast.success(i18n._("Copied from browser"), TOP);
         } catch {
           if (active()) setCopiedText(result);
         }
       } else {
         setTyped("");
-        toast.success(i18n._("Pasted into browser"), { position: "top-center" });
+        toast.success(i18n._("Pasted into browser"), TOP);
       }
     } catch (error) {
-      if (active())
-        toast.error(errorMessage(error, i18n._("Clipboard transfer failed.")), {
-          position: "top-center",
-        });
+      if (active()) toast.error(errorMessage(error, i18n._("Clipboard transfer failed.")), TOP);
     } finally {
       clipboardBusy.current = false;
       setTransferring(false);
     }
   };
+
+  const key = (e: KeyboardEvent<HTMLDivElement>, eventType: "keyDown" | "keyUp") => {
+    if (!canInput || e.nativeEvent.isComposing) return;
+    if (e.key === "Escape" && e.shiftKey) {
+      e.preventDefault();
+      surface.current?.blur();
+      keyboard.current?.blur();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && ["c", "v"].includes(e.key.toLowerCase())) {
+      if (e.key.toLowerCase() === "v") return;
+      e.preventDefault();
+      if (eventType === "keyDown" && !e.repeat) void transfer("copy");
+      return;
+    }
+    e.preventDefault();
+    send({
+      type: "input_keyboard",
+      eventType,
+      key: e.key,
+      code: e.code,
+      windowsVirtualKeyCode: e.keyCode,
+      modifiers: browserModifiers(e),
+      text:
+        eventType === "keyDown" && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey
+          ? e.key
+          : undefined,
+    });
+  };
+
   const status = !browser.connected
     ? i18n._("Connecting")
     : hasControl
@@ -271,6 +248,7 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
     !browser.connected ||
     control.phase === "pausing" ||
     Boolean(control.controllerName && !hasControl);
+  const controlLabel = hasControl ? i18n._("Resume agent") : i18n._("Take control");
   const changeControl = () => {
     browser.clearError();
     send({ type: hasControl ? "resume" : "take_control" });
@@ -289,18 +267,18 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
           </span>
           <Badge variant="secondary">{status}</Badge>
         </div>
-        {control.phase === "agent" ? (
+        {control.phase === "agent" && (
           <div className="flex items-center gap-1">
             <Button size="sm" disabled={controlDisabled} onClick={changeControl}>
-              {hasControl ? i18n._("Resume agent") : i18n._("Take control")}
+              {controlLabel}
             </Button>
           </div>
-        ) : null}
+        )}
       </div>
       <form
         className="flex items-center gap-1 border-b p-2"
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={(e) => {
+          e.preventDefault();
           try {
             send({ type: "navigate", url: browserAddress(address) });
             setAddressError(undefined);
@@ -309,36 +287,24 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
           }
         }}
       >
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={i18n._("Browser back")}
+        <IconBtn
+          icon={ArrowLeftIcon}
+          label={i18n._("Browser back")}
           disabled={!hasControl}
           onClick={() => send({ type: "back" })}
-        >
-          <ArrowLeftIcon />
-        </Button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={i18n._("Browser forward")}
+        />
+        <IconBtn
+          icon={ArrowRightIcon}
+          label={i18n._("Browser forward")}
           disabled={!hasControl}
           onClick={() => send({ type: "forward" })}
-        >
-          <ArrowRightIcon />
-        </Button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={i18n._("Reload browser page")}
+        />
+        <IconBtn
+          icon={RotateCwIcon}
+          label={i18n._("Reload browser page")}
           disabled={!hasControl}
           onClick={() => send({ type: "reload" })}
-        >
-          <RotateCwIcon />
-        </Button>
+        />
         <Field className="min-w-0 flex-1">
           <FieldLabel htmlFor="browser-address" className="sr-only">
             <Trans>Browser address</Trans>
@@ -346,7 +312,7 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
           <Input
             id="browser-address"
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(e) => setAddress(e.target.value)}
             readOnly={!hasControl}
             autoComplete="off"
             spellCheck={false}
@@ -358,10 +324,10 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
           <Trans>Go</Trans>
         </Button>
       </form>
-      {browser.tabs.length > 1 ? (
+      {browser.tabs.length > 1 && (
         <div className="border-b p-2">
           <Select
-            value={browser.tabs.find((tab) => tab.active)?.id ?? ""}
+            value={browser.tabs.find((t) => t.active)?.id ?? ""}
             disabled={!hasControl}
             onValueChange={(id) => send({ type: "tab", id })}
           >
@@ -370,17 +336,17 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                {browser.tabs.map((tab) => (
-                  <SelectItem key={tab.id} value={tab.id}>
-                    {tab.title || tab.url || i18n._("Untitled")}
+                {browser.tabs.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.title || t.url || i18n._("Untitled")}
                   </SelectItem>
                 ))}
               </SelectGroup>
             </SelectContent>
           </Select>
         </div>
-      ) : null}
-      {browser.error || addressError ? (
+      )}
+      {(browser.error || addressError) && (
         <div className="px-3 py-2">
           <Alert variant="destructive">
             <AlertTitle>
@@ -394,7 +360,7 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             </AlertDescription>
           </Alert>
         </div>
-      ) : null}
+      )}
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {frame ? (
           <div
@@ -408,28 +374,22 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
                   )
                 : i18n._("Live browser preview. Take control to interact.")
             }
-            onKeyDown={(event) => key(event, "keyDown")}
-            onKeyUp={(event) => key(event, "keyUp")}
-            onBlur={(event) => {
+            onKeyDown={(e) => key(e, "keyDown")}
+            onKeyUp={(e) => key(e, "keyUp")}
+            onBlur={(e) => {
               if (
                 hasControl &&
-                !(
-                  event.relatedTarget instanceof Node &&
-                  event.currentTarget.contains(event.relatedTarget)
-                )
-              ) {
+                !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))
+              )
                 send({ type: "release_input" });
-              }
             }}
-            onPaste={(event) => {
+            onPaste={(e) => {
               if (canInput) {
-                event.preventDefault();
-                void transfer("paste", event.clipboardData.getData("text/plain"));
+                e.preventDefault();
+                void transfer("paste", e.clipboardData.getData("text/plain"));
               }
             }}
-            onContextMenu={(event) => {
-              if (canInput) event.preventDefault();
-            }}
+            onContextMenu={(e) => canInput && e.preventDefault()}
           >
             <textarea
               ref={keyboard}
@@ -439,7 +399,7 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
               autoComplete="off"
               value=""
               onChange={() => {}}
-              onBeforeInput={(event) => event.preventDefault()}
+              onBeforeInput={(e) => e.preventDefault()}
             />
             <img
               ref={image}
@@ -450,12 +410,12 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
               draggable={false}
               onLoad={() => send({ type: "ack", seq: frame.seq })}
               onError={() => send({ type: "ack", seq: frame.seq })}
-              onPointerDown={(event) => pointer(event, "mousePressed")}
-              onPointerMove={(event) => pointer(event, "mouseMoved")}
-              onPointerUp={(event) => pointer(event, "mouseReleased")}
-              onPointerCancel={(event) => {
+              onPointerDown={(e) => pointer(e, "mousePressed")}
+              onPointerMove={(e) => pointer(e, "mouseMoved")}
+              onPointerUp={(e) => pointer(e, "mouseReleased")}
+              onPointerCancel={(e) => {
                 touch.current = undefined;
-                pointer(event, "mouseReleased");
+                pointer(e, "mouseReleased");
               }}
             />
           </div>
@@ -470,20 +430,20 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
                   ? i18n._("Waiting for the page")
                   : i18n._("Connecting to the browser")}
               </EmptyTitle>
-              {!browser.connected ? (
+              {!browser.connected && (
                 <EmptyDescription>
                   <Trans>Reconnecting preserves the agent’s browser and saved sign-ins.</Trans>
                 </EmptyDescription>
-              ) : null}
+              )}
             </EmptyHeader>
           </Empty>
         )}
       </div>
-      {keyboardOpen && hasControl ? (
+      {keyboardOpen && hasControl && (
         <form
           className="flex items-end gap-2 border-t p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
+          onSubmit={(e) => {
+            e.preventDefault();
             void transfer("paste", typed);
           }}
         >
@@ -494,7 +454,7 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             <Textarea
               id="browser-text"
               value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              onChange={(e) => setTyped(e.target.value)}
               autoComplete="off"
             />
           </Field>
@@ -502,8 +462,8 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             <Trans>Send text</Trans>
           </Button>
         </form>
-      ) : null}
-      {copiedText !== undefined && hasControl ? (
+      )}
+      {copiedText !== undefined && hasControl && (
         <Field className="p-3">
           <FieldLabel htmlFor="browser-copied-text">
             <Trans>Copy from browser</Trans>
@@ -519,24 +479,24 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             value={copiedText}
             readOnly
             autoFocus
-            onFocus={(event) => event.currentTarget.select()}
+            onFocus={(e) => e.currentTarget.select()}
           />
           <Button variant="outline" size="sm" onClick={() => setCopiedText(undefined)}>
             <Trans>Dismiss</Trans>
           </Button>
         </Field>
-      ) : null}
-      {control.phase !== "agent" ? (
+      )}
+      {control.phase !== "agent" && (
         <AgentRequestArea>
           <BrowserRequestCard
             control={control}
             hasControl={hasControl}
-            actionLabel={hasControl ? i18n._("Resume agent") : i18n._("Take control")}
+            actionLabel={controlLabel}
             disabled={controlDisabled}
             onAction={changeControl}
           />
         </AgentRequestArea>
-      ) : null}
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
         <span className="text-xs text-muted-foreground">
           {agent.shared
@@ -544,34 +504,25 @@ export function BrowserPanel({ agent }: { agent: AgentConfig }) {
             : i18n._("Agent profile · Sign-ins retained")}
         </span>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
+          <ActionBtn
+            icon={CopyIcon}
             disabled={!canInput || transferring}
+            label={<Trans>Copy selection</Trans>}
             onClick={() => void transfer("copy")}
-          >
-            <CopyIcon data-icon="inline-start" />
-            <Trans>Copy selection</Trans>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
+          />
+          <ActionBtn
+            icon={ClipboardPasteIcon}
             disabled={!canInput || transferring}
+            label={<Trans>Paste</Trans>}
             onClick={() => void transfer("paste")}
-          >
-            <ClipboardPasteIcon data-icon="inline-start" />
-            <Trans>Paste</Trans>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
+          />
+          <ActionBtn
+            icon={KeyboardIcon}
             disabled={!canInput}
-            onClick={() => setKeyboardOpen((open) => !open)}
             aria-pressed={keyboardOpen}
-          >
-            <KeyboardIcon data-icon="inline-start" />
-            <Trans>Keyboard</Trans>
-          </Button>
+            label={<Trans>Keyboard</Trans>}
+            onClick={() => setKeyboardOpen((o) => !o)}
+          />
         </div>
       </div>
     </section>

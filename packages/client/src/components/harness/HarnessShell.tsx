@@ -1,6 +1,9 @@
 import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
+import { CalendarClockIcon, ListPlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Link,
   Outlet,
   useLocation,
   useMatches,
@@ -8,19 +11,10 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { AgentRequestArea } from "@/components/chat/AgentRequestCard";
-import { BrowserRequestCard } from "@/components/chat/BrowserRequestCard";
-import { ResourceError } from "./ResourceFeedback";
-import { ConversationSwitcher } from "./shell/ConversationSwitcher";
-import { GlobalSearch } from "./shell/GlobalSearch";
-import { HarnessHeader } from "./shell/HarnessHeader";
-import { HarnessSidebar } from "./shell/HarnessSidebar";
-import { ImportSessionsDialog } from "./shell/ImportSessionsDialog";
-import { HarnessShellContext, type ShellRouteHandle } from "./shell/shell-context";
-import { ShellChatView } from "./shell/ShellViews";
-import { TaskRunBanner } from "./shell/TaskRunBanner";
-import { useSidebarLayout } from "./shell/use-sidebar-layout";
-import { WorkspaceLayout } from "./shell/WorkspaceLayout";
+import { toast } from "sonner";
+import type { SessionMetadata } from "@carmel-agent/shared";
+import { AgentRequestArea, BrowserRequestCard } from "@/components/chat/AgentRequestCard";
+import { Button } from "@/components/ui/button";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { api } from "@/lib/api";
 import { showError } from "@/lib/errors";
@@ -35,12 +29,21 @@ import { cn } from "@/lib/utils";
 import { isWorkspaceView, workspaceChatPath, type WorkspaceView } from "@/lib/workspace-layout";
 import { canUserSeeAgent, isListedSession } from "@/store/harness-state";
 import { useHarnessStore } from "@/store/harness-store";
+import { ResourceError } from "./ResourceFeedback";
+import {
+  HarnessShellContext,
+  useSidebarLayout,
+  type ShellRouteHandle,
+} from "./shell/shell-context";
+import {
+  GlobalSearch,
+  HarnessHeader,
+  HarnessSidebar,
+  ImportSessionsDialog,
+  WorkspaceLayout,
+} from "./shell/ShellChrome";
+import { ShellChatView } from "./shell/ShellViews";
 
-/**
- * The chat path each agent was last on, so leaving for files or the terminal
- * and toggling back returns to that session. Read only by the toggle; the open
- * session is always whatever the URL names.
- */
 const lastChatPathByAgent = new Map<string, string>();
 const lastWorkspacePaths = new Map<string, Partial<Record<WorkspaceView, string>>>();
 
@@ -54,14 +57,21 @@ export function HarnessShell() {
 
   const routeHandle = [...matches]
     .reverse()
-    .map((match) => match.handle as ShellRouteHandle | undefined)
-    .find((handle) => handle?.view !== undefined || handle?.homeView !== undefined);
+    .map((m) => m.handle as ShellRouteHandle | undefined)
+    .find((h) => h?.view !== undefined || h?.homeView !== undefined);
   const view: ContentView = routeHandle?.view ?? "chat";
   const homeView = Boolean(routeHandle?.homeView);
 
-  // One selector per field: the shell re-renders when what it shows changes,
-  // not on every store write.
-  const userId = useHarnessStore((state) => state.activeUserId);
+  const userId = useHarnessStore((s) => s.activeUserId);
+  const activeUser = useHarnessStore((s) => s.users.find((u) => u.id === s.activeUserId));
+  const agents = useHarnessStore((s) => s.agents);
+  const sessions = useHarnessStore((s) => s.sessions);
+  const modelRefs = useHarnessStore((s) => s.modelRefs);
+  const providerConfigs = useHarnessStore((s) => s.providerConfigs);
+  const lastAgentId = useHarnessStore((s) => s.lastAgentId);
+  const rememberAgent = useHarnessStore((s) => s.rememberAgent);
+  const loadUnlistedSession = useHarnessStore((s) => s.loadUnlistedSession);
+
   const homeResource = useRemoteResource({
     key: `home:${userId}:${routeAgentId}`,
     topics: ["homes"],
@@ -70,9 +80,8 @@ export function HarnessShell() {
   });
   const homeSession = homeView ? homeResource.data?.session : undefined;
   const workspaceKey = `${userId}:${routeAgentId}`;
-  const rememberedChatPath = lastChatPathByAgent.get(workspaceKey);
   const backgroundSessionId =
-    searchParams.get("chat") ?? rememberedChatPath?.split("/sessions/")[1];
+    searchParams.get("chat") ?? lastChatPathByAgent.get(workspaceKey)?.split("/sessions/")[1];
   const routeSessionId =
     view === "chat"
       ? homeView
@@ -81,25 +90,15 @@ export function HarnessShell() {
       : isWorkspaceView(view) && backgroundSessionId !== "new"
         ? backgroundSessionId
         : undefined;
-  const activeUser = useHarnessStore((state) =>
-    state.users.find((user) => user.id === state.activeUserId),
+  const sessionDetail = useHarnessStore((s) =>
+    routeSessionId ? s.sessionDetails[routeSessionId] : undefined,
   );
-  const agents = useHarnessStore((state) => state.agents);
-  const sessions = useHarnessStore((state) => state.sessions);
-  const modelRefs = useHarnessStore((state) => state.modelRefs);
-  const providerConfigs = useHarnessStore((state) => state.providerConfigs);
-  const lastAgentId = useHarnessStore((state) => state.lastAgentId);
-  const sessionDetail = useHarnessStore((state) =>
-    routeSessionId ? state.sessionDetails[routeSessionId] : undefined,
-  );
-  const rememberAgent = useHarnessStore((state) => state.rememberAgent);
-  const loadUnlistedSession = useHarnessStore((state) => state.loadUnlistedSession);
 
   const sidebar = useSidebarLayout();
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskHeaderTarget, setTaskHeaderTarget] = useState<HTMLDivElement | null>(null);
   const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLDivElement | null>(null);
-  const [issueTitle, setIssueTitle] = useState<string | undefined>(undefined);
+  const [issueTitle, setIssueTitle] = useState<string | undefined>();
   const [workspaceSplit, setWorkspaceSplit] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [lookedUpSessionId, setLookedUpSessionId] = useState<string>();
@@ -110,11 +109,11 @@ export function HarnessShell() {
   const runOverrideRevision = useRef(0);
 
   const visibleAgents = useMemo(
-    () => agents.filter((agent) => canUserSeeAgent(agent, userId)),
+    () => agents.filter((a) => canUserSeeAgent(a, userId)),
     [agents, userId],
   );
   const routeSession = routeSessionId
-    ? (sessions.find((session) => session.id === routeSessionId && session.userId === userId) ??
+    ? (sessions.find((s) => s.id === routeSessionId && s.userId === userId) ??
       (homeSession?.id === routeSessionId ? homeSession : undefined))
     : undefined;
   const route = resolveShellRoute({
@@ -139,25 +138,20 @@ export function HarnessShell() {
         : undefined,
     [activeSessionMetadata, homeSession, sessionDetail],
   );
-  const activeModel = modelRefs.find((model) => model.id === activeSessionMetadata?.modelRefId);
+  const activeModel = modelRefs.find((m) => m.id === activeSessionMetadata?.modelRefId);
+  const workspaceRoute = isWorkspaceView(view);
   const onNewSessionPage =
-    (view === "chat" || isWorkspaceView(view)) &&
+    (view === "chat" || workspaceRoute) &&
     !homeView &&
     (!routeSessionId ||
-      (isWorkspaceView(view) &&
+      (workspaceRoute &&
         !activeSession &&
         (Boolean(routeSession) || lookedUpSessionId === routeSessionId)));
-  /* Shown as "not offered" rather than "offered then refused". */
   const canOpenTerminal = Boolean(activeAgent && canUserOpenTerminal(activeAgent, userId));
   const visibleSessions = useMemo(
     () =>
       sessions
-        .filter(
-          (session) =>
-            session.userId === userId &&
-            session.agentId === activeAgent?.id &&
-            isListedSession(session),
-        )
+        .filter((s) => s.userId === userId && s.agentId === activeAgent?.id && isListedSession(s))
         .sort(sortSessions),
     [activeAgent?.id, sessions, userId],
   );
@@ -167,7 +161,7 @@ export function HarnessShell() {
     : activeAgent
       ? activeSession
         ? `/agents/${activeAgent.id}/sessions/${activeSession.id}`
-        : isWorkspaceView(view)
+        : workspaceRoute
           ? `/agents/${activeAgent.id}/sessions/new`
           : (lastChatPathByAgent.get(workspaceKey) ?? `/agents/${activeAgent.id}/home`)
       : "/";
@@ -206,9 +200,9 @@ export function HarnessShell() {
     if (!activity.data) return;
     setServerRunningSessionIds(new Set(activity.data.sessionIds));
     if (runOverrideRevision.current === activity.data.revision) {
-      setRunOverrides((current) =>
+      setRunOverrides((c) =>
         Object.fromEntries(
-          Object.entries(current).filter(([id, running]) => running && id === openChatSessionId),
+          Object.entries(c).filter(([id, running]) => running && id === openChatSessionId),
         ),
       );
     }
@@ -219,7 +213,7 @@ export function HarnessShell() {
       const sessionId = activeSession?.id;
       if (!sessionId || !hasStreamed) return;
       runOverrideRevision.current += 1;
-      setRunOverrides((current) => ({ ...current, [sessionId]: streaming }));
+      setRunOverrides((c) => ({ ...c, [sessionId]: streaming }));
     },
     [activeSession?.id],
   );
@@ -230,7 +224,7 @@ export function HarnessShell() {
 
   useEffect(() => {
     if (activeAgentId && view === "chat") lastChatPathByAgent.set(workspaceKey, location.pathname);
-    else if (activeAgentId && isWorkspaceView(view)) {
+    else if (activeAgentId && workspaceRoute) {
       if (activeSessionMetadata)
         lastChatPathByAgent.set(
           workspaceKey,
@@ -239,10 +233,18 @@ export function HarnessShell() {
       else if (!routeSessionId)
         lastChatPathByAgent.set(workspaceKey, `/agents/${activeAgentId}/sessions/new`);
     }
-  }, [activeAgentId, activeSessionMetadata, location.pathname, routeSessionId, view, workspaceKey]);
+  }, [
+    activeAgentId,
+    activeSessionMetadata,
+    location.pathname,
+    routeSessionId,
+    view,
+    workspaceKey,
+    workspaceRoute,
+  ]);
 
   useEffect(() => {
-    if (!activeAgentId || !isWorkspaceView(view)) return;
+    if (!activeAgentId || !workspaceRoute) return;
     const paths = lastWorkspacePaths.get(workspaceKey) ?? {};
     const params = new URLSearchParams();
     if (view === "changes" && searchParams.has("area"))
@@ -250,16 +252,14 @@ export function HarnessShell() {
     paths[view] = `${location.pathname}${params.size ? `?${params}` : ""}`;
     lastWorkspacePaths.set(workspaceKey, paths);
 
-    // Explicitly name the companion conversation so a copied link or reload
-    // restores the same workspace, including the new-session composer.
     const invalidChat =
       routeSessionId &&
       !activeSession &&
       (Boolean(routeSession) || lookedUpSessionId === routeSessionId);
     if (!searchParams.has("chat") || invalidChat) {
       setSearchParams(
-        (previous) => {
-          const next = new URLSearchParams(previous);
+        (prev) => {
+          const next = new URLSearchParams(prev);
           next.set("chat", invalidChat ? "new" : (routeSessionId ?? "new"));
           return next;
         },
@@ -277,246 +277,131 @@ export function HarnessShell() {
     setSearchParams,
     view,
     workspaceKey,
+    workspaceRoute,
   ]);
 
-  // Older browser links used a query on the current page. Keep those links
-  // working while all four tools now share the same workspace destinations.
   useEffect(() => {
-    if (!activeAgentId || !legacyBrowser || !activeAgent?.permissions.bash) return;
-    navigate(workspaceChatPath(`/agents/${activeAgentId}/browser`, routeSessionId), {
-      replace: true,
-    });
+    if (activeAgentId && legacyBrowser && activeAgent?.permissions.bash) {
+      navigate(workspaceChatPath(`/agents/${activeAgentId}/browser`, routeSessionId), {
+        replace: true,
+      });
+    }
   }, [activeAgentId, activeAgent?.permissions.bash, legacyBrowser, navigate, routeSessionId]);
 
-  /* A task run's or an archived session is not in bootstrap, so a link to one
-     -- or a reload while it is open -- has to fetch it before the route can be
-     judged stale. */
   useEffect(() => {
     if (!routeSessionId || routeSession || lookedUpSessionId === routeSessionId) return;
     let cancelled = false;
     void loadUnlistedSession(routeSessionId)
       .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setLookedUpSessionId(routeSessionId);
-      });
+      .finally(() => !cancelled && setLookedUpSessionId(routeSessionId));
     return () => {
       cancelled = true;
     };
   }, [loadUnlistedSession, lookedUpSessionId, routeSession, routeSessionId]);
 
-  /* Tool routes remain addressable; chat names the companion conversation. */
-  const showContentView = useCallback(
-    (next: ContentView) => {
-      if (!activeAgent || next === "chat") {
-        navigate(chatPath);
-        return;
-      }
-      const path = isWorkspaceView(next)
-        ? (lastWorkspacePaths.get(workspaceKey)?.[next] ?? `/agents/${activeAgent.id}/${next}`)
-        : `/agents/${activeAgent.id}/${next}`;
-      navigate(isWorkspaceView(next) ? workspaceChatPath(path, activeSession?.id) : path);
-    },
-    [activeAgent, activeSession?.id, chatPath, navigate, workspaceKey],
-  );
+  const showContentView = (next: ContentView) => {
+    if (!activeAgent || next === "chat") return void navigate(chatPath);
+    const path = isWorkspaceView(next)
+      ? (lastWorkspacePaths.get(workspaceKey)?.[next] ?? `/agents/${activeAgent.id}/${next}`)
+      : `/agents/${activeAgent.id}/${next}`;
+    navigate(isWorkspaceView(next) ? workspaceChatPath(path, activeSession?.id) : path);
+  };
 
-  const browserRequest = useMemo(
-    () =>
-      browserNeedsHelp && !browserOpen && browserStatus.data ? (
-        <BrowserRequestCard
-          control={browserStatus.data.control}
-          onAction={() => showContentView("browser")}
-        />
-      ) : undefined,
-    [browserNeedsHelp, browserOpen, browserStatus.data, showContentView],
-  );
-  const hasChatRequests =
-    (view === "chat" || isWorkspaceView(view)) &&
-    (onNewSessionPage || Boolean(activeSession && activeAgent && activeModel));
-
-  const openFile = useCallback(
-    (path: string) => {
-      if (!activeAgent) return;
-      navigate(workspaceChatPath(agentFilesPath(activeAgent.id, path), activeSession?.id));
-    },
-    [activeAgent, activeSession?.id, navigate],
-  );
-
-  const openChange = useCallback(
-    (change?: { path: string; area: string }) => {
-      if (!activeAgent) return;
-      navigate(workspaceChatPath(agentChangesPath(activeAgent.id, change), activeSession?.id));
-    },
-    [activeAgent, activeSession?.id, navigate],
-  );
-
-  const openImportDialog = useCallback(() => setImportDialogOpen(true), []);
-
-  const shellContext = useMemo(
-    () => ({
-      view,
-      homeView,
-      route,
-      activeAgent,
-      activeSession,
-      activeModel,
-      onNewSessionPage,
-      canOpenTerminal,
-      browserOpen,
-      modelRefs,
-      providerConfigs,
-      visibleSessions,
-      runningSessionIds: serverRunningSessionIds,
-      runOverrides,
-      browserRequest,
-      headerActionsTarget,
-      taskHeaderTarget,
-      setIssueTitle,
-      onActiveSessionStreamingChange,
-      onOpenImport: openImportDialog,
-      openFile,
-      openChange,
-    }),
-    [
-      activeAgent,
-      activeModel,
-      activeSession,
-      browserOpen,
-      browserRequest,
-      canOpenTerminal,
-      headerActionsTarget,
-      homeView,
-      modelRefs,
-      onActiveSessionStreamingChange,
-      onNewSessionPage,
-      openChange,
-      openFile,
-      openImportDialog,
-      providerConfigs,
-      route,
-      runOverrides,
-      serverRunningSessionIds,
-      taskHeaderTarget,
-      view,
-      visibleSessions,
-    ],
-  );
-
-  const workspaceRoute = isWorkspaceView(view);
+  const browserRequest =
+    browserNeedsHelp && !browserOpen && browserStatus.data ? (
+      <BrowserRequestCard
+        control={browserStatus.data.control}
+        onAction={() => showContentView("browser")}
+      />
+    ) : undefined;
   const chatPrimary = view === "chat" || workspaceRoute;
+  const hasChatRequests =
+    chatPrimary && (onNewSessionPage || Boolean(activeSession && activeAgent && activeModel));
+  const openFile = (path: string) => {
+    if (activeAgent)
+      navigate(workspaceChatPath(agentFilesPath(activeAgent.id, path), activeSession?.id));
+  };
+  const openChange = (change?: { path: string; area: string }) => {
+    if (activeAgent)
+      navigate(workspaceChatPath(agentChangesPath(activeAgent.id, change), activeSession?.id));
+  };
+
+  const shellContext = {
+    view,
+    homeView,
+    route,
+    activeUser,
+    activeAgent,
+    activeSession,
+    activeModel,
+    visibleAgents,
+    onNewSessionPage,
+    canOpenTerminal,
+    browserOpen,
+    browserNeedsHelp,
+    companionVisible: workspaceRoute && workspaceSplit,
+    hasTaskHeader: Boolean(activeIssueId && activeIssueId !== "new"),
+    issueTitle: view === "tasks" ? issueTitle : undefined,
+    sidebar,
+    modelRefs,
+    providerConfigs,
+    visibleSessions,
+    runningSessionIds: serverRunningSessionIds,
+    runOverrides,
+    browserRequest,
+    headerActionsTarget,
+    taskHeaderTarget,
+    setHeaderActionsTarget,
+    setTaskHeaderTarget,
+    setIssueTitle,
+    onActiveSessionStreamingChange,
+    onOpenImport: () => setImportDialogOpen(true),
+    openSearch: () => setSearchOpen(true),
+    showContentView,
+    openFile,
+    openChange,
+  };
 
   return (
-    <main className="relative flex h-[var(--app-height)] min-h-0 overflow-hidden bg-background text-foreground">
-      <button
-        type="button"
-        aria-label={i18n._("Close sidebar")}
-        inert={!sidebar.sidebarOpen}
-        className={cn(
-          /* visibility rides the same transition so the scrim fades out fully
-             before it stops painting its blur. */
-          "fixed inset-0 z-20 bg-background/80 backdrop-blur-sm transition-[opacity,visibility] duration-200 motion-reduce:transition-none lg:hidden",
-          sidebar.sidebarOpen ? "visible opacity-100" : "invisible opacity-0",
-        )}
-        onClick={() => sidebar.setSidebarOpen(false)}
-      />
-      <GlobalSearch
-        key={userId}
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        agents={visibleAgents}
-        onNavigate={sidebar.closeSidebarOnMobile}
-      />
-      <HarnessSidebar
-        activeUser={activeUser}
-        activeAgent={activeAgent}
-        contentView={view}
-        homeView={Boolean(homeView || activeSessionMetadata?.home)}
-        visibleAgents={visibleAgents}
-        sidebarOpen={sidebar.sidebarOpen}
-        sidebarWidth={sidebar.sidebarWidth}
-        sidebarResizing={sidebar.sidebarResizing}
-        onClose={() => sidebar.setSidebarOpen(false)}
-        onOpenSession={sidebar.closeSidebarOnMobile}
-        onStartResize={sidebar.startSidebarResize}
-        onResetWidth={sidebar.onResetWidth}
-        onResizeWidth={sidebar.onResizeWidth}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenSettings={() => navigate("/settings/models")}
-      />
-
-      <section className="flex min-w-0 flex-1 flex-col pr-[var(--safe-right)]">
-        <HarnessHeader
-          sidebarOpen={sidebar.sidebarOpen}
-          activeAgent={activeAgent}
-          activeSession={activeSessionMetadata}
-          issueTitle={view === "tasks" ? issueTitle : undefined}
-          taskHeaderRef={activeIssueId && activeIssueId !== "new" ? setTaskHeaderTarget : undefined}
-          actionsRef={setHeaderActionsTarget}
-          contentView={view}
-          homeView={homeView}
-          companionVisible={workspaceRoute && workspaceSplit}
-          conversationSwitcher={
-            workspaceRoute && workspaceSplit ? (
-              <ConversationSwitcher
-                sessions={visibleSessions}
-                activeSessionId={activeSessionMetadata?.id}
-                runningSessionIds={serverRunningSessionIds}
-                runOverrides={runOverrides}
-                onSelect={(selection) => {
-                  if (selection === "home") {
-                    void api
-                      .ensureHome(activeAgent!.id)
-                      .then(({ home }) =>
-                        navigate(
-                          workspaceChatPath(
-                            `${location.pathname}${location.search}`,
-                            home.sessionId,
-                          ),
-                        ),
-                      )
-                      .catch((error) => showError(i18n._("Unable to open Home"), error));
-                  } else {
-                    navigate(
-                      workspaceChatPath(
-                        `${location.pathname}${location.search}`,
-                        selection === "new" ? undefined : selection.id,
-                      ),
-                    );
-                  }
-                }}
-              />
-            ) : undefined
-          }
-          canOpenTerminal={canOpenTerminal}
-          browserOpen={browserOpen}
-          browserNeedsHelp={browserNeedsHelp}
-          onToggleBrowser={() => showContentView(browserOpen ? "chat" : "browser")}
-          onToggleSidebar={() => sidebar.setSidebarOpen((open) => !open)}
-          onOpenSearch={() => setSearchOpen(true)}
-          onContentViewChange={showContentView}
-          onOpenAgentSettings={() => {
-            if (!activeAgent) return;
-            const section = activeAgent.ownerUserId === userId ? "general" : "archived";
-            navigate(`/agents/${activeAgent.id}/settings/${section}`);
-          }}
+    <HarnessShellContext.Provider value={shellContext}>
+      <main className="relative flex h-[var(--app-height)] min-h-0 overflow-hidden bg-background text-foreground">
+        <button
+          type="button"
+          aria-label={i18n._("Close sidebar")}
+          inert={!sidebar.sidebarOpen}
+          className={cn(
+            "fixed inset-0 z-20 bg-background/80 backdrop-blur-sm transition-[opacity,visibility] duration-200 motion-reduce:transition-none lg:hidden",
+            sidebar.sidebarOpen ? "visible opacity-100" : "invisible opacity-0",
+          )}
+          onClick={() => sidebar.setSidebarOpen(false)}
         />
-        {homeView && homeResource.error ? (
-          <ResourceError
-            error={homeResource.error}
-            title={i18n._("Unable to open Home")}
-            onRetry={homeResource.refresh}
-          />
-        ) : null}
-        {(view === "chat" || workspaceRoute) && activity.error ? (
-          <div className="p-3">
+        <GlobalSearch
+          key={userId}
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          agents={visibleAgents}
+          onNavigate={sidebar.closeSidebarOnMobile}
+        />
+        <HarnessSidebar />
+        <section className="flex min-w-0 flex-1 flex-col pr-[var(--safe-right)]">
+          <HarnessHeader />
+          {homeView && homeResource.error ? (
             <ResourceError
-              error={activity.error}
-              title={i18n._("Unable to refresh session status")}
-              onRetry={activity.refresh}
+              error={homeResource.error}
+              title={i18n._("Unable to open Home")}
+              onRetry={homeResource.refresh}
             />
-          </div>
-        ) : null}
-        {activeSessionMetadata?.taskId ? <TaskRunBanner session={activeSessionMetadata} /> : null}
-        <HarnessShellContext.Provider value={shellContext}>
+          ) : null}
+          {chatPrimary && activity.error ? (
+            <div className="p-3">
+              <ResourceError
+                error={activity.error}
+                title={i18n._("Unable to refresh session status")}
+                onRetry={activity.refresh}
+              />
+            </div>
+          ) : null}
+          {activeSessionMetadata?.taskId ? <TaskRunBanner session={activeSessionMetadata} /> : null}
           <WorkspaceLayout
             onSplitChange={setWorkspaceSplit}
             view={workspaceRoute && activeAgent ? view : undefined}
@@ -526,16 +411,62 @@ export function HarnessShell() {
           >
             {workspaceRoute ? <Outlet /> : null}
           </WorkspaceLayout>
-        </HarnessShellContext.Provider>
-        {!hasChatRequests ? <AgentRequestArea>{browserRequest}</AgentRequestArea> : null}
-      </section>
-      <ImportSessionsDialog
-        open={importDialogOpen}
-        activeAgent={activeAgent}
-        modelRefs={modelRefs}
-        onOpenChange={setImportDialogOpen}
-        onAfterImport={sidebar.closeSidebarOnMobile}
-      />
-    </main>
+          {!hasChatRequests ? <AgentRequestArea>{browserRequest}</AgentRequestArea> : null}
+        </section>
+        <ImportSessionsDialog
+          open={importDialogOpen}
+          activeAgent={activeAgent}
+          modelRefs={modelRefs}
+          onOpenChange={setImportDialogOpen}
+          onAfterImport={sidebar.closeSidebarOnMobile}
+        />
+      </main>
+    </HarnessShellContext.Provider>
+  );
+}
+
+function TaskRunBanner({ session }: { session: SessionMetadata }) {
+  const { i18n } = useLingui();
+  const moveSessionToList = useHarnessStore((s) => s.moveSessionToList);
+  const [moving, setMoving] = useState(false);
+
+  const move = async () => {
+    setMoving(true);
+    try {
+      await moveSessionToList(session.id);
+      toast.success(i18n._("Moved to sessions"));
+    } catch (error) {
+      showError(i18n._("Unable to move session"), error);
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-3 py-1.5 text-[13px]">
+      <CalendarClockIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1 truncate text-muted-foreground">
+        <Trans>Task run ·</Trans> <span className="text-foreground">{session.title}</span> ·{" "}
+        {new Date(session.createdAt).toLocaleString(i18n.locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })}
+      </p>
+      <div className="flex shrink-0 items-center gap-1">
+        {session.taskId ? (
+          <Button asChild size="xs" variant="ghost">
+            <Link
+              to={`/agents/${session.agentId}/schedules?task=${encodeURIComponent(session.taskId)}`}
+            >
+              <Trans>Run history</Trans>
+            </Link>
+          </Button>
+        ) : null}
+        <Button size="xs" variant="outline" disabled={moving} onClick={() => void move()}>
+          <ListPlusIcon data-icon="inline-start" />
+          <Trans>Move to sessions</Trans>
+        </Button>
+      </div>
+    </div>
   );
 }

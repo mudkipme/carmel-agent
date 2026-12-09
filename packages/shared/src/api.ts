@@ -718,10 +718,10 @@ export interface ApiSchemas {
     closedAt?: number;
     createdAt: number;
     updatedAt: number;
-    attempts: Array<ApiSchemas["IssueAttempt"]>;
-    notes: Array<ApiSchemas["IssueNote"]>;
     queuePosition?: number;
     queuedInstructions?: string;
+    attempts: Array<ApiSchemas["IssueAttempt"]>;
+    notes: Array<ApiSchemas["IssueNote"]>;
   };
   IssueNoteRequest: {
     body: string;

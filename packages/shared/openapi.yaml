@@ -2538,6 +2538,10 @@ components:
           type: number
         updatedAt:
           type: number
+        queuePosition:
+          type: number
+        queuedInstructions:
+          type: string
         attempts:
           type: array
           items:
@@ -2546,10 +2550,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/IssueNote"
-        queuePosition:
-          type: number
-        queuedInstructions:
-          type: string
       required:
         - id
         - agentId

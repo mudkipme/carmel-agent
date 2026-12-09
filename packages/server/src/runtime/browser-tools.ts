@@ -5,13 +5,11 @@ import { execSandboxCommand } from "./sandbox/bash-operations.ts";
 import { resolveAgentWorkspace } from "./sandbox/container-manager.ts";
 import { readAgentEnvironment } from "../services/environments.ts";
 
-type Tool = ToolRegistration;
-
 export function guardBrowserHandoff(
   environmentId: string,
-  tool: Tool,
+  tool: ToolRegistration,
   observed: { revision: number },
-): Tool {
+): ToolRegistration {
   return {
     ...tool,
     async execute(...args) {
@@ -38,8 +36,10 @@ export function guardBrowserHandoff(
   };
 }
 
-/** Deliberately outside codemode: a human wait must not inherit its 60-second VM deadline. */
-export function browserHelpTool(agent: typeof agents.$inferSelect, sessionId?: string): Tool {
+export function browserHelpTool(
+  agent: typeof agents.$inferSelect,
+  sessionId?: string,
+): ToolRegistration {
   return {
     name: "request_browser_help",
     callers: ["model"],

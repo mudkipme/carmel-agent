@@ -1,69 +1,79 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
+import type { HomeMemory, HomeMemoryMode, HomeMemoryRevision } from "@carmel-agent/shared";
 import { BrainIcon, PinIcon, PlusIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import type {
-  HomeMemory,
-  HomeMemoryMode,
-  HomeMemoryRevision,
-  KnowledgeSettings,
-} from "@carmel-agent/shared";
-import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
-import { statusLabel } from "@/lib/labels";
+import { ActionBtn, Segmented } from "@/components/chat/ui-kit";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
-import { useHarnessStore } from "@/store/harness-store";
-import { api } from "@/lib/api";
-import { formatRelativeTime } from "@/lib/utils";
-import { showError } from "@/lib/errors";
+import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { confirmAction } from "@/lib/action-dialogs";
+import { api } from "@/lib/api";
+import { showError } from "@/lib/errors";
+import { formatRelativeTime } from "@/lib/utils";
+import { useHarnessStore } from "@/store/harness-store";
+import { EmptyState, FormField } from "./form-primitives";
 import { ResourceError, ResourceLoading } from "./ResourceFeedback";
+import { RetrievalIndexPanel, SearchModeSelect, type SearchMode } from "./RetrievalIndexPanel";
+
+type MemoryDraft = {
+  editing?: HomeMemory;
+  title: string;
+  content: string;
+  scope: string;
+  aliases: string;
+  kind: HomeMemory["kind"];
+  placement: HomeMemory["placement"];
+  aboutUser: boolean;
+  expiry: string;
+};
+
+const draftFromNote = (note?: HomeMemory): MemoryDraft => {
+  const date = note?.expiresAt ? new Date(note.expiresAt) : null;
+  return {
+    editing: note,
+    title: note?.title ?? "",
+    content: note?.content ?? "",
+    scope: note?.scope ?? "",
+    aliases: note?.aliases.join(", ") ?? "",
+    kind: note?.kind ?? "fact",
+    placement: note?.placement ?? "topic",
+    aboutUser: Boolean(note?.aboutUser),
+    expiry: date
+      ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : "",
+  };
+};
 
 export function HomeMemoryPanel({ agentId }: { agentId: string }) {
   const { i18n } = useLingui();
-  const userId = useHarnessStore((state) => state.activeUserId);
+  const userId = useHarnessStore((s) => s.activeUserId);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [editor, setEditor] = useState<HomeMemory | "new">();
-  const [content, setContent] = useState("");
-  const [title, setTitle] = useState("");
-  const [searchMode, setSearchMode] = useState<"fast" | "semantic" | "deep">("fast");
-  const [scope, setScope] = useState("");
-  const [aliases, setAliases] = useState("");
-  const [kind, setKind] = useState<HomeMemory["kind"]>("fact");
-  const [placement, setPlacement] = useState<HomeMemory["placement"]>("topic");
-  const [aboutUser, setAboutUser] = useState(false);
-  const [expiry, setExpiry] = useState("");
+  const [searchMode, setSearchMode] = useState<SearchMode>("fast");
+  const [draft, setDraft] = useState<MemoryDraft | null>(null);
   const [history, setHistory] = useState<{ note: HomeMemory; rows: HomeMemoryRevision[] }>();
+  const { busy, run } = useAsyncAction();
   const [mountedAt] = useState(() => Date.now());
   const notifiedAt = useRef(mountedAt);
+
   const { data: noticeData, refresh: refreshNotices } = useRemoteResource({
     key: `home-memory-notices:${userId}:${agentId}`,
     topics: ["homes"],
@@ -81,32 +91,31 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
     topics: ["homes"],
     load: (signal) => api.searchHomeMemory(agentId, { query, mode: searchMode }, signal),
   });
-  const act = async (operation: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await operation();
-      await Promise.all([overview.refresh(), refreshNotices(), search.refresh()]);
-    } catch (error) {
-      showError(i18n._("Memory action failed"), error);
-    } finally {
-      setBusy(false);
-    }
-  };
+
+  const act = (op: () => Promise<unknown>) =>
+    run(async () => {
+      try {
+        await op();
+        await Promise.all([overview.refresh(), refreshNotices(), search.refresh()]);
+      } catch (error) {
+        showError(i18n._("Memory action failed"), error);
+      }
+    });
+
   useEffect(() => {
     const data = noticeData;
     if (!data?.lastCaptureAt || data.lastCaptureAt <= notifiedAt.current) return;
     const notes = data.memories.filter(
-      (note) => note.origin === "automatic" && note.updatedAt > notifiedAt.current,
+      (n) => n.origin === "automatic" && n.updatedAt > notifiedAt.current,
     );
     notifiedAt.current = data.lastCaptureAt;
     if (!notes.length) return;
-    const noticeId = `home-memory:${userId}:${agentId}:${data.lastCaptureAt}`;
     toast(
       i18n._("Remembered {count, plural, one {# detail} other {# details}}", {
         count: notes.length,
       }),
       {
-        id: noticeId,
+        id: `home-memory:${userId}:${agentId}:${data.lastCaptureAt}`,
         action: { label: i18n._("Review"), onClick: () => setOpen(true) },
         cancel: {
           label: i18n._("Undo"),
@@ -116,51 +125,172 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                 if (note.revision === 1)
                   await api.forgetHomeMemory(agentId, note.id, note.revision);
                 else {
-                  const previous = (await api.homeMemoryHistory(agentId, note.id)).find(
-                    (item) => item.revision === note.revision - 1,
+                  const prev = (await api.homeMemoryHistory(agentId, note.id)).find(
+                    (i) => i.revision === note.revision - 1,
                   );
-                  if (previous)
-                    await api.restoreHomeMemory(agentId, note.id, previous.revision, note.revision);
+                  if (prev)
+                    await api.restoreHomeMemory(agentId, note.id, prev.revision, note.revision);
                 }
               }),
             )
               .then(() => refreshNotices())
-              .catch((error) => showError(i18n._("Memory action failed"), error));
+              .catch((e) => showError(i18n._("Memory action failed"), e));
           },
         },
       },
     );
   }, [noticeData, agentId, userId, i18n, refreshNotices]);
-  const edit = (note: HomeMemory | "new") => {
-    setEditor(note);
-    setHistory(undefined);
-    setContent(note === "new" ? "" : note.content);
-    setTitle(note === "new" ? "" : note.title);
-    setScope(note === "new" ? "" : note.scope);
-    setAliases(note === "new" ? "" : note.aliases.join(", "));
-    setKind(note === "new" ? "fact" : note.kind);
-    setPlacement(note === "new" ? "topic" : note.placement);
-    setAboutUser(note === "new" ? false : Boolean(note.aboutUser));
-    const date = note === "new" || !note.expiresAt ? null : new Date(note.expiresAt);
-    setExpiry(
-      date
-        ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-        : "",
-    );
-  };
+
   const data = overview.data;
   const memories =
     searchMode !== "fast" && query.trim() ? (search.data?.memories ?? []) : (data?.memories ?? []);
+  const patch = (p: Partial<MemoryDraft>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev));
+
   useEffect(() => {
-    if (data && history && !data.memories.some((note) => note.id === history.note.id))
+    if (data && history && !data.memories.some((n) => n.id === history.note.id))
       setHistory(undefined);
   }, [data, history]);
+
+  const renderCard = (note: HomeMemory, sharedOnly = false) => {
+    const actions: Array<{ key: string; label: ReactNode; onClick: () => void }> = [
+      ...(!sharedOnly
+        ? [
+            {
+              key: "pin",
+              label: note.pinned ? <Trans>Unpin</Trans> : <Trans>Pin</Trans>,
+              onClick: () =>
+                void act(() =>
+                  api.editHomeMemory(agentId, note.id, {
+                    expectedRevision: note.revision,
+                    pinned: !note.pinned,
+                  }),
+                ),
+            },
+            {
+              key: "edit",
+              label: <Trans>Edit</Trans>,
+              onClick: () => {
+                setDraft(draftFromNote(note));
+                setHistory(undefined);
+              },
+            },
+            ...(!note.pinned
+              ? [
+                  {
+                    key: "placement",
+                    label:
+                      note.placement === "core" ? (
+                        <Trans>Move to topics</Trans>
+                      ) : (
+                        <Trans>Use as core</Trans>
+                      ),
+                    onClick: () =>
+                      void act(() =>
+                        api.editHomeMemory(agentId, note.id, {
+                          expectedRevision: note.revision,
+                          placement: note.placement === "core" ? "topic" : "core",
+                        }),
+                      ),
+                  },
+                ]
+              : []),
+            {
+              key: "history",
+              label: <Trans>History</Trans>,
+              onClick: () =>
+                void act(async () =>
+                  setHistory({ note, rows: await api.homeMemoryHistory(agentId, note.id) }),
+                ),
+            },
+          ]
+        : []),
+      {
+        key: "forget",
+        label: <Trans>Forget</Trans>,
+        onClick: () => void act(() => api.forgetHomeMemory(agentId, note.id, note.revision)),
+      },
+      ...(!sharedOnly
+        ? [
+            {
+              key: "delete",
+              label: <Trans>Delete note</Trans>,
+              onClick: () =>
+                void act(() => api.forgetHomeMemory(agentId, note.id, note.revision, false)),
+            },
+          ]
+        : []),
+    ];
+
+    return (
+      <Card key={note.id}>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {note.title || note.scope || (sharedOnly ? i18n._("About you") : i18n._("General"))}
+            {!sharedOnly &&
+              note.title &&
+              note.scope &&
+              note.title.toLowerCase() !== note.scope.toLowerCase() && (
+                <Badge variant="outline">{note.scope}</Badge>
+              )}
+            {!sharedOnly && note.pinned && (
+              <PinIcon aria-label={i18n._("Pinned")} className="size-4" />
+            )}
+            {!sharedOnly && note.origin === "automatic" && (
+              <Badge variant="secondary">
+                <Trans>Learned</Trans>
+              </Badge>
+            )}
+            {(sharedOnly || note.aboutUser) && (
+              <Badge variant="secondary">
+                <Trans>Shared</Trans>
+              </Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <p className="whitespace-pre-wrap">{note.content}</p>
+          {!sharedOnly && note.aliases.length > 0 && (
+            <p className="text-xs text-muted-foreground">{note.aliases.join(", ")}</p>
+          )}
+          {!sharedOnly && note.expiresAt && (
+            <p className="text-sm text-muted-foreground">
+              {i18n._("Expires {date}", {
+                date: new Date(note.expiresAt).toLocaleString(i18n.locale),
+              })}
+            </p>
+          )}
+          {!sharedOnly && note.sourceQuote && (
+            <details>
+              <summary className="cursor-pointer text-sm text-muted-foreground">
+                <Trans>Source</Trans>
+              </summary>
+              <blockquote className="mt-2 border-l-2 pl-3 text-sm">{note.sourceQuote}</blockquote>
+              {note.sourceEntryId && (
+                <Link
+                  className="text-sm underline"
+                  to={`/agents/${agentId}/home?entry=${encodeURIComponent(note.sourceEntryId)}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Trans>Open message</Trans>
+                </Link>
+              )}
+            </details>
+          )}
+        </CardContent>
+        <CardFooter className="flex flex-wrap gap-1">
+          {actions.map((a) => (
+            <Button key={a.key} size="sm" variant="ghost" disabled={busy} onClick={a.onClick}>
+              {a.label}
+            </Button>
+          ))}
+        </CardFooter>
+      </Card>
+    );
+  };
+
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
-        <BrainIcon data-icon="inline-start" />
-        <Trans>Memory</Trans>
-      </Button>
+      <ActionBtn icon={BrainIcon} label={<Trans>Memory</Trans>} onClick={() => setOpen(true)} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="top-0 right-0 left-auto flex h-[var(--app-height)] max-h-[var(--app-height)] w-full max-w-none translate-x-0 translate-y-0 flex-col rounded-none sm:max-w-xl">
           <DialogHeader>
@@ -171,47 +301,36 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
               <Trans>Private to you and this agent. New context keeps these notes.</Trans>
             </DialogDescription>
           </DialogHeader>
-          {overview.error ? (
-            <ResourceError error={overview.error} onRetry={overview.refresh} />
-          ) : null}
-          {overview.loading ? <ResourceLoading label={i18n._("Loading memory")} /> : null}
-          {data ? (
+          {overview.error && <ResourceError error={overview.error} onRetry={overview.refresh} />}
+          {overview.loading && <ResourceLoading label={i18n._("Loading memory")} />}
+          {data && (
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-              <ToggleGroup
+              <Segmented<HomeMemoryMode>
                 className="w-full flex-wrap"
-                type="single"
-                variant="outline"
                 value={data.mode}
                 disabled={busy}
-                aria-label={i18n._("Memory mode")}
-                onValueChange={(mode) => {
-                  if (mode) void act(() => api.setHomeMemoryMode(agentId, mode as HomeMemoryMode));
-                }}
-              >
-                <ToggleGroupItem value="off">
-                  <Trans>Off</Trans>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="manual">
-                  <Trans>Remember when asked</Trans>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="automatic">
-                  <Trans>Learn from Home</Trans>
-                </ToggleGroupItem>
-              </ToggleGroup>
-              {data.mode === "automatic" ? (
+                label={i18n._("Memory mode")}
+                onChange={(m) => void act(() => api.setHomeMemoryMode(agentId, m))}
+                options={[
+                  { value: "off", label: <Trans>Off</Trans> },
+                  { value: "manual", label: <Trans>Remember when asked</Trans> },
+                  { value: "automatic", label: <Trans>Learn from Home</Trans> },
+                ]}
+              />
+              {data.mode === "automatic" && (
                 <p className="text-sm text-muted-foreground">
                   <Trans>
                     Learn useful details from future Home messages using your Home model. Background
                     model usage may incur charges.
                   </Trans>
                 </p>
-              ) : null}
-              {data.error ? (
+              )}
+              {data.error && (
                 <Alert>
                   <AlertDescription>{data.error}</AlertDescription>
                 </Alert>
-              ) : null}
-              {data.mode === "automatic" && data.lastCapture ? (
+              )}
+              {data.mode === "automatic" && data.lastCapture && (
                 <p className="text-xs text-muted-foreground">
                   <Trans>Last check</Trans> {formatRelativeTime(data.lastCapture.at)}
                   {" · "}
@@ -234,8 +353,8 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                     </>
                   ) : null}
                 </p>
-              ) : null}
-              {data.lastTidy ? (
+              )}
+              {data.lastTidy && (
                 <p className="text-xs text-muted-foreground">
                   <Trans>Last tidy</Trans> {formatRelativeTime(data.lastTidy.at)}
                   {" · "}
@@ -259,7 +378,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                     .filter(Boolean)
                     .join(", ") || i18n._("clean")}
                 </p>
-              ) : null}
+              )}
               {data.lastDream?.ideas?.length ? (
                 <Alert>
                   <AlertDescription>
@@ -271,157 +390,126 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                   </AlertDescription>
                 </Alert>
               ) : null}
-              {editor ? (
+              {draft ? (
                 <form
                   className="flex flex-col gap-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
+                  onSubmit={(e) => {
+                    e.preventDefault();
                     void act(async () => {
                       const input = {
-                        content,
-                        title,
-                        scope,
-                        aliases: aliases
+                        content: draft.content,
+                        title: draft.title,
+                        scope: draft.scope,
+                        aliases: draft.aliases
                           .split(/[,，]/u)
-                          .map((alias) => alias.trim())
+                          .map((a) => a.trim())
                           .filter(Boolean),
-                        kind,
-                        placement,
-                        aboutUser,
-                        expiresAt: expiry ? new Date(expiry).getTime() : null,
+                        kind: draft.kind,
+                        placement: draft.placement,
+                        aboutUser: draft.aboutUser,
+                        expiresAt: draft.expiry ? new Date(draft.expiry).getTime() : null,
                       };
-                      if (editor === "new") await api.saveHomeMemory(agentId, input);
+                      if (!draft.editing) await api.saveHomeMemory(agentId, input);
                       else
-                        await api.editHomeMemory(agentId, editor.id, {
+                        await api.editHomeMemory(agentId, draft.editing.id, {
                           ...input,
-                          expectedRevision: editor.revision,
+                          expectedRevision: draft.editing.revision,
                         });
-                      setEditor(undefined);
+                      setDraft(null);
                     });
                   }}
                 >
                   <FieldGroup>
-                    <Field>
-                      <FieldLabel htmlFor="home-memory-title">
-                        <Trans>Title</Trans>
-                      </FieldLabel>
+                    <FormField htmlFor="home-memory-title" label={<Trans>Title</Trans>}>
                       <Input
                         id="home-memory-title"
-                        value={title}
-                        onChange={(event) => setTitle(event.target.value)}
+                        value={draft.title}
+                        onChange={(e) => patch({ title: e.target.value })}
                         maxLength={200}
                       />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="home-memory-content">
-                        <Trans>Memory</Trans>
-                      </FieldLabel>
+                    </FormField>
+                    <FormField htmlFor="home-memory-content" label={<Trans>Memory</Trans>}>
                       <Textarea
                         id="home-memory-content"
-                        value={content}
-                        onChange={(event) => setContent(event.target.value)}
+                        value={draft.content}
+                        onChange={(e) => patch({ content: e.target.value })}
                         maxLength={20000}
                         required
                       />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="home-memory-scope">
-                        <Trans>Scope</Trans>
-                      </FieldLabel>
+                    </FormField>
+                    <FormField htmlFor="home-memory-scope" label={<Trans>Scope</Trans>}>
                       <Input
                         id="home-memory-scope"
-                        value={scope}
-                        onChange={(event) => setScope(event.target.value)}
+                        value={draft.scope}
+                        onChange={(e) => patch({ scope: e.target.value })}
                         maxLength={120}
                       />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="home-memory-aliases">
-                        <Trans>Aliases</Trans>
-                      </FieldLabel>
+                    </FormField>
+                    <FormField htmlFor="home-memory-aliases" label={<Trans>Aliases</Trans>}>
                       <Input
                         id="home-memory-aliases"
-                        value={aliases}
-                        onChange={(event) => setAliases(event.target.value)}
+                        value={draft.aliases}
+                        onChange={(e) => patch({ aliases: e.target.value })}
                         placeholder={i18n._("dinner, restaurants, cuisine")}
                       />
-                    </Field>
+                    </FormField>
                     <Field>
                       <FieldLabel>
                         <Trans>Kind</Trans>
                       </FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        value={kind}
-                        onValueChange={(value) => {
-                          if (value) setKind(value as HomeMemory["kind"]);
-                        }}
-                      >
-                        <ToggleGroupItem value="fact">
-                          <Trans>Fact</Trans>
-                        </ToggleGroupItem>
-                        <ToggleGroupItem value="preference">
-                          <Trans>Preference</Trans>
-                        </ToggleGroupItem>
-                        <ToggleGroupItem value="decision">
-                          <Trans>Decision</Trans>
-                        </ToggleGroupItem>
-                      </ToggleGroup>
+                      <Segmented<HomeMemory["kind"]>
+                        value={draft.kind}
+                        onChange={(kind) => patch({ kind })}
+                        options={[
+                          { value: "fact", label: <Trans>Fact</Trans> },
+                          { value: "preference", label: <Trans>Preference</Trans> },
+                          { value: "decision", label: <Trans>Decision</Trans> },
+                        ]}
+                      />
                     </Field>
-                    {editor === "new" || !editor.pinned ? (
+                    {!draft.editing?.pinned && (
                       <Field>
                         <FieldLabel>
                           <Trans>Context</Trans>
                         </FieldLabel>
-                        <ToggleGroup
-                          type="single"
-                          variant="outline"
-                          value={placement}
-                          aria-label={i18n._("Memory context")}
-                          onValueChange={(value) => {
-                            if (value) setPlacement(value as HomeMemory["placement"]);
-                          }}
-                        >
-                          <ToggleGroupItem value="core">
-                            <Trans>Core</Trans>
-                          </ToggleGroupItem>
-                          <ToggleGroupItem value="topic">
-                            <Trans>Topic</Trans>
-                          </ToggleGroupItem>
-                        </ToggleGroup>
+                        <Segmented<HomeMemory["placement"]>
+                          value={draft.placement}
+                          label={i18n._("Memory context")}
+                          onChange={(placement) => patch({ placement })}
+                          options={[
+                            { value: "core", label: <Trans>Core</Trans> },
+                            { value: "topic", label: <Trans>Topic</Trans> },
+                          ]}
+                        />
                         <p className="text-sm text-muted-foreground">
                           <Trans>Core loads on every Home turn. Topics load when relevant.</Trans>
                         </p>
                       </Field>
-                    ) : null}
+                    )}
                     <Field orientation="horizontal">
                       <FieldLabel htmlFor="home-memory-about-user">
                         <Trans>Share across my agents</Trans>
                       </FieldLabel>
                       <Switch
                         id="home-memory-about-user"
-                        checked={aboutUser}
-                        onCheckedChange={setAboutUser}
+                        checked={draft.aboutUser}
+                        onCheckedChange={(aboutUser) => patch({ aboutUser })}
                       />
                     </Field>
-                    <Field>
-                      <FieldLabel htmlFor="home-memory-expiry">
-                        <Trans>Expires</Trans>
-                      </FieldLabel>
+                    <FormField htmlFor="home-memory-expiry" label={<Trans>Expires</Trans>}>
                       <Input
                         id="home-memory-expiry"
                         type="datetime-local"
-                        value={expiry}
-                        onChange={(event) => setExpiry(event.target.value)}
+                        value={draft.expiry}
+                        onChange={(e) => patch({ expiry: e.target.value })}
                       />
-                    </Field>
+                    </FormField>
                   </FieldGroup>
                   <div className="flex justify-end gap-2">
-                    <Button type="button" variant="ghost" onClick={() => setEditor(undefined)}>
+                    <Button type="button" variant="ghost" onClick={() => setDraft(null)}>
                       <Trans>Cancel</Trans>
                     </Button>
-                    <Button type="submit" disabled={busy || !content.trim()}>
+                    <Button type="submit" disabled={busy || !draft.content.trim()}>
                       <Trans>Save memory</Trans>
                     </Button>
                   </div>
@@ -434,40 +522,30 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       aria-label={i18n._("Search memory")}
                       placeholder={i18n._("Search memory")}
                       value={query}
-                      onChange={(event) => {
-                        setQuery(event.target.value);
+                      onChange={(e) => {
+                        setQuery(e.target.value);
                         setOffset(0);
                       }}
                     />
-                    <Select
+                    <SearchModeSelect
                       value={searchMode}
-                      onValueChange={(value) => {
-                        setSearchMode(value as typeof searchMode);
+                      triggerClassName="w-32"
+                      onValueChange={(m) => {
+                        setSearchMode(m);
                         setOffset(0);
                       }}
-                    >
-                      <SelectTrigger className="w-32" aria-label={i18n._("Search mode")}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="fast">
-                            <Trans>Fast</Trans>
-                          </SelectItem>
-                          <SelectItem value="semantic">
-                            <Trans>Semantic</Trans>
-                          </SelectItem>
-                          <SelectItem value="deep">
-                            <Trans>Deep</Trans>
-                          </SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    <Button variant="outline" onClick={() => edit("new")}>
-                      <PlusIcon data-icon="inline-start" />
-                      <Trans>Add</Trans>
-                    </Button>
-                    {data.total > 0 ? (
+                    />
+                    <ActionBtn
+                      size="default"
+                      variant="outline"
+                      icon={PlusIcon}
+                      label={<Trans>Add</Trans>}
+                      onClick={() => {
+                        setDraft(draftFromNote());
+                        setHistory(undefined);
+                      }}
+                    />
+                    {data.total > 0 && (
                       <Button
                         variant="outline"
                         disabled={busy}
@@ -475,8 +553,8 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       >
                         <Trans>Tidy</Trans>
                       </Button>
-                    ) : null}
-                    {data.canUndoUpkeep ? (
+                    )}
+                    {data.canUndoUpkeep && (
                       <Button
                         variant="outline"
                         disabled={busy}
@@ -484,7 +562,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       >
                         <Trans>Undo tidy</Trans>
                       </Button>
-                    ) : null}
+                    )}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {i18n._(
@@ -497,296 +575,55 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       },
                     )}
                   </p>
-                  {search.error ? (
-                    <ResourceError error={search.error} onRetry={search.refresh} />
-                  ) : null}
-                  {search.data?.warning && query.trim() && searchMode !== "fast" ? (
+                  {search.error && <ResourceError error={search.error} onRetry={search.refresh} />}
+                  {search.data?.warning && query.trim() && searchMode !== "fast" && (
                     <Alert>
                       <AlertDescription>{search.data.warning}</AlertDescription>
                     </Alert>
-                  ) : null}
-                  <details>
-                    <summary className="cursor-pointer text-sm">
-                      <Trans>Search and indexing</Trans>
-                    </summary>
-                    <div className="mt-3 flex flex-col gap-3">
-                      <FieldGroup>
-                        <Field orientation="horizontal">
-                          <FieldLabel htmlFor="memory-indexing">
-                            <Trans>Memory indexing</Trans>
-                          </FieldLabel>
-                          <Switch
-                            id="memory-indexing"
-                            checked={data.retrieval.enabled}
-                            disabled={busy}
-                            onCheckedChange={(enabled) =>
-                              void act(() =>
-                                api.setHomeMemoryRetrieval(agentId, { ...data.retrieval, enabled }),
-                              )
-                            }
-                          />
-                        </Field>
-                        {data.retrieval.enabled ? (
-                          <Field>
-                            <FieldLabel>
-                              <Trans>Acceleration</Trans>
-                            </FieldLabel>
-                            <Select
-                              value={data.retrieval.acceleration}
-                              onValueChange={(acceleration) =>
-                                void act(() =>
-                                  api.setHomeMemoryRetrieval(agentId, {
-                                    ...data.retrieval,
-                                    acceleration: acceleration as KnowledgeSettings["acceleration"],
-                                  }),
-                                )
-                              }
-                              disabled={busy}
-                            >
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectGroup>
-                                  {["auto", "cpu", "vulkan", "cuda"].map((value) => (
-                                    <SelectItem key={value} value={value}>
-                                      {value}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                          </Field>
-                        ) : null}
-                      </FieldGroup>
-                      {data.retrieval.enabled ? (
-                        <>
-                          <p className="text-sm text-muted-foreground" role="status">
-                            {statusLabel(data.indexStatus.state)} ·{" "}
-                            <Trans>{data.indexStatus.documents} documents</Trans>
-                          </p>
-                          <p className="break-all text-xs text-muted-foreground">
-                            {data.embeddingModel}
-                          </p>
-                          {data.indexStatus.error ? (
-                            <Alert>
-                              <AlertDescription>{data.indexStatus.error}</AlertDescription>
-                            </Alert>
-                          ) : null}
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                busy || ["updating", "embedding"].includes(data.indexStatus.state)
-                              }
-                              onClick={() => void act(() => api.refreshHomeMemory(agentId))}
-                            >
-                              <Trans>Refresh index</Trans>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                busy || ["updating", "embedding"].includes(data.indexStatus.state)
-                              }
-                              onClick={() =>
-                                void act(() => api.refreshHomeMemory(agentId, true, true))
-                              }
-                            >
-                              <Trans>Build embeddings</Trans>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                busy || ["updating", "embedding"].includes(data.indexStatus.state)
-                              }
-                              onClick={() =>
-                                void act(() => api.refreshHomeMemory(agentId, true, true, true))
-                              }
-                            >
-                              <Trans>Prepare deep search</Trans>
-                            </Button>
-                          </div>
-                        </>
-                      ) : null}
-                    </div>
-                  </details>
-                  {search.loading ? <ResourceLoading label={i18n._("Searching…")} /> : null}
-                  {!memories.length && !search.loading ? (
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyTitle>
-                          <Trans>No memories</Trans>
-                        </EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : null}
+                  )}
+                  <RetrievalIndexPanel
+                    enabled={data.retrieval.enabled}
+                    acceleration={data.retrieval.acceleration}
+                    status={data.indexStatus}
+                    embeddingModel={data.embeddingModel}
+                    busy={busy}
+                    onToggleEnabled={(enabled) =>
+                      void act(() =>
+                        api.setHomeMemoryRetrieval(agentId, { ...data.retrieval, enabled }),
+                      )
+                    }
+                    onChangeAcceleration={(acceleration) =>
+                      void act(() =>
+                        api.setHomeMemoryRetrieval(agentId, { ...data.retrieval, acceleration }),
+                      )
+                    }
+                    onRefresh={() => void act(() => api.refreshHomeMemory(agentId))}
+                    onBuildEmbeddings={() =>
+                      void act(() => api.refreshHomeMemory(agentId, true, true))
+                    }
+                    onPrepareDeepSearch={() =>
+                      void act(() => api.refreshHomeMemory(agentId, true, true, true))
+                    }
+                  />
+                  {search.loading && <ResourceLoading label={i18n._("Searching…")} />}
+                  {!memories.length && !search.loading && (
+                    <EmptyState title={<Trans>No memories</Trans>} />
+                  )}
                   {[
                     {
                       label: i18n._("Default context"),
-                      notes: memories.filter((note) => data.coreIds.includes(note.id)),
+                      notes: memories.filter((n) => data.coreIds.includes(n.id)),
                     },
                     {
                       label: i18n._("Topics"),
-                      notes: memories.filter((note) => !data.coreIds.includes(note.id)),
+                      notes: memories.filter((n) => !data.coreIds.includes(n.id)),
                     },
                   ]
-                    .filter((group) => group.notes.length)
-                    .map((group) => (
-                      <section
-                        key={group.label}
-                        aria-label={group.label}
-                        className="flex flex-col gap-3"
-                      >
-                        <h3 className="font-medium">{group.label}</h3>
-                        {group.notes.map((note) => (
-                          <Card key={note.id}>
-                            <CardHeader>
-                              <CardTitle className="flex flex-wrap items-center gap-2">
-                                {note.title || note.scope || i18n._("General")}
-                                {note.title &&
-                                note.scope &&
-                                note.title.toLowerCase() !== note.scope.toLowerCase() ? (
-                                  <Badge variant="outline">{note.scope}</Badge>
-                                ) : null}
-                                {note.pinned ? (
-                                  <PinIcon aria-label={i18n._("Pinned")} className="size-4" />
-                                ) : null}
-                                {note.origin === "automatic" ? (
-                                  <Badge variant="secondary">
-                                    <Trans>Learned</Trans>
-                                  </Badge>
-                                ) : null}
-                                {note.aboutUser ? (
-                                  <Badge variant="secondary">
-                                    <Trans>Shared</Trans>
-                                  </Badge>
-                                ) : null}
-                              </CardTitle>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-2">
-                              <p className="whitespace-pre-wrap">{note.content}</p>
-                              {note.aliases.length ? (
-                                <p className="text-xs text-muted-foreground">
-                                  {note.aliases.join(", ")}
-                                </p>
-                              ) : null}
-                              {note.expiresAt ? (
-                                <p className="text-sm text-muted-foreground">
-                                  {i18n._("Expires {date}", {
-                                    date: new Date(note.expiresAt).toLocaleString(i18n.locale),
-                                  })}
-                                </p>
-                              ) : null}
-                              {note.sourceQuote ? (
-                                <details>
-                                  <summary className="cursor-pointer text-sm text-muted-foreground">
-                                    <Trans>Source</Trans>
-                                  </summary>
-                                  <blockquote className="mt-2 border-l-2 pl-3 text-sm">
-                                    {note.sourceQuote}
-                                  </blockquote>
-                                  {note.sourceEntryId ? (
-                                    <Link
-                                      className="text-sm underline"
-                                      to={`/agents/${agentId}/home?entry=${encodeURIComponent(note.sourceEntryId)}`}
-                                      onClick={() => setOpen(false)}
-                                    >
-                                      <Trans>Open message</Trans>
-                                    </Link>
-                                  ) : null}
-                                </details>
-                              ) : null}
-                            </CardContent>
-                            <CardFooter className="flex flex-wrap gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(() =>
-                                    api.editHomeMemory(agentId, note.id, {
-                                      expectedRevision: note.revision,
-                                      pinned: !note.pinned,
-                                    }),
-                                  )
-                                }
-                              >
-                                {note.pinned ? <Trans>Unpin</Trans> : <Trans>Pin</Trans>}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() => edit(note)}
-                              >
-                                <Trans>Edit</Trans>
-                              </Button>
-                              {!note.pinned ? (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void act(() =>
-                                      api.editHomeMemory(agentId, note.id, {
-                                        expectedRevision: note.revision,
-                                        placement: note.placement === "core" ? "topic" : "core",
-                                      }),
-                                    )
-                                  }
-                                >
-                                  {note.placement === "core" ? (
-                                    <Trans>Move to topics</Trans>
-                                  ) : (
-                                    <Trans>Use as core</Trans>
-                                  )}
-                                </Button>
-                              ) : null}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(async () => {
-                                    setHistory({
-                                      note,
-                                      rows: await api.homeMemoryHistory(agentId, note.id),
-                                    });
-                                  })
-                                }
-                              >
-                                <Trans>History</Trans>
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(() =>
-                                    api.forgetHomeMemory(agentId, note.id, note.revision),
-                                  )
-                                }
-                              >
-                                <Trans>Forget</Trans>
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(() =>
-                                    api.forgetHomeMemory(agentId, note.id, note.revision, false),
-                                  )
-                                }
-                              >
-                                <Trans>Delete note</Trans>
-                              </Button>
-                            </CardFooter>
-                          </Card>
-                        ))}
+                    .filter((g) => g.notes.length)
+                    .map((g) => (
+                      <section key={g.label} aria-label={g.label} className="flex flex-col gap-3">
+                        <h3 className="font-medium">{g.label}</h3>
+                        {g.notes.map((n) => renderCard(n))}
                       </section>
                     ))}
                   {data.sharedMemories?.length && !query.trim() ? (
@@ -797,35 +634,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       <h3 className="font-medium">
                         <Trans>Shared across agents</Trans>
                       </h3>
-                      {data.sharedMemories.map((note) => (
-                        <Card key={note.id}>
-                          <CardHeader>
-                            <CardTitle className="flex flex-wrap items-center gap-2">
-                              {note.title || note.scope || i18n._("About you")}
-                              <Badge variant="secondary">
-                                <Trans>Shared</Trans>
-                              </Badge>
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <p className="whitespace-pre-wrap">{note.content}</p>
-                          </CardContent>
-                          <CardFooter>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              onClick={() =>
-                                void act(() =>
-                                  api.forgetHomeMemory(agentId, note.id, note.revision),
-                                )
-                              }
-                            >
-                              <Trans>Forget</Trans>
-                            </Button>
-                          </CardFooter>
-                        </Card>
-                      ))}
+                      {data.sharedMemories.map((n) => renderCard(n, true))}
                     </section>
                   ) : null}
                   <div className="flex justify-between gap-2">
@@ -844,7 +653,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                       <Trans>Next</Trans>
                     </Button>
                   </div>
-                  {history ? (
+                  {history && (
                     <section className="flex flex-col gap-3" aria-label={i18n._("Memory history")}>
                       <h3 className="font-medium">
                         <Trans>History</Trans>
@@ -873,7 +682,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                         </div>
                       ))}
                     </section>
-                  ) : null}
+                  )}
                   <Button
                     variant="ghost"
                     disabled={busy || !data.total}
@@ -895,7 +704,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                 </>
               )}
             </div>
-          ) : null}
+          )}
         </DialogContent>
       </Dialog>
     </>

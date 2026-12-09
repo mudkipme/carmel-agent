@@ -6,7 +6,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { getAttributionHeaders, withClientIdentity } from "@earendil-works/pi-ai/utils/identity";
 import { initialize } from "../db/index.ts";
 import { bindResolvedModel, createCarmelModelRuntime } from "./model-runtime.ts";
-import { piClientIdentity } from "./client-identity.ts";
+import { piClientIdentity } from "./model-runtime.ts";
 
 initialize();
 

@@ -1,13 +1,16 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import {
-  CheckCircle2Icon,
-  ExternalLinkIcon,
-  KeyRoundIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { CheckCircle2Icon, ExternalLinkIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  defaultBaseUrlForProvider,
+  OPENAI_COMPATIBLE_PROVIDER,
+  type OpenAICompatibleApi,
+  type ProviderConfig,
+} from "@carmel-agent/shared";
+import { ActionBtn, Segmented } from "@/components/chat/ui-kit";
+import { EmptyState, SelectField } from "@/components/harness/form-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,457 +20,418 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useProviderConfigEditor, type ProviderAuthType } from "@/hooks/use-provider-config-editor";
-import {
-  OPENAI_COMPATIBLE_PROVIDER,
-  type ModelRef,
-  type OAuthProviderSummary,
-  type OpenAICompatibleApi,
-  type ProviderConfig,
-} from "@carmel-agent/shared";
+import { useProviderOAuth } from "@/hooks/use-provider-oauth";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useAsyncAction } from "@/hooks/use-ui-helpers";
+import { api } from "@/lib/api";
+import { showError } from "@/lib/errors";
+import { createClientId } from "@/lib/id";
+import { useHarnessStore } from "@/store/harness-store";
+import { confirmRun } from "./actions";
+import { FieldList, ResourceListRow } from "./FieldList";
 
-type Editor = ReturnType<typeof useProviderConfigEditor>;
+type AuthType = "api_key" | "oauth";
+type Draft = {
+  configId: string;
+  provider: string;
+  authType: AuthType;
+  label: string;
+  baseUrl: string;
+  apiKey: string;
+  api: OpenAICompatibleApi;
+};
 
-export function ProviderSettings({
-  providerConfigs,
-  modelRefs,
-  oauthProviders,
-}: {
-  providerConfigs: ProviderConfig[];
-  modelRefs: ModelRef[];
-  oauthProviders: OAuthProviderSummary[];
-}) {
+export function ProviderSettings() {
   const { i18n } = useLingui();
-  const editor = useProviderConfigEditor(providerConfigs, modelRefs);
+  const providerConfigs = useHarnessStore((s) => s.providerConfigs);
+  const modelRefs = useHarnessStore((s) => s.modelRefs);
+  const activeUserId = useHarnessStore((s) => s.activeUserId);
+  const catalogProviders = useHarnessStore((s) => s.modelCatalog.providers);
+  const { upsertProviderConfig, deleteProviderConfig } = useHarnessStore.getState();
+  const oauthProviders = useRemoteResource({
+    key: "oauth-providers",
+    load: () => api.getOAuthProviders().catch(() => []),
+  });
+  const providers = [...catalogProviders].sort((a, b) => a.name.localeCompare(b.name));
+  const providerName = (id: string) => providers.find((p) => p.id === id)?.name ?? id;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const saveAction = useAsyncAction();
+  const oauth = useProviderOAuth();
 
+  const patch = (next: Partial<Draft>) => setDraft((cur) => (cur ? { ...cur, ...next } : cur));
+  const close = () => {
+    setDraft(null);
+    oauth.reset();
+  };
+  const open = (c?: ProviderConfig) => {
+    setDraft({
+      configId: c?.id ?? createClientId("provider"),
+      provider: c?.provider ?? "",
+      authType: c?.authType ?? "api_key",
+      label: c?.label ?? "",
+      baseUrl: c?.baseUrl ?? "",
+      apiKey: "",
+      api: c?.api ?? "openai-completions",
+    });
+    oauth.reset();
+  };
+  const needsCred = (c: ProviderConfig) => {
+    if (c.provider === OPENAI_COMPATIBLE_PROVIDER) return false;
+    const p = providers.find((item) => item.id === c.provider);
+    return p && p.authTypes.length === 0
+      ? false
+      : c.authType === "oauth"
+        ? !c.hasOAuth
+        : !c.hasApiKey;
+  };
+
+  const selected = draft ? providerConfigs.find((c) => c.id === draft.configId) : undefined;
+  const info = draft ? providers.find((p) => p.id === draft.provider) : undefined;
+  const authTypes = info?.authTypes ?? (["api_key"] as AuthType[]);
+  const isCustom = draft?.provider === OPENAI_COMPATIBLE_PROVIDER;
+  const canSave = Boolean(draft?.provider) && (!isCustom || Boolean(draft?.baseUrl.trim()));
+  const usesOAuth = draft?.authType === "oauth" && authTypes.includes("oauth");
+  const signedIn = Boolean(selected?.hasOAuth) || oauth.flow?.status === "success";
+  const signingIn = Boolean(oauth.flow) && oauth.flow?.status !== "error" && !signedIn;
+
+  const save = (signIn: boolean) =>
+    saveAction.run(async () => {
+      if (!draft || !canSave) return;
+      try {
+        await upsertProviderConfig({
+          id: draft.configId,
+          userId: activeUserId,
+          label: draft.label.trim() || providerName(draft.provider),
+          provider: draft.provider,
+          authType: authTypes.includes(draft.authType) ? draft.authType : "api_key",
+          apiKey: draft.authType === "api_key" && draft.apiKey ? draft.apiKey : undefined,
+          baseUrl: draft.baseUrl.trim() || defaultBaseUrlForProvider(draft.provider) || undefined,
+          api: isCustom ? draft.api : undefined,
+          createdAt: selected?.createdAt ?? Date.now(),
+          updatedAt: Date.now(),
+        });
+        patch({ apiKey: "" });
+        if (signIn) await oauth.start(draft.configId);
+        else close();
+      } catch (error) {
+        showError(i18n._("Unable to save provider"), error);
+      }
+    });
+
+  const remove = (c: ProviderConfig) => {
+    const length = modelRefs.filter((m) => m.providerConfigId === c.id).length;
+    return confirmRun(
+      [
+        i18n._("Delete {label}?", { label: c.label }),
+        i18n._(
+          "This also removes {length} model entries. Affected agents and sessions will fall back automatically.",
+          { length },
+        ),
+        i18n._("Delete provider"),
+      ],
+      async () => {
+        await deleteProviderConfig(c.id);
+        if (draft?.configId === c.id) close();
+      },
+      i18n._("Unable to delete provider"),
+    );
+  };
+
+  const flow = oauth.flow;
   return (
     <section className="grid gap-4">
       {providerConfigs.length === 0 ? (
-        <Empty className="min-h-48 border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <KeyRoundIcon />
-            </EmptyMedia>
-            <EmptyTitle>
-              <Trans>No providers yet</Trans>
-            </EmptyTitle>
-            <EmptyDescription>
-              <Trans>Connect a model provider, then add its models in Models.</Trans>
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={() => editor.open()}>
-              <PlusIcon data-icon="inline-start" />
-              <Trans>Add provider</Trans>
-            </Button>
-          </EmptyContent>
-        </Empty>
+        <EmptyState
+          className="min-h-48 border"
+          icon={<KeyRoundIcon />}
+          title={<Trans>No providers yet</Trans>}
+          description={<Trans>Connect a model provider, then add its models in Models.</Trans>}
+          action={
+            <ActionBtn
+              variant="default"
+              size="default"
+              icon={PlusIcon}
+              label={<Trans>Add provider</Trans>}
+              onClick={() => open()}
+            />
+          }
+        />
       ) : (
         <>
           <ul className="grid gap-2">
-            {providerConfigs.map((config) => (
-              <ProviderRow
-                key={config.id}
-                config={config}
-                providerName={editor.providerName(config.provider)}
-                modelCount={
-                  modelRefs.filter((model) => model.providerConfigId === config.id).length
-                }
-                needsCredential={needsCredential(config, editor)}
-                onEdit={() => editor.open(config)}
-                onDelete={() => void editor.remove(config)}
-              />
-            ))}
+            {providerConfigs.map((c) => {
+              const name = providerName(c.provider);
+              const modelCount = modelRefs.filter((m) => m.providerConfigId === c.id).length;
+              const missing = needsCred(c);
+              const details = [
+                c.label === name ? null : name,
+                c.baseUrl,
+                i18n._("{modelCount, plural, one {# model} other {# models}}", { modelCount }),
+              ].filter(Boolean);
+              return (
+                <li key={c.id}>
+                  <ResourceListRow
+                    onClick={() => open(c)}
+                    title={
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-medium">{c.label}</span>
+                        {missing ? (
+                          <Badge
+                            variant="outline"
+                            className="border-destructive/40 text-destructive"
+                          >
+                            {c.authType === "oauth" ? (
+                              <Trans>Not signed in</Trans>
+                            ) : (
+                              <Trans>No API key</Trans>
+                            )}
+                          </Badge>
+                        ) : null}
+                      </span>
+                    }
+                    subtitle={<span className="mt-0.5 block truncate">{details.join(" · ")}</span>}
+                    actions={
+                      modelCount === 0 && !missing ? (
+                        <Button asChild variant="ghost" size="sm">
+                          <Link to="/settings/models">
+                            <Trans>Add models</Trans>
+                          </Link>
+                        </Button>
+                      ) : null
+                    }
+                    onDelete={() => void remove(c)}
+                    deleteTitle={i18n._("Delete provider")}
+                  />
+                </li>
+              );
+            })}
           </ul>
           <div>
-            <Button variant="outline" size="sm" onClick={() => editor.open()}>
-              <PlusIcon data-icon="inline-start" />
-              <Trans>Add provider</Trans>
-            </Button>
+            <ActionBtn
+              variant="outline"
+              icon={PlusIcon}
+              label={<Trans>Add provider</Trans>}
+              onClick={() => open()}
+            />
           </div>
         </>
       )}
 
-      <Dialog open={editor.isOpen} onOpenChange={(open) => !open && editor.close()}>
+      <Dialog open={draft !== null} onOpenChange={(isOpen) => !isOpen && close()}>
         <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {editor.selectedConfig ? i18n._("Edit provider") : i18n._("Add provider")}
-            </DialogTitle>
+            <DialogTitle>{selected ? i18n._("Edit provider") : i18n._("Add provider")}</DialogTitle>
           </DialogHeader>
-          <ProviderForm editor={editor} oauthProviders={oauthProviders} />
+          {draft ? (
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (signedIn && flow) close();
+                else void save(usesOAuth && !selected?.hasOAuth);
+              }}
+            >
+              <FieldList
+                bare
+                state={[draft, patch]}
+                fields={[
+                  {
+                    as: "select",
+                    id: "provider-type",
+                    name: "provider",
+                    label: <Trans>Provider</Trans>,
+                    disabled: Boolean(selected),
+                    placeholder: i18n._("Choose a provider"),
+                    triggerClassName: "w-full",
+                    options: providers.map((p) => ({ value: p.id, label: p.name })),
+                    onChange: ((provider: string) => {
+                      const next = providers.find((p) => p.id === provider);
+                      patch({
+                        provider,
+                        authType: next?.authTypes[0] ?? "api_key",
+                        baseUrl: defaultBaseUrlForProvider(provider),
+                      });
+                      oauth.reset();
+                    }) as (v: never) => void,
+                  },
+                  ...(draft.provider
+                    ? [
+                        {
+                          id: "provider-label",
+                          name: "label",
+                          label: <Trans>Name</Trans>,
+                          placeholder: info?.name ?? draft.provider,
+                        },
+                        authTypes.length > 1 && (
+                          <Segmented
+                            key="auth-type"
+                            className="w-full [&>*]:flex-1"
+                            value={draft.authType}
+                            onChange={(authType) => {
+                              patch({ authType });
+                              oauth.reset();
+                            }}
+                            options={[
+                              { value: "api_key", label: <Trans>API key</Trans> },
+                              { value: "oauth", label: <Trans>Sign in with account</Trans> },
+                            ]}
+                          />
+                        ),
+                        authTypes.length > 0 &&
+                          !usesOAuth && {
+                            id: "provider-api-key",
+                            name: "apiKey",
+                            label: <Trans>API key</Trans>,
+                            type: "password",
+                            autoComplete: "off",
+                            placeholder: selected?.hasApiKey
+                              ? i18n._("Saved · enter a new key to replace it")
+                              : isCustom
+                                ? i18n._("Optional")
+                                : undefined,
+                          },
+                        usesOAuth && (
+                          <div key="oauth" className="grid gap-3 rounded-md border p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="truncate text-sm font-medium">
+                                  {oauthProviders.data?.find((p) => p.id === draft.provider)?.name}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                  {signedIn ? (
+                                    <>
+                                      <CheckCircle2Icon className="size-3.5 text-primary" />
+                                      <Trans>Signed in</Trans>
+                                    </>
+                                  ) : flow && flow.status !== "error" ? (
+                                    <Trans>Waiting for sign-in…</Trans>
+                                  ) : (
+                                    <Trans>Not signed in</Trans>
+                                  )}
+                                </div>
+                              </div>
+                              {selected?.hasOAuth && !flow ? (
+                                <ActionBtn
+                                  variant="outline"
+                                  label={<Trans>Sign in again</Trans>}
+                                  onClick={() => void oauth.start(draft.configId)}
+                                />
+                              ) : null}
+                            </div>
+                            {flow && flow.status !== "success" ? (
+                              <>
+                                {flow.auth ? (
+                                  <ActionBtn
+                                    variant="outline"
+                                    size="default"
+                                    icon={ExternalLinkIcon}
+                                    label={<Trans>Open sign-in page</Trans>}
+                                    onClick={() =>
+                                      window.open(flow.auth?.url, "_blank", "noopener,noreferrer")
+                                    }
+                                  />
+                                ) : null}
+                                {flow.auth?.instructions ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    {flow.auth.instructions}
+                                  </p>
+                                ) : null}
+                                {flow.progress ? (
+                                  <p className="text-xs text-muted-foreground">{flow.progress}</p>
+                                ) : null}
+                              </>
+                            ) : null}
+                            {flow?.prompt ? (
+                              <div className="grid gap-2">
+                                <p className="text-xs text-muted-foreground">
+                                  {flow.prompt.message}
+                                </p>
+                                {flow.prompt.kind === "select" ? (
+                                  <SelectField
+                                    value={oauth.input}
+                                    triggerClassName="w-full"
+                                    onValueChange={oauth.setInput}
+                                    options={(flow.prompt.options ?? []).map((o) => ({
+                                      value: o.id,
+                                      label: o.label,
+                                    }))}
+                                  />
+                                ) : (
+                                  <Input
+                                    value={oauth.input}
+                                    placeholder={flow.prompt.placeholder}
+                                    onChange={(e) => oauth.setInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        void oauth.submit();
+                                      }
+                                    }}
+                                  />
+                                )}
+                                <ActionBtn
+                                  variant="secondary"
+                                  size="default"
+                                  label={<Trans>Continue</Trans>}
+                                  onClick={() => void oauth.submit()}
+                                  disabled={!flow.prompt.allowEmpty && !oauth.input}
+                                />
+                              </div>
+                            ) : null}
+                            {flow?.error ? (
+                              <p className="text-xs text-destructive">{flow.error}</p>
+                            ) : null}
+                          </div>
+                        ),
+                        {
+                          id: "provider-base-url",
+                          name: "baseUrl",
+                          label: <Trans>Base URL</Trans>,
+                          required: isCustom,
+                          placeholder: isCustom
+                            ? "https://example.com/v1"
+                            : (info?.defaultBaseUrl ?? i18n._("Provider default")),
+                        },
+                        isCustom && {
+                          as: "select" as const,
+                          id: "provider-api",
+                          name: "api",
+                          label: <Trans>API</Trans>,
+                          triggerClassName: "w-full",
+                          options: [
+                            { value: "openai-completions", label: <Trans>Chat Completions</Trans> },
+                            { value: "openai-responses", label: <Trans>Responses</Trans> },
+                          ],
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={close}>
+                  {signedIn && flow ? <Trans>Close</Trans> : <Trans>Cancel</Trans>}
+                </Button>
+                {signedIn && flow ? (
+                  <Button type="submit">
+                    <Trans>Done</Trans>
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={!canSave || saveAction.busy || signingIn}>
+                    {usesOAuth && !selected?.hasOAuth
+                      ? !selected
+                        ? i18n._("Add and sign in")
+                        : i18n._("Save and sign in")
+                      : !selected
+                        ? i18n._("Add provider")
+                        : i18n._("Save changes")}
+                  </Button>
+                )}
+              </DialogFooter>
+            </form>
+          ) : null}
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-function needsCredential(config: ProviderConfig, editor: Editor) {
-  if (config.provider === OPENAI_COMPATIBLE_PROVIDER) return false;
-  const info = editor.providers.find((item) => item.id === config.provider);
-  if (info && info.authTypes.length === 0) return false;
-  return config.authType === "oauth" ? !config.hasOAuth : !config.hasApiKey;
-}
-
-function ProviderRow({
-  config,
-  providerName,
-  modelCount,
-  needsCredential,
-  onEdit,
-  onDelete,
-}: {
-  config: ProviderConfig;
-  providerName: string;
-  modelCount: number;
-  needsCredential: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const { i18n } = useLingui();
-  const details = [
-    config.label === providerName ? null : providerName,
-    config.baseUrl,
-    i18n._("{modelCount, plural, one {# model} other {# models}}", { modelCount }),
-  ].filter(Boolean);
-
-  return (
-    <li className="flex min-w-0 items-center gap-2 rounded-md border bg-card p-1 pr-2">
-      <button
-        type="button"
-        className="min-w-0 flex-1 rounded-sm px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        onClick={onEdit}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{config.label}</span>
-          {needsCredential ? (
-            <Badge variant="outline" className="border-destructive/40 text-destructive">
-              {config.authType === "oauth" ? (
-                <Trans>Not signed in</Trans>
-              ) : (
-                <Trans>No API key</Trans>
-              )}
-            </Badge>
-          ) : null}
-        </span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-          {details.join(" · ")}
-        </span>
-      </button>
-      {modelCount === 0 && !needsCredential ? (
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/settings/models">
-            <Trans>Add models</Trans>
-          </Link>
-        </Button>
-      ) : null}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        title={i18n._("Delete provider")}
-        onClick={onDelete}
-      >
-        <Trash2Icon />
-      </Button>
-    </li>
-  );
-}
-
-function ProviderForm({
-  editor,
-  oauthProviders,
-}: {
-  editor: Editor;
-  oauthProviders: OAuthProviderSummary[];
-}) {
-  const { i18n } = useLingui();
-  const { selectedConfig, provider, providerInfo, authTypes, authType, oauth } = editor;
-  const isNew = !selectedConfig;
-  const usesOAuth = authType === "oauth" && authTypes.includes("oauth");
-  const signedIn = Boolean(selectedConfig?.hasOAuth) || oauth.flow?.status === "success";
-  const signingIn = Boolean(oauth.flow) && oauth.flow?.status !== "error" && !signedIn;
-
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (signedIn && oauth.flow) editor.close();
-        else void editor.save({ signIn: usesOAuth && !selectedConfig?.hasOAuth });
-      }}
-    >
-      <Field>
-        <FieldLabel htmlFor="provider-type">
-          <Trans>Provider</Trans>
-        </FieldLabel>
-        <Select value={provider} disabled={!isNew} onValueChange={editor.selectProvider}>
-          <SelectTrigger id="provider-type" className="w-full">
-            <SelectValue placeholder={i18n._("Choose a provider")} />
-          </SelectTrigger>
-          <SelectContent className="max-h-72">
-            <SelectGroup>
-              {editor.providers.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-
-      {provider ? (
-        <>
-          <Field>
-            <FieldLabel htmlFor="provider-label">
-              <Trans>Name</Trans>
-            </FieldLabel>
-            <Input
-              id="provider-label"
-              value={editor.label}
-              placeholder={providerInfo?.name ?? provider}
-              onChange={(event) => editor.setLabel(event.target.value)}
-            />
-          </Field>
-
-          {authTypes.length > 1 ? (
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              className="w-full"
-              value={authType}
-              onValueChange={(value) => {
-                if (!value) return;
-                editor.setAuthType(value as ProviderAuthType);
-                oauth.reset();
-              }}
-            >
-              <ToggleGroupItem value="api_key" className="flex-1">
-                <Trans>API key</Trans>
-              </ToggleGroupItem>
-              <ToggleGroupItem value="oauth" className="flex-1">
-                <Trans>Sign in with account</Trans>
-              </ToggleGroupItem>
-            </ToggleGroup>
-          ) : null}
-
-          {authTypes.length > 0 && !usesOAuth ? (
-            <Field>
-              <FieldLabel htmlFor="provider-api-key">
-                <Trans>API key</Trans>
-              </FieldLabel>
-              <Input
-                id="provider-api-key"
-                type="password"
-                autoComplete="off"
-                value={editor.apiKey}
-                placeholder={
-                  selectedConfig?.hasApiKey
-                    ? i18n._("Saved · enter a new key to replace it")
-                    : editor.isOpenAICompatible
-                      ? i18n._("Optional")
-                      : undefined
-                }
-                onChange={(event) => editor.setApiKey(event.target.value)}
-              />
-            </Field>
-          ) : null}
-
-          {usesOAuth ? (
-            <OAuthPanel
-              editor={editor}
-              accountName={oauthProviders.find((item) => item.id === provider)?.name}
-              signedIn={signedIn}
-            />
-          ) : null}
-
-          <Field>
-            <FieldLabel htmlFor="provider-base-url">
-              <Trans>Base URL</Trans>
-            </FieldLabel>
-            <Input
-              id="provider-base-url"
-              value={editor.baseUrl}
-              required={editor.isOpenAICompatible}
-              placeholder={
-                editor.isOpenAICompatible
-                  ? "https://example.com/v1"
-                  : (providerInfo?.defaultBaseUrl ?? i18n._("Provider default"))
-              }
-              onChange={(event) => editor.setBaseUrl(event.target.value)}
-            />
-          </Field>
-
-          {editor.isOpenAICompatible ? (
-            <Field>
-              <FieldLabel htmlFor="provider-api">
-                <Trans>API</Trans>
-              </FieldLabel>
-              <Select
-                value={editor.api}
-                onValueChange={(value) => editor.setApi(value as OpenAICompatibleApi)}
-              >
-                <SelectTrigger id="provider-api" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="openai-completions">
-                      <Trans>Chat Completions</Trans>
-                    </SelectItem>
-                    <SelectItem value="openai-responses">
-                      <Trans>Responses</Trans>
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-        </>
-      ) : null}
-
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={editor.close}>
-          {signedIn && oauth.flow ? <Trans>Close</Trans> : <Trans>Cancel</Trans>}
-        </Button>
-        {signedIn && oauth.flow ? (
-          <Button type="submit">
-            <Trans>Done</Trans>
-          </Button>
-        ) : (
-          <Button type="submit" disabled={!editor.canSave || editor.saving || signingIn}>
-            {usesOAuth && !selectedConfig?.hasOAuth
-              ? isNew
-                ? i18n._("Add and sign in")
-                : i18n._("Save and sign in")
-              : isNew
-                ? i18n._("Add provider")
-                : i18n._("Save changes")}
-          </Button>
-        )}
-      </DialogFooter>
-    </form>
-  );
-}
-
-function OAuthPanel({
-  editor,
-  accountName,
-  signedIn,
-}: {
-  editor: Editor;
-  accountName?: string;
-  signedIn: boolean;
-}) {
-  const { oauth, configId, selectedConfig } = editor;
-  const flow = oauth.flow;
-
-  return (
-    <div className="grid gap-3 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-medium">{accountName}</div>
-          <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-            {signedIn ? (
-              <>
-                <CheckCircle2Icon className="size-3.5 text-primary" />
-                <Trans>Signed in</Trans>
-              </>
-            ) : flow && flow.status !== "error" ? (
-              <Trans>Waiting for sign-in…</Trans>
-            ) : (
-              <Trans>Not signed in</Trans>
-            )}
-          </div>
-        </div>
-        {selectedConfig?.hasOAuth && configId && !flow ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void oauth.start(configId)}
-          >
-            <Trans>Sign in again</Trans>
-          </Button>
-        ) : null}
-      </div>
-      {flow?.auth && flow.status !== "success" ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => window.open(flow.auth?.url, "_blank", "noopener,noreferrer")}
-        >
-          <ExternalLinkIcon data-icon="inline-start" />
-          <Trans>Open sign-in page</Trans>
-        </Button>
-      ) : null}
-      {flow?.auth?.instructions && flow.status !== "success" ? (
-        <p className="text-xs text-muted-foreground">{flow.auth.instructions}</p>
-      ) : null}
-      {flow?.progress && flow.status !== "success" ? (
-        <p className="text-xs text-muted-foreground">{flow.progress}</p>
-      ) : null}
-      {flow?.prompt ? (
-        <div className="grid gap-2">
-          <p className="text-xs text-muted-foreground">{flow.prompt.message}</p>
-          {flow.prompt.kind === "select" ? (
-            <Select value={oauth.input} onValueChange={oauth.setInput}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {flow.prompt.options?.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              value={oauth.input}
-              placeholder={flow.prompt.placeholder}
-              onChange={(event) => oauth.setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                void oauth.submit();
-              }}
-            />
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void oauth.submit()}
-            disabled={!flow.prompt.allowEmpty && !oauth.input}
-          >
-            <Trans>Continue</Trans>
-          </Button>
-        </div>
-      ) : null}
-      {flow?.error ? <p className="text-xs text-destructive">{flow.error}</p> : null}
-    </div>
   );
 }

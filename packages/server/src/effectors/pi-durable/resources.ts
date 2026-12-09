@@ -1,9 +1,11 @@
 import { parse } from "yaml";
 import { basename, dirname, join } from "node:path";
+import { parseSlashCommand, type PromptInput } from "@carmel-agent/shared";
 import type { Context } from "@earendil-works/chord/context";
 import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { formatSkillsForPrompt } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "../../errors.ts";
+
 export type Skill = {
   name: string;
   description: string;
@@ -15,14 +17,20 @@ export type Skill = {
 export type PromptTemplate = { name: string; content: string; description?: string };
 export type SkillDiagnostic = { type: "warning"; message: string; path: string };
 export type PromptTemplateDiagnostic = SkillDiagnostic;
+
 function frontmatter(text: string) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   return {
-    meta: match ? ((parse(match[1]!) as Record<string, unknown>) ?? {}) : {},
-    content: (match ? text.slice(match[0].length) : text).trim(),
+    meta: m ? ((parse(m[1]!) as Record<string, unknown>) ?? {}) : {},
+    content: (m ? text.slice(m[0].length) : text).trim(),
   };
 }
-// Guarded reads are needed: the coding-agent resource loaders use host fs directly.
+
+const warn = (list: SkillDiagnostic[], path: string, error: unknown, ignoreMissing = true) => {
+  if (!ignoreMissing || (error as { code?: string }).code !== "not_found")
+    list.push({ type: "warning", path, message: errorMessage(error, String(error)) });
+};
+
 export async function loadSkills(env: ExecutionEnv, directory: string, context: Context) {
   const skills: Skill[] = [],
     diagnostics: SkillDiagnostic[] = [];
@@ -33,7 +41,7 @@ export async function loadSkills(env: ExecutionEnv, directory: string, context: 
       if (seen.has(canonical)) return;
       seen.add(canonical);
       const entries = getOrThrow(await env.listDir(path, context));
-      if (entries.some((entry) => entry.name === "SKILL.md")) {
+      if (entries.some((e) => e.name === "SKILL.md")) {
         const filePath = join(path, "SKILL.md");
         const { meta, content } = frontmatter(
           getOrThrow(await env.readTextFile(filePath, context)),
@@ -49,21 +57,16 @@ export async function loadSkills(env: ExecutionEnv, directory: string, context: 
         });
         return;
       }
-      for (const entry of entries)
-        if (entry.kind === "directory" || entry.kind === "symlink")
-          await walk(join(path, entry.name));
+      for (const e of entries)
+        if (e.kind === "directory" || e.kind === "symlink") await walk(join(path, e.name));
     } catch (error) {
-      if ((error as { code?: string }).code !== "not_found")
-        diagnostics.push({
-          type: "warning",
-          path,
-          message: errorMessage(error, String(error)),
-        });
+      warn(diagnostics, path, error);
     }
   }
   await walk(directory);
   return { skills, diagnostics };
 }
+
 export async function loadPromptTemplates(env: ExecutionEnv, directory: string, context: Context) {
   const promptTemplates: PromptTemplate[] = [],
     diagnostics: PromptTemplateDiagnostic[] = [];
@@ -79,111 +82,108 @@ export async function loadPromptTemplates(env: ExecutionEnv, directory: string, 
           ...(typeof meta.description === "string" ? { description: meta.description } : {}),
         });
       } catch (error) {
-        diagnostics.push({
-          type: "warning",
-          path,
-          message: errorMessage(error, String(error)),
-        });
+        warn(diagnostics, path, error, false);
       }
     }
   } catch (error) {
-    if ((error as { code?: string }).code !== "not_found")
-      diagnostics.push({
-        type: "warning",
-        path: directory,
-        message: errorMessage(error, String(error)),
-      });
+    warn(diagnostics, directory, error);
   }
   return { promptTemplates, diagnostics };
 }
-function escape(text: string) {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-export function formatSkillsForSystemPrompt(skills: Skill[]) {
-  return formatSkillsForPrompt(
-    skills.map((skill) => ({
-      ...skill,
-      baseDir: dirname(skill.filePath),
-      disableModelInvocation: skill.disableModelInvocation ?? false,
-      sourceInfo: { path: skill.filePath, source: "local", scope: "project", origin: "top-level" },
+
+const escapeXml = (s: string) =>
+  s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
+
+export const formatSkillsForSystemPrompt = (skills: Skill[]) =>
+  formatSkillsForPrompt(
+    skills.map((s) => ({
+      ...s,
+      baseDir: dirname(s.filePath),
+      disableModelInvocation: s.disableModelInvocation ?? false,
+      sourceInfo: { path: s.filePath, source: "local", scope: "project", origin: "top-level" },
     })),
   );
-}
+
 export function formatSkillInvocation(skill: Skill, instructions = "") {
-  const location =
-    skill.source === "builtin" ? ' source="builtin"' : ` location="${escape(skill.filePath)}"`;
+  const loc =
+    skill.source === "builtin" ? ' source="builtin"' : ` location="${escapeXml(skill.filePath)}"`;
   const base = skill.source === "builtin" ? "" : `Base directory: ${dirname(skill.filePath)}\n`;
-  return `<skill name="${escape(skill.name)}"${location}>\n${base}${skill.content}\n</skill>${instructions ? `\n\n${instructions}` : ""}`;
+  return `<skill name="${escapeXml(skill.name)}"${loc}>\n${base}${skill.content}\n</skill>${instructions ? `\n\n${instructions}` : ""}`;
 }
+
 export function parseCommandArgs(text: string): string[] {
-  // Pi's prompt helpers are still not package exports. This matches parseCommandArgs in
-  // pi-coding-agent 1.6.0: quoted empty strings ("" or '') are arguments, quotes open only at
-  // the start of an argument (so "doesn't" stays one word), \" escapes the open quote, and an
-  // unclosed quote is read as literal text.
   const args: string[] = [];
-  let current = "";
-  let hasToken = false;
-  let quote: string | undefined;
-  let quoteStart = 0;
+  let cur = "",
+    hasToken = false,
+    quote: string | undefined,
+    quoteStart = 0;
   for (let i = 0; i < text.length; i++) {
-    const char = text[i]!;
+    const ch = text[i]!;
     if (quote) {
-      if (char === "\\" && text[i + 1] === quote) {
-        current += quote;
+      if (ch === "\\" && text[i + 1] === quote) {
+        cur += quote;
         i++;
-      } else if (char === quote) quote = undefined;
-      else current += char;
-    } else if ((char === '"' || char === "'") && !hasToken) {
-      quote = char;
+      } else if (ch === quote) quote = undefined;
+      else cur += ch;
+    } else if ((ch === '"' || ch === "'") && !hasToken) {
+      quote = ch;
       quoteStart = i;
       hasToken = true;
-    } else if (/\s/.test(char)) {
+    } else if (/\s/.test(ch)) {
       if (hasToken) {
-        args.push(current);
-        current = "";
+        args.push(cur);
+        cur = "";
         hasToken = false;
       }
     } else {
-      current += char;
+      cur += ch;
       hasToken = true;
     }
     if (quote && i === text.length - 1) {
       quote = undefined;
-      current = text[quoteStart]!;
+      cur = text[quoteStart]!;
       i = quoteStart;
     }
   }
-  if (hasToken) args.push(current);
+  if (hasToken) args.push(cur);
   return args;
 }
+
 export function formatPromptTemplateInvocation(template: PromptTemplate, args: string[]) {
-  // Same substitution as pi-coding-agent's unexported substituteArgs.
+  const val = (k: string) =>
+    k === "@" || k === "ARGUMENTS" ? args.join(" ") : args[Number(k) - 1];
   return template.content.replace(
     /\$\{(\d+|ARGUMENTS|@):-([^}]*)\}|\$\{@:(\d+)(?::(\d+))?\}|\$(ARGUMENTS|@|\d+)/g,
-    (
-      _match,
-      target: string | undefined,
-      fallback: string,
-      start: string | undefined,
-      length: string | undefined,
-      simple: string,
-    ) => {
-      if (target)
-        return (
-          (target === "@" || target === "ARGUMENTS" ? args.join(" ") : args[Number(target) - 1]) ||
-          fallback
-        );
+    (_, target?: string, fallback?: string, start?: string, length?: string, simple?: string) => {
+      if (target) return val(target) || fallback!;
       if (start) {
-        const index = Math.max(0, Number(start) - 1);
-        return args.slice(index, length ? index + Number(length) : undefined).join(" ");
+        const idx = Math.max(0, Number(start) - 1);
+        return args.slice(idx, length ? idx + Number(length) : undefined).join(" ");
       }
-      return simple === "ARGUMENTS" || simple === "@"
-        ? args.join(" ")
-        : (args[Number(simple) - 1] ?? "");
+      return val(simple!) ?? "";
     },
+  );
+}
+
+export type PromptDispatch = {
+  resources: { skills?: readonly Skill[]; promptTemplates?: readonly PromptTemplate[] };
+  prompt(text: string, images?: PromptInput["images"]): Promise<void>;
+};
+
+export function dispatchPrompt(
+  { resources, prompt }: PromptDispatch,
+  text: string,
+  images?: PromptInput["images"],
+) {
+  const cmd = parseSlashCommand(text);
+  const skill = cmd?.skillName && resources.skills?.find((s) => s.name === cmd.skillName);
+  const template = cmd && resources.promptTemplates?.find((t) => t.name === cmd.name);
+  return prompt(
+    skill
+      ? formatSkillInvocation(skill, cmd!.args.trim())
+      : template
+        ? formatPromptTemplateInvocation(template, parseCommandArgs(cmd!.args))
+        : text,
+    images,
   );
 }

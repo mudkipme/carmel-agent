@@ -23,11 +23,12 @@ const {
   homeMemoryWorkerPlan,
   homeMemoryDocument,
   recallHomeMemories,
+  homeMemoryIndexDir,
+  homeMemoryIndexKey,
+  emptyMemoryIndexStatus,
 } = await import("./search.ts");
-const { knowledgeLock } = await import("../knowledge/queue.ts");
-const { homeMemoryPassage } = await import("./passages.ts");
-const { homeMemoryIndexDir, homeMemoryIndexKey, emptyMemoryIndexStatus } =
-  await import("./search-index.ts");
+const { knowledgeLock } = await import("../knowledge/worker-client.ts");
+const { homeMemoryPassage } = await import("./notebook.ts");
 const { knowledgeContainerSpec } = await import("../knowledge/worker-client.ts");
 const { ensureHome } = await import("../services/agent-homes.ts");
 const { buildHomeMemorySections, createHomeMemoryTools } = await import("./tools.ts");

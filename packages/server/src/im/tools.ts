@@ -1,30 +1,29 @@
-import { publishHomeEvent } from "../services/home-events.ts";
-import { sessionHome } from "../services/agent-homes.ts";
 import { z } from "zod";
 import { imPlatformSchema, type ImPlatform } from "@carmel-agent/shared";
 import type { ToolRegistration } from "../effectors/pi-durable/index.ts";
+import { sessionHome } from "../services/agent-homes.ts";
+import { publishHomeEvent } from "../services/home-events.ts";
 import { enqueueImMessage, listImIntegrations, resolveNotificationIntegration } from "./service.ts";
 
 export function notificationPlatforms(userId: string, agentId: string): ImPlatform[] {
   try {
     return listImIntegrations(userId, agentId)
-      .filter((item) => item.enabled && item.proactive && item.senderId)
-      .map((item) => item.platform);
+      .filter((i) => i.enabled && i.proactive && i.senderId)
+      .map((i) => i.platform);
   } catch {
     return [];
   }
 }
+
 const sendSchema = z
   .object({
     text: z.string().trim().min(1).max(100_000).describe("The message to send to this user."),
     platform: imPlatformSchema
       .optional()
-      .describe(
-        "Choose a connected platform. Omit only when there is one eligible integration or a notification default.",
-      ),
+      .describe("Choose a connected platform; omit only if unambiguous."),
   })
   .strict();
-/** The recipient and agent are trusted run context, never model-controlled arguments. */
+
 export function createSendUserMessageTool(context: {
   userId: string;
   agentId: string;
@@ -33,7 +32,7 @@ export function createSendUserMessageTool(context: {
   return {
     name: "send_user_message",
     description:
-      "Send a proactive private IM message to the current user through their paired integration for this agent. Works in scheduled tasks without an active IM conversation. Use for requested notifications and relevant task results, including conditional alerts. A queued result is not confirmed delivery; do not claim it was received. Never include secrets or internal thinking.",
+      "Send a proactive private IM message to the current user via their paired integration (including from scheduled tasks). Queued is not confirmed delivery; never include secrets or internal thinking.",
     parameters: z.toJSONSchema(sendSchema),
     executionMode: "sequential",
     replay: "safe",
@@ -45,9 +44,10 @@ export function createSendUserMessageTool(context: {
         context.agentId,
         input.platform,
       );
+      const key = `tool:${context.sessionId}:${api.taskId}`;
       const event = !sessionHome(context.sessionId)
         ? publishHomeEvent(context.userId, context.agentId, {
-            sourceKey: `tool:${context.sessionId}:${api.taskId}`,
+            sourceKey: key,
             kind: "notification",
             text: `${input.text}\n\n[View run](/agents/${context.agentId}/sessions/${context.sessionId})`,
           })
@@ -55,7 +55,7 @@ export function createSendUserMessageTool(context: {
       const delivery = enqueueImMessage(
         integration.id,
         input.text,
-        `tool:${context.sessionId}:${api.taskId}`,
+        key,
         true,
         context.sessionId,
         event?.id,
@@ -64,12 +64,13 @@ export function createSendUserMessageTool(context: {
     },
   };
 }
+
 export function messagingInstructions(platforms: ImPlatform[], requested?: ImPlatform) {
   return [
     `Private IM platforms for this user and agent: ${platforms.join(", ") || "none available"}.`,
-    "Use send_user_message for requested reminders, task results, or conditional alerts to this user only. Do not invent chat IDs or use other users' integrations. Pending means queued, not delivered; report unavailable delivery in the task result instead of claiming it was sent.",
+    "Use send_user_message for requested reminders, task results, or alerts to this user only. Never invent chat IDs. Pending means queued, not delivered.",
     requested
-      ? `This schedule's saved notification destination is ${requested}. When its conditions require notification, call send_user_message with platform '${requested}', not just a final answer. Runs start fresh; no active IM conversation is required.`
+      ? `The saved notification destination is ${requested}. When conditions require notification, call send_user_message with platform '${requested}', not just a final answer.`
       : "",
   ]
     .filter(Boolean)

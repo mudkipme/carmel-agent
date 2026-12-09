@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { AgentMcpServer } from "@carmel-agent/shared";
 import type { ToolNamespace } from "@earendil-works/pi-durable";
-import type { ToolRegistration, JsonValue } from "../effectors/pi-durable/index.ts";
 import {
   McpClient,
   StreamableHttpTransport,
@@ -13,32 +12,25 @@ import {
   type McpTransport,
 } from "@earendil-works/pi-mcp";
 import type { agents } from "../db/schema.ts";
-import { readEnvironmentSecretEnv } from "../services/environment-secrets.ts";
+import type { JsonValue, ToolRegistration } from "../effectors/pi-durable/index.ts";
 import { errorMessage } from "../errors.ts";
+import { readEnvironmentSecretEnv } from "../services/environment-secrets.ts";
 import { sandboxEnv } from "./sandbox/bash-operations.ts";
 import {
-  ensureEnvironmentContainer,
-  holdEnvironmentContainer,
-  releaseEnvironmentContainer,
+  openSandboxJsonLines,
   toContainerWorkdir,
   type EnvironmentRecord,
 } from "./sandbox/container-manager.ts";
-import { attachExecStdio } from "./sandbox/runtime-client.ts";
 import { SandboxMcpTransport, sandboxMcpCommand } from "./sandbox/mcp-transport.ts";
-import { createSecretRedactor } from "./sandbox/redaction.ts";
+import { redactText, redactValue, type SecretEntry } from "./sandbox/redaction.ts";
 
-type AgentRecord = typeof agents.$inferSelect;
-type Tool = ToolRegistration;
-type Secret = { name: string; value: string };
 export type McpNamespace = { extension: string; namespace: ToolNamespace; tools: string[] };
 export type McpToolConnectionOptions = {
   signal?: AbortSignal;
-  secrets?: Secret[];
-  /** Host-supplied transport; Pi owns protocol, discovery, calls and cancellation. */
+  secrets?: SecretEntry[];
   createTransport?: (server: AgentMcpServer, signal: AbortSignal) => McpTransport;
 };
 
-/** Stable, provider-safe names even when raw names contain punctuation or exceed 64 chars. */
 export function mcpToolName(serverId: string, toolName: string) {
   const hash = createHash("sha256")
     .update(JSON.stringify([serverId, toolName]))
@@ -47,20 +39,18 @@ export function mcpToolName(serverId: string, toolName: string) {
   return `mcp_${serverId}_${toolName}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 51) + `_${hash}`;
 }
 
-export function expandMcpSecrets(value: string, secrets: readonly Secret[]) {
-  const values = new Map(secrets.map((secret) => [secret.name, secret.value]));
-  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name: string) => {
+export function expandMcpSecrets(value: string, secrets: readonly SecretEntry[]) {
+  const values = new Map(secrets.map((s) => [s.name, s.value]));
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name: string) => {
     const secret = values.get(name);
     if (secret === undefined) throw new Error(`Missing environment secret: ${name}.`);
     return secret;
   });
 }
 
-/** One MCP connection set per run, shared by that run's tool calls and closed at finalization. */
 export class AgentMcpTools {
-  readonly tools: Tool[] = [];
+  readonly tools: ToolRegistration[] = [];
   readonly discoveredTools: Array<{ name: string; label: string }> = [];
-  /** One Codemode namespace per server, so scripts see each server's tools and instructions grouped. */
   readonly namespaces: McpNamespace[] = [];
   private readonly clients: McpClient[] = [];
   private readonly pendingCloses: Promise<void>[] = [];
@@ -68,7 +58,7 @@ export class AgentMcpTools {
   private closed = false;
 
   constructor(
-    private readonly agent: AgentRecord,
+    private readonly agent: typeof agents.$inferSelect,
     private readonly environment: EnvironmentRecord,
     private readonly cwd: string,
     private readonly sessionId?: string,
@@ -78,10 +68,14 @@ export class AgentMcpTools {
     if (this.closed) throw new Error("MCP connections are closed.");
     const secrets =
       options.secrets ?? readEnvironmentSecretEnv(this.environment.id, this.sessionId);
+    const toolSecrets = this.sessionId && !options.secrets ? [] : secrets;
     for (const server of this.agent.mcpServers ?? []) {
       if (!server.enabled || server.tools?.length === 0) continue;
-      if (server.transport === "http" && !this.agent.permissions.network) continue;
-      if (server.transport === "stdio" && !this.agent.permissions.bash) continue;
+      if (
+        (server.transport === "http" && !this.agent.permissions.network) ||
+        (server.transport === "stdio" && !this.agent.permissions.bash)
+      )
+        continue;
       const signal = AbortSignal.any([
         ...(options.signal ? [options.signal] : []),
         AbortSignal.timeout(server.timeoutMs),
@@ -103,36 +97,30 @@ export class AgentMcpTools {
         ],
       });
       this.clients.push(client);
-      const onAbort = () => {
-        this.pendingCloses.push(client.close());
-      };
+      const onAbort = () => void this.pendingCloses.push(client.close());
       signal.addEventListener("abort", onAbort, { once: true });
       let cancelConnect: (() => void) | undefined;
       try {
         const transport =
           options.createTransport?.(server, signal) ??
           this.createTransport(server, secrets, signal);
-        const cancelled = new Promise<never>((_resolve, reject) => {
+        const cancelled = new Promise<never>((_, reject) => {
           cancelConnect = () => reject(signal.reason);
           signal.addEventListener("abort", cancelConnect, { once: true });
         });
         await Promise.race([client.connect(transport), cancelled]);
         signal.throwIfAborted();
-        const definitions = await client.listTools({ signal });
-        // Reconnects may list the same tools in a different order. Keep both
-        // native declarations and Codemode's catalog stable for prompt caching.
-        definitions.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-        this.discoveredTools.push(
-          ...definitions.map((tool) => ({
-            name: tool.name,
-            label: redact(tool.title ?? tool.name, secrets),
-          })),
+        const defs = (await client.listTools({ signal })).sort((a, b) =>
+          a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
         );
-        const names = new Set(definitions.map((tool) => tool.name));
-        for (const selected of server.tools ?? []) {
+        this.discoveredTools.push(
+          ...defs.map((t) => ({ name: t.name, label: redactText(t.title ?? t.name, secrets) })),
+        );
+        const names = new Set(defs.map((t) => t.name));
+        for (const selected of server.tools ?? [])
           if (!names.has(selected)) throw new Error(`MCP tool '${selected}' is unavailable.`);
-        }
-        const instructions = client.instructions && redact(client.instructions, secrets);
+
+        const instructions = client.instructions && redactText(client.instructions, secrets);
         const namespace: McpNamespace = {
           extension: `carmel.mcp.${server.id}`,
           namespace: {
@@ -143,51 +131,43 @@ export class AgentMcpTools {
           tools: [],
         };
         this.namespaces.push(namespace);
-        for (const definition of definitions) {
-          if (server.tools && !server.tools.includes(definition.name)) continue;
-          const tool: Tool = {
-            name: mcpToolName(server.id, definition.name),
-            description: redact(
-              `MCP server ${server.id}: ${definition.description ?? definition.name}`,
+        for (const def of defs) {
+          if (server.tools && !server.tools.includes(def.name)) continue;
+          const tool: ToolRegistration = {
+            name: mcpToolName(server.id, def.name),
+            description: redactText(
+              `MCP server ${server.id}: ${def.description ?? def.name}`,
               secrets,
             ),
-            parameters: normalizeMcpInputSchema(definition.inputSchema) as Tool["parameters"],
-            structuredOutputSchema: definition.outputSchema as Tool["structuredOutputSchema"],
+            parameters: normalizeMcpInputSchema(def.inputSchema) as ToolRegistration["parameters"],
+            structuredOutputSchema: def.outputSchema as ToolRegistration["structuredOutputSchema"],
             async execute(params, api, context) {
               try {
-                const result = await client.callTool(
-                  definition.name,
-                  params as Record<string, unknown>,
-                  {
-                    signal: context.abortSignal,
-                    timeoutMs: server.timeoutMs,
-                    onProgress: (progress) =>
-                      api.output(
-                        redact(progress.message ?? `Progress: ${progress.progress}`, secrets),
-                      ),
-                  },
-                );
-                const structuredContent =
-                  result.structuredContent === undefined
+                const res = await client.callTool(def.name, params as Record<string, unknown>, {
+                  signal: context.abortSignal,
+                  timeoutMs: server.timeoutMs,
+                  onProgress: (p) =>
+                    api.output(redactText(p.message ?? `Progress: ${p.progress}`, toolSecrets)),
+                });
+                const sc =
+                  res.structuredContent === undefined
                     ? undefined
-                    : (redactValue(result.structuredContent, secrets) as JsonValue);
+                    : (redactValue(res.structuredContent, toolSecrets) as JsonValue);
                 return {
-                  output: (await toMcpModelContent(server.id, result)).map((part) =>
-                    part.type === "text" ? { ...part, text: redact(part.text, secrets) } : part,
+                  output: (await toMcpModelContent(server.id, res)).map((p) =>
+                    p.type === "text" ? { ...p, text: redactText(p.text, toolSecrets) } : p,
                   ),
                   details: {
                     serverId: server.id,
-                    toolName: definition.name,
-                    ...(structuredContent === undefined ? {} : { structuredContent }),
+                    toolName: def.name,
+                    ...(sc === undefined ? {} : { structuredContent: sc }),
                   },
-                  ...(definition.outputSchema && structuredContent !== undefined
-                    ? { structuredOutput: structuredContent }
-                    : {}),
-                  isError: result.isError === true,
+                  ...(def.outputSchema && sc !== undefined ? { structuredOutput: sc } : {}),
+                  isError: res.isError === true,
                 };
               } catch (error) {
                 throw new Error(
-                  redact(`MCP ${server.id}/${definition.name}: ${errorMessage(error)}`, secrets),
+                  redactText(`MCP ${server.id}/${def.name}: ${errorMessage(error)}`, toolSecrets),
                 );
               }
             },
@@ -197,7 +177,7 @@ export class AgentMcpTools {
         }
       } catch (error) {
         await this.close();
-        throw new Error(redact(`MCP server '${server.id}': ${errorMessage(error)}`, secrets));
+        throw new Error(redactText(`MCP server '${server.id}': ${errorMessage(error)}`, secrets));
       } finally {
         signal.removeEventListener("abort", onAbort);
         if (cancelConnect) signal.removeEventListener("abort", cancelConnect);
@@ -207,68 +187,35 @@ export class AgentMcpTools {
 
   private createTransport(
     server: AgentMcpServer,
-    secrets: Secret[],
+    secrets: SecretEntry[],
     signal: AbortSignal,
   ): McpTransport {
-    const expand = (values: Record<string, string>) =>
-      Object.fromEntries(
-        Object.entries(values).map(([key, value]) => [key, expandMcpSecrets(value, secrets)]),
-      );
+    const expand = (vals: Record<string, string>) =>
+      Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, expandMcpSecrets(v, secrets)]));
     if (server.transport === "http")
       return new StreamableHttpTransport({ url: server.url, headers: expand(server.headers) });
-    let held = false;
-    return new SandboxMcpTransport(
-      async () => {
-        const environment = this.environment;
-        const containerId = await ensureEnvironmentContainer(environment);
-        signal.throwIfAborted();
-        holdEnvironmentContainer(environment.id);
-        held = true;
-        const { socket } = await attachExecStdio(
-          containerId,
-          {
-            cmd: sandboxMcpCommand(
-              server.command,
-              server.args.map((arg) => expandMcpSecrets(arg, secrets)),
-            ),
-            workingDir: toContainerWorkdir(environment, this.cwd),
-            env: sandboxEnv(expand(server.env), secrets),
-          },
-          signal,
-        );
-        return socket;
-      },
-      () => {
-        if (held) {
-          held = false;
-          releaseEnvironmentContainer(this.environment.id);
-        }
-      },
+    return new SandboxMcpTransport((handlers) =>
+      openSandboxJsonLines(
+        this.environment,
+        {
+          cmd: sandboxMcpCommand(
+            server.command,
+            server.args.map((a) => expandMcpSecrets(a, secrets)),
+          ),
+          workingDir: toContainerWorkdir(this.environment, this.cwd),
+          env: sandboxEnv(expand(server.env), secrets),
+        },
+        { ...handlers, signal },
+      ),
     );
   }
 
-  async close() {
+  close() {
     if (this.closing) return this.closing;
     this.closed = true;
-    this.closing = Promise.allSettled([
+    return (this.closing = Promise.allSettled([
       ...this.pendingCloses,
-      ...this.clients.map((client) => client.close()),
-    ]).then(() => {});
-    return this.closing;
+      ...this.clients.map((c) => c.close()),
+    ]).then(() => {}));
   }
-}
-
-function redact(value: string, secrets: readonly Secret[]) {
-  const redactor = createSecretRedactor(secrets);
-  return redactor.push(value) + redactor.flush();
-}
-
-function redactValue(value: unknown, secrets: readonly Secret[]): unknown {
-  if (typeof value === "string") return redact(value, secrets);
-  if (Array.isArray(value)) return value.map((entry) => redactValue(entry, secrets));
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, redactValue(entry, secrets)]),
-    );
-  return value;
 }

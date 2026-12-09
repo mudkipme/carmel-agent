@@ -11,7 +11,7 @@ export function AgentAvatar({
 }) {
   const color = agentColor(agent);
   const { icon: Icon, value: icon } =
-    agentIconOptions.find((option) => option.value === agent?.icon) ?? agentIconOptions[0];
+    agentIconOptions.find((o) => o.value === agent?.icon) ?? agentIconOptions[0];
   const accent = `var(--color-${color})`;
   return (
     <span
@@ -19,10 +19,7 @@ export function AgentAvatar({
       data-agent-icon={icon}
       data-agent-color={color}
       className={cn("flex size-5 shrink-0 items-center justify-center rounded-md", className)}
-      style={{
-        backgroundColor: `color-mix(in oklab, ${accent} 16%, transparent)`,
-        color: accent,
-      }}
+      style={{ backgroundColor: `color-mix(in oklab, ${accent} 16%, transparent)`, color: accent }}
     >
       <Icon className="size-[70%]" />
     </span>

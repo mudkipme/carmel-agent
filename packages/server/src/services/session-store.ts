@@ -1,8 +1,12 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { eq } from "drizzle-orm";
-import { db } from "../db/index.ts";
 import { sessions } from "../db/schema.ts";
-import { readPiSessionBranch, readPiSessionPage, withPiSession } from "./pi-session-storage.ts";
+import { byId } from "./db-helpers.ts";
+import {
+  readPiSessionBranch,
+  readPiSessionPage,
+  withPiSession,
+  type DisplayEntry,
+} from "./pi-session-storage.ts";
 
 type SessionRecord = typeof sessions.$inferSelect;
 export type SessionMessageEntry = { entryId: string; message: AgentMessage };
@@ -12,38 +16,39 @@ export type SessionWithMessages = SessionRecord & {
   olderCursor?: string;
 };
 
-export async function readSessionMessageEntries(sessionId: string): Promise<SessionMessageEntry[]> {
-  return withPiSession(sessionId, async (session) =>
-    (await readPiSessionBranch(session)).flatMap((entry) =>
-      entry.type === "message" ? [{ entryId: entry.id, message: entry.message }] : [],
-    ),
-  );
-}
+const toMessageEntries = (entries: readonly DisplayEntry[]): SessionMessageEntry[] =>
+  entries.flatMap((e) => (e.type === "message" ? [{ entryId: e.id, message: e.message }] : []));
 
-export async function readSessionMessages(sessionId: string): Promise<AgentMessage[]> {
-  return (await readSessionMessageEntries(sessionId)).map((entry) => entry.message);
-}
+const withEntries = (
+  record: SessionRecord,
+  entries: SessionMessageEntry[],
+  olderCursor?: string,
+): SessionWithMessages => ({
+  ...record,
+  messages: entries.map((e) => e.message),
+  messageEntryIds: entries.map((e) => e.entryId),
+  ...(olderCursor !== undefined ? { olderCursor } : {}),
+});
 
-async function attachMessages(record: SessionRecord): Promise<SessionWithMessages> {
-  const entries = await readSessionMessageEntries(record.id);
-  return {
-    ...record,
-    messages: entries.map((entry) => entry.message),
-    messageEntryIds: entries.map((entry) => entry.entryId),
-  };
-}
+export const readSessionMessageEntries = (sessionId: string) =>
+  withPiSession(sessionId, async (s) => toMessageEntries(await readPiSessionBranch(s)));
+
+export const readSessionMessages = async (sessionId: string) =>
+  (await readSessionMessageEntries(sessionId)).map((e) => e.message);
 
 export async function loadSession(sessionId: string): Promise<SessionWithMessages | undefined> {
-  const record = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  return record ? attachMessages(record) : undefined;
+  const record = byId(sessions, sessionId);
+  return record ? withEntries(record, await readSessionMessageEntries(record.id)) : undefined;
 }
 
 export async function loadOwnedSession(
   userId: string,
   sessionId: string,
 ): Promise<SessionWithMessages | undefined> {
-  const record = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  return record?.userId === userId ? attachMessages(record) : undefined;
+  const record = byId(sessions, sessionId);
+  return record?.userId === userId
+    ? withEntries(record, await readSessionMessageEntries(record.id))
+    : undefined;
 }
 
 export async function loadOwnedSessionPage(
@@ -52,18 +57,10 @@ export async function loadOwnedSessionPage(
   cursor?: string,
   around?: string,
 ) {
-  const record = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
+  const record = byId(sessions, sessionId);
   if (!record || record.userId !== userId) return undefined;
   return withPiSession(sessionId, async (pi) => {
     const page = await readPiSessionPage(pi, cursor, 100, around);
-    const entries = page.entries.flatMap((entry) =>
-      entry.type === "message" ? [{ entryId: entry.id, message: entry.message }] : [],
-    );
-    return {
-      ...record,
-      messages: entries.map((entry) => entry.message),
-      messageEntryIds: entries.map((entry) => entry.entryId),
-      olderCursor: page.olderCursor,
-    };
+    return withEntries(record, toMessageEntries(page.entries), page.olderCursor);
   });
 }

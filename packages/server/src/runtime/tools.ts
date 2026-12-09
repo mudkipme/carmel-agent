@@ -1,11 +1,25 @@
+import { z } from "zod";
 import { receiverCollaboration, assertReceiverAccess } from "../collaborations/access.ts";
 import { db } from "../db/index.ts";
 import { sessions, agents } from "../db/schema.ts";
 import { eq } from "drizzle-orm";
-import { defineExtension, wrapTool, type Extension } from "@earendil-works/pi-durable";
-import type { ToolRegistration, Context } from "../effectors/pi-durable/index.ts";
+import {
+  defineExtension,
+  wrapTool,
+  type Extension,
+  type ToolPark,
+} from "@earendil-works/pi-durable";
+import {
+  createBashTool,
+  type Context,
+  type JsonValue,
+  type ToolExecutionApi,
+  type ToolExecutionResult,
+  type ToolRegistration,
+} from "../effectors/pi-durable/index.ts";
 import { AgentExecutionEnv } from "./execution-env.ts";
-import { builtinToolProviders } from "./tool-providers/index.ts";
+import { createFilesystemTools } from "./tool-providers/filesystem.ts";
+import { createNetworkTools } from "./tool-providers/network.ts";
 import { AgentMcpTools } from "./mcp-tools.ts";
 import { createCarmelCodemode, type CodemodeHooks } from "./codemode-tool.ts";
 import { browserHelpTool, guardBrowserHandoff } from "./browser-tools.ts";
@@ -15,15 +29,34 @@ import { createKnowledgeTools } from "../knowledge/tools.ts";
 import { redactSessionSecrets } from "./user-request-tools.ts";
 import { helperReadTools } from "./helpers.ts";
 import { createToolSearchTool } from "@earendil-works/pi-durable/tool-search";
-import {
-  collectAgentTools,
-  type ToolProvider,
-  type ToolProvisionContext,
-} from "../effectors/contracts/tool-provider.ts";
+
 export { remapContainerPath } from "./execution-env.ts";
 
 type AgentRecord = typeof agents.$inferSelect;
 const browserFreeTools = new Set(["request_browser_help", "ask_user_question", "request_secret"]);
+const consultationTools = new Set([
+  "read",
+  "grep",
+  "find",
+  "ls",
+  "knowledge_search",
+  "knowledge_read",
+  "read_collaboration",
+  "send_agent_message",
+]);
+const deferredTools = new Set([
+  "list_scheduled_tasks",
+  "update_scheduled_task",
+  "delete_scheduled_task",
+  "promote_secret",
+  "list_collaborators",
+  "read_collaboration",
+  "cancel_collaboration",
+  "list_subtasks",
+  "stop_subtask",
+  "send_subtask_update",
+]);
+const shellCoveredTools = new Set(["grep", "find", "ls"]);
 
 export function createServerExecution(
   agent: AgentRecord,
@@ -48,9 +81,10 @@ export function createServerExecution(
   };
   const env = new AgentExecutionEnv(agent, { sessionId });
   const mcp = new AgentMcpTools(agent, env.environment, env.hostCwd, sessionId);
-  const tools = createServerToolDefinitions(agent, env);
+  const tools = createBuiltinTools(agent, env);
   const codemode = agent.codemodeEnabled ? createCarmelCodemode(codemodeHooks) : undefined;
   if (userId) tools.push(...createKnowledgeTools(userId, agent.id));
+
   return {
     env,
     extensions: codemode ? [codemode] : [],
@@ -60,43 +94,27 @@ export function createServerExecution(
       await mcp.connect({ signal });
       tools.push(...mcp.tools);
     },
-    /** Compose session overrides before exposing the same tool set to codemode. */
     resolveTools(sessionTools: readonly ToolRegistration[] = []) {
-      const overrides = new Set(sessionTools.map((tool) => tool.name));
-      const permitted = new Set([
-        "read",
-        "grep",
-        "find",
-        "ls",
-        "knowledge_search",
-        "knowledge_read",
-        "read_collaboration",
-        "send_agent_message",
-      ]);
-      const available = [
-        ...tools.filter((tool) => !overrides.has(tool.name)),
-        ...sessionTools,
-      ].filter(
-        (tool) =>
-          tool.name !== "codemode" &&
-          tool.name !== "load_builtin_skill" &&
-          (!consultation || permitted.has(tool.name)),
+      const overrides = new Set(sessionTools.map((t) => t.name));
+      const available = [...tools.filter((t) => !overrides.has(t.name)), ...sessionTools].filter(
+        (t) =>
+          t.name !== "codemode" &&
+          t.name !== "load_builtin_skill" &&
+          (!consultation || consultationTools.has(t.name)),
       );
       if (!consultation && availableBuiltinSkillNames(agent).length)
         available.push(builtinSkillTool(agent, userId));
       if (agent.permissions.bash) available.push(browserHelpTool(agent, sessionId));
-      const exposed = available.map((tool) => exposeTool(tool, agent, Boolean(codemode)));
+      const exposed = available.map((t) => exposeTool(t, agent, Boolean(codemode)));
       if (exposed.some(isDeferredForModel)) exposed.push(createToolSearchTool());
       return codemode ? [...exposed, ...codemode.tools!] : exposed;
     },
-    /** Carmel's policy around each resolved tool, applied natively to whichever same-named tool wins. */
     guards(resolved: readonly ToolRegistration[]): Extension {
       const guard = (base: ToolRegistration) => {
-        let tool = base;
-        // Gate the entire codemode batch so its deadline starts after human control ends.
-        // Requests to the user never touch the browser, and a gate there could drop a woken response.
-        if (agent.permissions.bash && !browserFreeTools.has(tool.name))
-          tool = guardBrowserHandoff(agent.environmentId, tool, browserRevision);
+        let tool =
+          agent.permissions.bash && !browserFreeTools.has(base.name)
+            ? guardBrowserHandoff(agent.environmentId, base, browserRevision)
+            : base;
         if (collaboration) {
           const inner = tool;
           tool = {
@@ -111,7 +129,7 @@ export function createServerExecution(
       };
       return defineExtension({
         name: "carmel.guards",
-        wraps: resolved.map((tool) => wrapTool(tool, guard)),
+        wraps: resolved.map((t) => wrapTool(t, guard)),
       });
     },
     async cleanup(context: Context) {
@@ -124,32 +142,16 @@ export function createServerExecution(
   };
 }
 
-/** Rarely needed tools the model loads with tool_search; scripts and subtasks can still call them. */
-const deferredTools = new Set([
-  "list_scheduled_tasks",
-  "update_scheduled_task",
-  "delete_scheduled_task",
-  "promote_secret",
-  "list_collaborators",
-  "read_collaboration",
-  "cancel_collaboration",
-  "list_subtasks",
-  "stop_subtask",
-  "send_subtask_update",
-]);
-/** bash covers these for the model; subtasks, which have no shell, still get them. */
-const shellCoveredTools = new Set(["grep", "find", "ls"]);
-
-/**
- * Codemode lists script-callable tools in its prompt section, so offering them
- * natively too would describe every tool twice. Subtasks name their tools in
- * `modelTools`, which only admits model-callable tools, so theirs stay offered.
- */
 function exposeTool(tool: ToolRegistration, agent: AgentRecord, codemode: boolean) {
   const deferred =
     deferredTools.has(tool.name) || (agent.permissions.bash && shellCoveredTools.has(tool.name));
   const scriptOnly = codemode && !tool.callers && !helperReadTools.has(tool.name);
-  const parameters = withoutSchemaDialect(tool.parameters);
+  const parameters =
+    tool.parameters && typeof tool.parameters === "object" && "$schema" in tool.parameters
+      ? (Object.fromEntries(
+          Object.entries(tool.parameters).filter(([k]) => k !== "$schema"),
+        ) as ToolRegistration["parameters"])
+      : tool.parameters;
   if (!deferred && !scriptOnly && parameters === tool.parameters) return tool;
   return {
     ...tool,
@@ -159,39 +161,77 @@ function exposeTool(tool: ToolRegistration, agent: AgentRecord, codemode: boolea
   };
 }
 
-function isDeferredForModel(tool: ToolRegistration) {
-  return tool.deferred && (!tool.callers || tool.callers.includes("model"));
-}
+const isDeferredForModel = (tool: ToolRegistration) =>
+  tool.deferred && (!tool.callers || tool.callers.includes("model"));
 
 export function deferredToolsInstruction(tools: readonly ToolRegistration[]) {
   const names = tools
-    .filter((tool) => isDeferredForModel(tool) && !shellCoveredTools.has(tool.name))
-    .map((tool) => tool.name);
+    .filter((t) => isDeferredForModel(t) && !shellCoveredTools.has(t.name))
+    .map((t) => t.name);
   return names.length
     ? `Load these with tool_search before calling them: ${names.join(", ")}.`
     : undefined;
 }
 
-function withoutSchemaDialect(parameters: ToolRegistration["parameters"]) {
-  if (!parameters || typeof parameters !== "object" || !("$schema" in parameters))
-    return parameters;
-  const { $schema: _, ...rest } = parameters as Record<string, unknown>;
-  return rest as ToolRegistration["parameters"];
+export function defineJsonTool<T extends z.ZodType>(
+  options: {
+    name: string;
+    description: string;
+    schema: T;
+    executionMode?: ToolRegistration["executionMode"];
+    replay?: ToolRegistration["replay"];
+    callers?: ToolRegistration["callers"];
+    cancel?: ToolRegistration["cancel"];
+    includeDetails?: boolean;
+  } & (
+    | {
+        execute: (
+          args: z.output<T>,
+          api: ToolExecutionApi,
+          context: Context,
+        ) => unknown | Promise<unknown>;
+        raw?: false;
+      }
+    | {
+        execute: (
+          args: z.output<T>,
+          api: ToolExecutionApi,
+          context: Context,
+        ) => ToolExecutionResult | ToolPark | Promise<ToolExecutionResult | ToolPark>;
+        raw: true;
+      }
+  ),
+): ToolRegistration {
+  return {
+    name: options.name,
+    description: options.description,
+    parameters: z.toJSONSchema(options.schema, { io: "input", unrepresentable: "any" }),
+    ...(options.executionMode ? { executionMode: options.executionMode } : {}),
+    ...(options.replay ? { replay: options.replay } : {}),
+    ...(options.callers ? { callers: options.callers } : {}),
+    ...(options.cancel ? { cancel: options.cancel } : {}),
+    async execute(args, api, context) {
+      context.abortSignal?.throwIfAborted();
+      const value = await options.execute(options.schema.parse(args), api, context);
+      if (options.raw) return value as ToolExecutionResult | ToolPark;
+      return {
+        output: [{ type: "text", text: JSON.stringify(value) }],
+        ...(options.includeDetails ? { details: value as JsonValue } : {}),
+      };
+    },
+  };
 }
 
-/**
- * Build one agent's tool list, filtered by its capability permissions.
- */
-export function createServerToolDefinitions(
+export function createBuiltinTools(
   agent: AgentRecord,
   env = new AgentExecutionEnv(agent),
-  providers: readonly ToolProvider[] = builtinToolProviders,
 ): ToolRegistration[] {
-  const context: ToolProvisionContext = {
-    agentId: agent.id,
-    workingDir: env.cwd,
-    permissions: agent.permissions,
-    env,
-  };
-  return collectAgentTools(providers, context).tools;
+  const claimed = new Set<string>();
+  return [
+    ...createFilesystemTools(agent.permissions, env),
+    ...(agent.permissions.bash ? [createBashTool()] : []),
+    ...(agent.permissions.network ? createNetworkTools() : []),
+  ].filter((t) => !claimed.has(t.name) && Boolean(claimed.add(t.name)));
 }
+
+export const createServerToolDefinitions = createBuiltinTools;

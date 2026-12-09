@@ -1,69 +1,29 @@
-import { and, desc, eq, lte } from "drizzle-orm";
-import type { AgentTask, AgentTaskOutcome, AgentTaskRun, UserRole } from "@carmel-agent/shared";
+import type {
+  AgentTask,
+  AgentTaskOutcome,
+  AgentTaskRun,
+  ImPlatform,
+  UserRole,
+} from "@carmel-agent/shared";
+import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { agentTasks, agentTaskRuns, sessions } from "../db/schema.ts";
+import { agentTaskRuns as R, agentTasks as T, sessions } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
-import { computeNextRun, validateSchedule, type TaskSchedule } from "../effectors/task-schedule.ts";
 import { INTERRUPTED_DETAIL } from "../effectors/run-outcome.ts";
+import { computeNextRun, validateSchedule, type TaskSchedule } from "../effectors/task-schedule.ts";
+import { HttpError } from "../errors.ts";
+import { listImDeliveries, resolveNotificationIntegration } from "../im/service.ts";
 import { readActiveRunLeaseForSession } from "./active-run-lease.ts";
 import { readTaskAgent, readUsableModelRef, readVisibleAgent } from "./agent-access.ts";
+import { byId, columnValues, deleteRows, findAll, insertRow, updateRows } from "./db-helpers.ts";
 import { deletePiSession } from "./pi-session-storage.ts";
-import { ImError, listImDeliveries, resolveNotificationIntegration } from "../im/service.ts";
 
-type TaskRecord = typeof agentTasks.$inferSelect;
-
-export class AgentTaskError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 | 409,
-  ) {
-    super(message);
-  }
-}
-
-/**
- * Tasks live inside an agent, so agent visibility is the outer gate -- but a
- * shared agent is visible to everyone who can use it, and a task carries the
- * prompt someone wrote and drives a session private to them. So the inner gate
- * is ownership: you see your own tasks on agents you can see. Admins see all,
- * because the operator holding the API keys should be able to find what is
- * spending them.
- */
-export function readAgentTasks(user: { id: string; role: UserRole }, agentId: string): AgentTask[] {
-  assertAgentVisible(user, agentId);
-  const rows = db.select().from(agentTasks).where(eq(agentTasks.agentId, agentId)).all();
-  return rows.filter((row) => user.role === "admin" || row.userId === user.id).map(serializeTask);
-}
-
-/**
- * Admins bypass agent visibility as well as task ownership.
- *
- * "Admins see all" is only true if it clears both gates -- checking agent
- * visibility first would hide every task on an agent the admin does not own,
- * which is most of them. This is not a new exposure: carmel admins already
- * manage every user and hold the provider credentials.
- */
-function assertAgentVisible(user: { id: string; role: UserRole }, agentId: string) {
-  if (!readTaskAgent(user, agentId)) throw new AgentTaskError("Agent not found.", 404);
-}
-
-export function readAgentTask(
-  user: { id: string; role: UserRole },
-  agentId: string,
-  taskId: string,
-): TaskRecord {
-  assertAgentVisible(user, agentId);
-  const row = db.select().from(agentTasks).where(eq(agentTasks.id, taskId)).get();
-  // A task on another agent is "not found" rather than "wrong agent": the id
-  // alone should not confirm that a task exists somewhere else.
-  if (!row || row.agentId !== agentId) throw new AgentTaskError("Task not found.", 404);
-  if (user.role !== "admin" && row.userId !== user.id)
-    throw new AgentTaskError("Task not found.", 404);
-  return row;
-}
+type TaskRecord = typeof T.$inferSelect;
+type RunRecord = typeof R.$inferSelect;
+type Actor = { id: string; role: UserRole };
 
 export type AgentTaskDraft = {
-  notifyPlatform?: import("@carmel-agent/shared").ImPlatform | null;
+  notifyPlatform?: ImPlatform | null;
   name: string;
   prompt: string;
   modelRefId?: string;
@@ -74,139 +34,148 @@ export type AgentTaskDraft = {
   status?: "active" | "paused";
 };
 
-export function createAgentTask(
-  user: { id: string; role: UserRole },
-  agentId: string,
-  draft: AgentTaskDraft,
-): AgentTask {
+function assertAgentVisible(user: Actor, agentId: string) {
+  if (!readTaskAgent(user, agentId)) throw new HttpError("Agent not found.", 404);
+}
+
+function assertTaskRefs(userId: string, agentId: string, refs: Partial<AgentTaskDraft>) {
+  if (refs.modelRefId && !readUsableModelRef(userId, refs.modelRefId))
+    throw new HttpError("Model not found.", 404);
+  if (!refs.notifyPlatform) return;
+  try {
+    resolveNotificationIntegration(userId, agentId, refs.notifyPlatform);
+  } catch (error) {
+    if (error instanceof HttpError) throw new HttpError(error.message, 400);
+    throw error;
+  }
+}
+
+function nextArmedRun(schedule: TaskSchedule, at: number, validate: boolean) {
+  if (validate) {
+    const valid = validateSchedule(schedule, at);
+    if (!valid.ok) throw new HttpError(valid.reason, 400);
+  }
+  const next = computeNextRun(schedule, at);
+  return next.ok ? next.at : null;
+}
+
+const taskColumns = (s: Omit<AgentTaskDraft, "status"> | TaskRecord) => ({
+  name: s.name,
+  prompt: s.prompt,
+  modelRefId: s.modelRefId ?? null,
+  thinkingLevel: s.thinkingLevel ?? null,
+  scheduleKind: s.scheduleKind,
+  scheduleValue: s.scheduleValue,
+  timezone: s.timezone ?? null,
+  notifyPlatform: s.notifyPlatform ?? null,
+});
+
+const stripNulls = <Row extends Record<string, unknown>>(row: Row) =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null ? undefined : v])) as {
+    [K in keyof Row]: null extends Row[K] ? Exclude<Row[K], null> | undefined : Row[K];
+  };
+
+export const scheduleOf = (t: {
+  scheduleKind: AgentTask["scheduleKind"];
+  scheduleValue: string;
+  timezone?: string | null;
+}): TaskSchedule => ({
+  kind: t.scheduleKind,
+  value: t.scheduleValue,
+  timezone: t.timezone ?? null,
+});
+
+export function readAgentTasks(user: Actor, agentId: string): AgentTask[] {
   assertAgentVisible(user, agentId);
-  assertUsableModel(user.id, draft.modelRefId);
-  if (draft.notifyPlatform) assertNotification(user.id, agentId, draft.notifyPlatform);
+  return findAll(T, eq(T.agentId, agentId))
+    .filter((r) => user.role === "admin" || r.userId === user.id)
+    .map((r) => stripNulls(r) as AgentTask);
+}
 
-  const timestamp = now();
-  const schedule = scheduleOf(draft);
-  // Validated at write time so a bad expression is a 400 the author sees, not a
-  // task that quietly disables itself the first time it comes due.
-  const valid = validateSchedule(schedule, timestamp);
-  if (!valid.ok) throw new AgentTaskError(valid.reason, 400);
+export function readAgentTask(user: Actor, agentId: string, taskId: string): TaskRecord {
+  assertAgentVisible(user, agentId);
+  const row = byId(T, taskId);
+  if (!row || row.agentId !== agentId || (user.role !== "admin" && row.userId !== user.id))
+    throw new HttpError("Task not found.", 404);
+  return row;
+}
 
-  const status = draft.status ?? "active";
-  const next = computeNextRun(schedule, timestamp);
+export function createAgentTask(user: Actor, agentId: string, draft: AgentTaskDraft): AgentTask {
+  assertAgentVisible(user, agentId);
+  assertTaskRefs(user.id, agentId, draft);
+  const ts = now();
   const row: TaskRecord = {
     id: id("agent_task"),
     agentId,
     userId: user.id,
-    name: draft.name,
-    prompt: draft.prompt,
-    modelRefId: draft.modelRefId ?? null,
-    thinkingLevel: draft.thinkingLevel ?? null,
-    scheduleKind: draft.scheduleKind,
-    scheduleValue: draft.scheduleValue,
-    timezone: draft.timezone ?? null,
-    notifyPlatform: draft.notifyPlatform ?? null,
-    status,
-    nextRunAt: next.ok ? next.at : null,
+    ...taskColumns(draft),
+    status: draft.status ?? "active",
+    nextRunAt: nextArmedRun(scheduleOf(draft), ts, true),
     lastRunAt: null,
     lastOutcome: null,
     lastError: null,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+    createdAt: ts,
+    updatedAt: ts,
   };
-  db.insert(agentTasks).values(row).run();
-  return serializeTask(row);
+  insertRow(T, row);
+  return stripNulls(row);
 }
 
 export function updateAgentTask(
-  user: { id: string; role: UserRole },
+  user: Actor,
   agentId: string,
   taskId: string,
   patch: Partial<AgentTaskDraft>,
 ): AgentTask {
   const current = readAgentTask(user, agentId, taskId);
-  if (patch.notifyPlatform) assertNotification(current.userId, agentId, patch.notifyPlatform);
-  if (patch.modelRefId !== undefined) assertUsableModel(current.userId, patch.modelRefId);
-
-  const timestamp = now();
-  const merged = { ...current, ...definedOnly(patch) };
-  const schedule = scheduleOf(merged);
+  assertTaskRefs(current.userId, agentId, patch);
+  const ts = now();
+  const merged = {
+    ...current,
+    ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
+  } as TaskRecord;
   const scheduleChanged =
     merged.scheduleKind !== current.scheduleKind ||
     merged.scheduleValue !== current.scheduleValue ||
     (merged.timezone ?? null) !== (current.timezone ?? null);
-
-  if (scheduleChanged) {
-    const valid = validateSchedule(schedule, timestamp);
-    if (!valid.ok) throw new AgentTaskError(valid.reason, 400);
-  }
-
-  // Re-arm when the schedule changed, and when a paused task is resumed: its
-  // stored `nextRunAt` is stale by however long it was paused, and firing on
-  // resume is not what pausing means.
   const resumed = patch.status === "active" && current.status !== "active";
-  const nextRunAt =
-    scheduleChanged || resumed
-      ? valueOrNull(computeNextRun(schedule, timestamp))
-      : current.nextRunAt;
-
   const row: TaskRecord = {
     ...current,
-    name: merged.name,
-    prompt: merged.prompt,
-    modelRefId: merged.modelRefId ?? null,
-    thinkingLevel: merged.thinkingLevel ?? null,
-    scheduleKind: merged.scheduleKind,
-    scheduleValue: merged.scheduleValue,
-    timezone: merged.timezone ?? null,
-    notifyPlatform: merged.notifyPlatform ?? null,
+    ...taskColumns(merged),
     status: patch.status ?? current.status,
-    nextRunAt,
-    updatedAt: timestamp,
+    nextRunAt:
+      scheduleChanged || resumed
+        ? nextArmedRun(scheduleOf(merged), ts, scheduleChanged)
+        : current.nextRunAt,
+    updatedAt: ts,
   };
-  db.update(agentTasks).set(row).where(eq(agentTasks.id, taskId)).run();
-  return serializeTask(row);
-}
-
-/**
- * Run sessions are only reachable from the task's run history, so they go with
- * the task -- except the ones moved to the session list, which are ordinary
- * sessions by then and no longer carry the task's id.
- */
-export async function deleteAgentTask(
-  user: { id: string; role: UserRole },
-  agentId: string,
-  taskId: string,
-) {
-  const task = readAgentTask(user, agentId, taskId);
-  const runSessions = db.select().from(sessions).where(eq(sessions.taskId, task.id)).all();
-  if (runSessions.some((session) => readActiveRunLeaseForSession(session.id))) {
-    throw new AgentTaskError("This task has a run in progress. Try again once it finishes.", 409);
-  }
-  deleteTaskRows([task.id]);
-  for (const session of runSessions) {
-    await deletePiSession(session);
-    db.delete(sessions).where(eq(sessions.id, session.id)).run();
-  }
-}
-
-/** Called from agent deletion, which has already checked ownership and deletes the agent's sessions itself. */
-export function deleteAgentTasksForAgent(agentId: string) {
-  const ids = db
-    .select({ id: agentTasks.id })
-    .from(agentTasks)
-    .where(eq(agentTasks.agentId, agentId))
-    .all();
-  deleteTaskRows(ids.map((row) => row.id));
+  updateRows(T, row, eq(T.id, taskId));
+  return stripNulls(row);
 }
 
 function deleteTaskRows(taskIds: string[]) {
-  for (const taskId of taskIds) {
-    db.delete(agentTaskRuns).where(eq(agentTaskRuns.taskId, taskId)).run();
-    db.delete(agentTasks).where(eq(agentTasks.id, taskId)).run();
+  if (!taskIds.length) return;
+  deleteRows(R, inArray(R.taskId, taskIds));
+  deleteRows(T, inArray(T.id, taskIds));
+}
+
+export async function deleteAgentTask(user: Actor, agentId: string, taskId: string) {
+  const task = readAgentTask(user, agentId, taskId);
+  const runSessions = findAll(sessions, eq(sessions.taskId, task.id));
+  if (runSessions.some((s) => readActiveRunLeaseForSession(s.id)))
+    throw new HttpError("This task has a run in progress. Try again once it finishes.", 409);
+  deleteTaskRows([task.id]);
+  for (const session of runSessions) {
+    await deletePiSession(session);
+    deleteRows(sessions, eq(sessions.id, session.id));
   }
 }
 
+export const deleteAgentTasksForAgent = (agentId: string) =>
+  deleteTaskRows(columnValues(T, T.id, eq(T.agentId, agentId)));
+
 export function readTaskRuns(
-  user: { id: string; role: UserRole },
+  user: Actor,
   agentId: string,
   taskId: string,
   limit = 50,
@@ -214,91 +183,60 @@ export function readTaskRuns(
   const task = readAgentTask(user, agentId, taskId);
   return db
     .select()
-    .from(agentTaskRuns)
-    .where(eq(agentTaskRuns.taskId, taskId))
-    .orderBy(desc(agentTaskRuns.startedAt))
+    .from(R)
+    .where(eq(R.taskId, taskId))
+    .orderBy(desc(R.startedAt))
     .limit(limit)
     .all()
-    .map((row) => serializeRun(row, task));
+    .map((row) => ({
+      ...stripNulls(row),
+      deliveries:
+        row.sessionId && readVisibleAgent(task.userId, task.agentId)
+          ? listImDeliveries(task.userId, task.agentId, row.sessionId)
+          : [],
+    }));
 }
 
-/**
- * The scheduler's query: active tasks whose time has come, most overdue first.
- *
- * Ordered because the tick has a concurrency cap. In table order, a task that
- * is always due -- one whose schedule is stuck, or that keeps failing -- would
- * hold a slot every tick and starve the ones behind it.
- */
-export function readDueTasks(at: number): TaskRecord[] {
-  return db
-    .select()
-    .from(agentTasks)
-    .where(and(eq(agentTasks.status, "active"), lte(agentTasks.nextRunAt, at)))
-    .orderBy(agentTasks.nextRunAt)
-    .all();
+export const readDueTasks = (at: number): TaskRecord[] =>
+  findAll(T, and(eq(T.status, "active"), lte(T.nextRunAt, at)), T.nextRunAt);
+
+function insertTaskRun(values: Omit<RunRecord, "id">) {
+  const runId = id("agent_task_run");
+  insertRow(R, { id: runId, ...values });
+  return runId;
 }
 
-/** Log a firing that never ran: missed, skipped, or failed before it had a session. */
-export function recordTaskRun(input: {
+export const recordTaskRun = (input: {
   taskId: string;
   scheduledFor: number;
   startedAt: number;
   outcome: AgentTaskOutcome;
   detail?: string;
-}) {
-  const runId = id("agent_task_run");
-  db.insert(agentTaskRuns)
-    .values({
-      id: runId,
-      taskId: input.taskId,
-      scheduledFor: input.scheduledFor,
-      startedAt: input.startedAt,
-      finishedAt: now(),
-      outcome: input.outcome,
-      detail: input.detail ?? null,
-      sessionId: null,
-    })
-    .run();
-}
+}) => insertTaskRun({ ...input, finishedAt: now(), detail: input.detail ?? null, sessionId: null });
 
-/**
- * Log a run as it starts, linked to its session, so the run history can open a
- * run that is still going. `finishTaskRun` records how it ended.
- */
-export function startTaskRun(input: {
+export const startTaskRun = (input: {
   taskId: string;
   scheduledFor: number;
   startedAt: number;
   sessionId: string;
-}) {
-  const runId = id("agent_task_run");
-  db.insert(agentTaskRuns)
-    .values({ id: runId, ...input, finishedAt: null, outcome: "running", detail: null })
-    .run();
-  return runId;
-}
+}) => insertTaskRun({ ...input, finishedAt: null, outcome: "running", detail: null });
 
-export function finishTaskRun(
+export const finishTaskRun = (
   runId: string,
   result: { outcome: AgentTaskOutcome; detail?: string },
-) {
-  db.update(agentTaskRuns)
-    .set({ finishedAt: now(), outcome: result.outcome, detail: result.detail ?? null })
-    .where(eq(agentTaskRuns.id, runId))
-    .run();
-}
+) =>
+  updateRows(
+    R,
+    { finishedAt: now(), outcome: result.outcome, detail: result.detail ?? null },
+    eq(R.id, runId),
+  );
 
-/**
- * A run still marked running when the scheduler starts was cut off by the
- * process stopping before shutdown could record it. Nothing will ever finish
- * it, so say so.
- */
-export function markInterruptedTaskRuns() {
-  db.update(agentTaskRuns)
-    .set({ finishedAt: now(), outcome: "interrupted", detail: INTERRUPTED_DETAIL })
-    .where(eq(agentTaskRuns.outcome, "running"))
-    .run();
-}
+export const markInterruptedTaskRuns = () =>
+  updateRows(
+    R,
+    { finishedAt: now(), outcome: "interrupted", detail: INTERRUPTED_DETAIL },
+    eq(R.outcome, "running"),
+  );
 
 export function updateTaskAfterRun(
   taskId: string,
@@ -309,90 +247,17 @@ export function updateTaskAfterRun(
     error?: string | null;
   },
 ) {
-  db.update(agentTasks)
-    .set({
+  const ts = now();
+  updateRows(
+    T,
+    {
       nextRunAt: patch.nextRunAt,
       ...(patch.status ? { status: patch.status } : {}),
-      lastRunAt: now(),
+      lastRunAt: ts,
       lastOutcome: patch.outcome,
       lastError: patch.error ?? null,
-      updatedAt: now(),
-    })
-    .where(eq(agentTasks.id, taskId))
-    .run();
-}
-
-export function scheduleOf(task: {
-  scheduleKind: AgentTask["scheduleKind"];
-  scheduleValue: string;
-  timezone?: string | null;
-}): TaskSchedule {
-  return { kind: task.scheduleKind, value: task.scheduleValue, timezone: task.timezone ?? null };
-}
-
-function assertUsableModel(userId: string, modelRefId: string | undefined) {
-  if (!modelRefId) return;
-  if (!readUsableModelRef(userId, modelRefId)) throw new AgentTaskError("Model not found.", 404);
-}
-function assertNotification(
-  userId: string,
-  agentId: string,
-  platform: import("@carmel-agent/shared").ImPlatform,
-) {
-  try {
-    resolveNotificationIntegration(userId, agentId, platform);
-  } catch (error) {
-    if (error instanceof ImError) throw new AgentTaskError(error.message, 400);
-    throw error;
-  }
-}
-
-function valueOrNull(next: ReturnType<typeof computeNextRun>) {
-  return next.ok ? next.at : null;
-}
-
-function definedOnly<T extends object>(patch: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(patch).filter(([, value]) => value !== undefined),
-  ) as Partial<T>;
-}
-
-function serializeTask(row: TaskRecord): AgentTask {
-  return {
-    id: row.id,
-    agentId: row.agentId,
-    userId: row.userId,
-    name: row.name,
-    prompt: row.prompt,
-    modelRefId: row.modelRefId ?? undefined,
-    thinkingLevel: row.thinkingLevel ?? undefined,
-    scheduleKind: row.scheduleKind,
-    scheduleValue: row.scheduleValue,
-    timezone: row.timezone ?? undefined,
-    notifyPlatform: row.notifyPlatform ?? undefined,
-    status: row.status,
-    nextRunAt: row.nextRunAt ?? undefined,
-    lastRunAt: row.lastRunAt ?? undefined,
-    lastOutcome: row.lastOutcome ?? undefined,
-    lastError: row.lastError ?? undefined,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-function serializeRun(row: typeof agentTaskRuns.$inferSelect, task: TaskRecord): AgentTaskRun {
-  return {
-    id: row.id,
-    taskId: row.taskId,
-    scheduledFor: row.scheduledFor,
-    startedAt: row.startedAt,
-    finishedAt: row.finishedAt ?? undefined,
-    outcome: row.outcome,
-    detail: row.detail ?? undefined,
-    sessionId: row.sessionId ?? undefined,
-    deliveries:
-      row.sessionId && readVisibleAgent(task.userId, task.agentId)
-        ? listImDeliveries(task.userId, task.agentId, row.sessionId)
-        : [],
-  };
+      updatedAt: ts,
+    },
+    eq(T.id, taskId),
+  );
 }

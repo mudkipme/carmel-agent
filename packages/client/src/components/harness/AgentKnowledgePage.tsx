@@ -1,36 +1,33 @@
-import { statusLabel } from "@/lib/labels";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import {
-  BookOpenIcon,
-  FolderIcon,
-  MoreHorizontalIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  UnplugIcon,
-} from "lucide-react";
 import type {
   AgentConfig,
   KnowledgeSearchResult,
   KnowledgeSourcePreview,
 } from "@carmel-agent/shared";
+import {
+  BookOpenIcon,
+  FolderIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  SearchIcon,
+  UnplugIcon,
+} from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { MarkdownContent } from "@/components/chat/MarkdownContent";
+import { MenuBtn } from "@/components/chat/ui-kit";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
 } from "@/components/ui/card";
-import { Field, FieldLabel, FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -40,60 +37,41 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-  EmptyMedia,
-} from "@/components/ui/empty";
+import { FieldGroup } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useAsyncAction, useSearchParamPatch } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { showError } from "@/lib/errors";
-import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useHarnessStore } from "@/store/harness-store";
-import { PageHeader } from "./form-primitives";
+import { EmptyState, FormField, PageHeader } from "./form-primitives";
 import { ResourceError, ResourceLoading } from "./ResourceFeedback";
+import {
+  IndexActionsMenu,
+  IndexStatusBar,
+  SearchModeSelect,
+  type SearchMode,
+} from "./RetrievalIndexPanel";
+
+const parseIgnoreLines = (text: string) =>
+  text
+    .split(/\r?\n/u)
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
   const { i18n } = useLingui();
-  const userId = useHarnessStore((s) => s.activeUserId);
-  const owner = agent.ownerUserId === userId;
+  const owner = agent.ownerUserId === useHarnessStore((s) => s.activeUserId);
   const overview = useRemoteResource({
     key: `knowledge:${agent.id}`,
     load: (signal) => api.knowledge(agent.id, signal),
     topics: ["knowledge"],
   });
-  const [params, setParams] = useSearchParams();
-  const sourceId = params.get("source"),
-    path = params.get("path");
+  const [params, patchParams] = useSearchParamPatch();
+  const sourceId = params.get("source");
+  const path = params.get("path");
   const fromLine = Math.max(1, Number(params.get("line")) || 1);
-  // Merge instead of replacing, so opening a document keeps unrelated params
-  // (for example the Home `from` marker) intact.
-  const updateParams = (patch: Record<string, string | undefined>) =>
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === undefined) next.delete(key);
-        else next.set(key, value);
-      }
-      return next;
-    });
   const doc = useRemoteResource({
     key: `knowledge-doc:${agent.id}:${sourceId}:${path}:${fromLine}`,
     topics: ["knowledge"],
@@ -102,46 +80,46 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
       api.readKnowledge(agent.id, { sourceId: sourceId!, path: path!, fromLine }, signal),
   });
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<"fast" | "semantic" | "deep">("fast");
+  const [mode, setMode] = useState<SearchMode>("fast");
   const [results, setResults] = useState<KnowledgeSearchResult>();
-  const [searching, setSearching] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [addSource, setAddSource] = useState(false);
-  const act = async (operation: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await operation();
-      await overview.refresh();
-    } catch (error) {
-      showError(i18n._("Knowledge action failed"), error);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const searchAction = useAsyncAction();
+  const mutation = useAsyncAction();
+
+  const act = (op: () => Promise<unknown>) =>
+    mutation.run(async () => {
+      try {
+        await op();
+        await overview.refresh();
+      } catch (error) {
+        showError(i18n._("Knowledge action failed"), error);
+      }
+    });
+
   const data = overview.data;
-  const working = data && ["updating", "embedding"].includes(data.status.state);
+  const working = Boolean(
+    data && (data.status.state === "updating" || data.status.state === "embedding"),
+  );
+
   return (
     <div className="h-full min-w-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex max-w-5xl flex-col gap-4">
         <PageHeader
           title={i18n._("Knowledge")}
-
           icon={BookOpenIcon}
           actions={
-            owner ? (
+            owner && (
               <Button variant="outline" asChild>
                 <Link to={`/agents/${agent.id}/settings/knowledge`}>
                   <Trans>Knowledge settings</Trans>
                 </Link>
               </Button>
-            ) : null
+            )
           }
         />
-        {overview.error ? (
-          <ResourceError error={overview.error} onRetry={overview.refresh} />
-        ) : null}
-        {overview.loading ? <ResourceLoading label={i18n._("Loading knowledge")} /> : null}
-        {data ? (
+        {overview.error && <ResourceError error={overview.error} onRetry={overview.refresh} />}
+        {overview.loading && <ResourceLoading label={i18n._("Loading knowledge")} />}
+        {data && (
           <>
             {!data.settings.enabled ? (
               <Alert>
@@ -158,61 +136,25 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
               </Alert>
             ) : (
               <>
-                <div
-                  className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground"
-                  role="status"
-                >
-                  <Badge variant={data.status.state === "error" ? "destructive" : "secondary"}>
-                    {statusLabel(data.status.state)}
-                  </Badge>
-                  <span>
-                    <Trans>{data.status.documents} documents</Trans>
-                  </span>
-                  {data.status.needsEmbedding > 0 ? (
-                    <span>
-                      <Trans>{data.status.needsEmbedding} awaiting embeddings</Trans>
-                    </span>
-                  ) : null}
-                  {data.status.backend ? (
-                    <span>
-                      {data.status.backend}
-                      {data.status.devices.length ? ` · ${data.status.devices.join(", ")}` : ""}
-                    </span>
-                  ) : null}
-                  {data.status.lastUpdatedAt ? (
-                    <span>
-                      <Trans>
-                        Updated {new Date(data.status.lastUpdatedAt).toLocaleString(i18n.locale)}
-                      </Trans>
-                    </span>
-                  ) : null}
-                </div>
-                {data.status.error ? (
-                  <Alert variant="destructive">
-                    <AlertTitle>
-                      <Trans>Index needs attention</Trans>
-                    </AlertTitle>
-                    <AlertDescription>{data.status.error}</AlertDescription>
-                  </Alert>
-                ) : null}
+                <IndexStatusBar status={data.status} />
                 <form
                   className="flex flex-wrap items-end gap-3"
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    setSearching(true);
-                    try {
-                      setResults(await api.searchKnowledge(agent.id, { query, mode }));
-                    } catch (error) {
-                      showError(i18n._("Search failed"), error);
-                    } finally {
-                      setSearching(false);
-                    }
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void searchAction.run(async () => {
+                      try {
+                        setResults(await api.searchKnowledge(agent.id, { query, mode }));
+                      } catch (error) {
+                        showError(i18n._("Search failed"), error);
+                      }
+                    });
                   }}
                 >
-                  <Field className="min-w-40 flex-1">
-                    <FieldLabel htmlFor="knowledge-query">
-                      <Trans>Search knowledge</Trans>
-                    </FieldLabel>
+                  <FormField
+                    htmlFor="knowledge-query"
+                    label={<Trans>Search knowledge</Trans>}
+                    className="min-w-40 flex-1"
+                  >
                     <Input
                       id="knowledge-query"
                       value={query}
@@ -221,56 +163,34 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                       required
                       maxLength={2000}
                     />
-                  </Field>
-                  <Field className="w-36">
-                    <FieldLabel htmlFor="knowledge-mode">
-                      <Trans>Search mode</Trans>
-                    </FieldLabel>
-                    <Select value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
-                      <SelectTrigger id="knowledge-mode">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="fast">
-                            <Trans>Fast</Trans>
-                          </SelectItem>
-                          <SelectItem value="semantic">
-                            <Trans>Semantic</Trans>
-                          </SelectItem>
-                          <SelectItem value="deep">
-                            <Trans>Deep</Trans>
-                          </SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Button type="submit" disabled={searching || !query.trim()}>
+                  </FormField>
+                  <SearchModeSelect
+                    id="knowledge-mode"
+                    label={<Trans>Search mode</Trans>}
+                    className="w-36"
+                    value={mode}
+                    onValueChange={setMode}
+                  />
+                  <Button type="submit" disabled={searchAction.busy || !query.trim()}>
                     <SearchIcon data-icon="inline-start" />
-                    {searching ? i18n._("Searching…") : i18n._("Search")}
+                    {searchAction.busy ? i18n._("Searching…") : i18n._("Search")}
                   </Button>
                 </form>
-                {results ? (
+                {results && (
                   <div className="flex flex-col gap-3" aria-live="polite">
-                    {results.warning ? (
+                    {results.warning && (
                       <Alert>
                         <AlertTitle>
                           <Trans>Search notice</Trans>
                         </AlertTitle>
                         <AlertDescription>{results.warning}</AlertDescription>
                       </Alert>
-                    ) : null}
+                    )}
                     {!results.hits.length ? (
-                      <Empty>
-                        <EmptyHeader>
-                          <EmptyTitle>
-                            <Trans>No matches</Trans>
-                          </EmptyTitle>
-                          <EmptyDescription>
-                            <Trans>Try another phrase or refresh the source index.</Trans>
-                          </EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
+                      <EmptyState
+                        title={<Trans>No matches</Trans>}
+                        description={<Trans>Try another phrase or refresh the source index.</Trans>}
+                      />
                     ) : (
                       results.hits.map((hit) => (
                         <Card key={`${hit.sourceId}/${hit.path}`}>
@@ -298,224 +218,152 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                       ))
                     )}
                   </div>
-                ) : null}
+                )}
               </>
             )}
-            {sourceId && path ? (
+            {sourceId && path && (
               <Card>
                 <CardHeader>
                   <CardTitle>{doc.data?.title ?? i18n._("Source document")}</CardTitle>
                   <CardDescription>{path}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {doc.loading ? <ResourceLoading label={i18n._("Loading source")} /> : null}
-                  {doc.error ? <ResourceError error={doc.error} onRetry={doc.refresh} /> : null}
-                  {doc.data ? (
+                  {doc.loading && <ResourceLoading label={i18n._("Loading source")} />}
+                  {doc.error && <ResourceError error={doc.error} onRetry={doc.refresh} />}
+                  {doc.data && (
                     <MarkdownContent content={doc.data.content} preserveLineBreaks={false} />
-                  ) : null}
+                  )}
                 </CardContent>
                 <CardFooter className="gap-2">
                   <Button
                     variant="outline"
                     onClick={() =>
-                      updateParams({ source: undefined, path: undefined, line: undefined })
+                      patchParams({ source: undefined, path: undefined, line: undefined })
                     }
                   >
                     <Trans>Close source</Trans>
                   </Button>
-                  {doc.data && fromLine + 100 <= doc.data.totalLines ? (
+                  {doc.data && fromLine + 100 <= doc.data.totalLines && (
                     <Button
                       variant="outline"
                       onClick={() =>
-                        updateParams({
-                          source: sourceId ?? undefined,
-                          path: path ?? undefined,
-                          line: String(fromLine + 100),
-                        })
+                        patchParams({ source: sourceId, path, line: String(fromLine + 100) })
                       }
                     >
                       <Trans>Next lines</Trans>
                     </Button>
-                  ) : null}
+                  )}
                 </CardFooter>
               </Card>
-            ) : null}
+            )}
             <section className="flex flex-col gap-3" aria-label={i18n._("Knowledge sources")}>
-              <Dialog
-                open={addSource}
-                onOpenChange={(open) => {
-                  if (!busy) setAddSource(open);
-                }}
-              >
+              <Dialog open={addSource} onOpenChange={(o) => !mutation.busy && setAddSource(o)}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold">
                     <Trans>Sources</Trans>
                   </h2>
-                  {owner && data.settings.enabled ? (
+                  {owner && data.settings.enabled && (
                     <div className="flex items-center gap-2">
                       <DialogTrigger asChild>
-                        <Button disabled={busy}>
+                        <Button disabled={mutation.busy}>
                           <PlusIcon data-icon="inline-start" />
                           <Trans>Add source</Trans>
                         </Button>
                       </DialogTrigger>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={busy || working}
-                            aria-label={i18n._("Index actions")}
-                            title={i18n._("Index actions")}
-                          >
-                            <MoreHorizontalIcon />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuGroup>
-                            <DropdownMenuItem
-                              onSelect={() => void act(() => api.refreshKnowledge(agent.id))}
-                            >
-                              <RefreshCwIcon />
-                              <Trans>Refresh index</Trans>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                void act(() =>
-                                  api.refreshKnowledge(agent.id, true, agent.permissions.network),
-                                )
-                              }
-                            >
-                              <Trans>Build embeddings</Trans>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                void act(() =>
-                                  api.refreshKnowledge(
-                                    agent.id,
-                                    true,
-                                    agent.permissions.network,
-                                    true,
-                                  ),
-                                )
-                              }
-                            >
-                              <Trans>Prepare deep search</Trans>
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <IndexActionsMenu
+                        disabled={mutation.busy || working}
+                        onRefresh={() => void act(() => api.refreshKnowledge(agent.id))}
+                        onBuildEmbeddings={() =>
+                          void act(() =>
+                            api.refreshKnowledge(agent.id, true, agent.permissions.network),
+                          )
+                        }
+                        onPrepareDeepSearch={() =>
+                          void act(() =>
+                            api.refreshKnowledge(agent.id, true, agent.permissions.network, true),
+                          )
+                        }
+                      />
                     </div>
-                  ) : null}
+                  )}
                 </div>
-                {addSource ? (
+                {addSource && (
                   <SourceForm
                     agentId={agent.id}
-                    busy={busy}
+                    busy={mutation.busy}
                     onCancel={() => setAddSource(false)}
-                    onSave={(name, path, description, ignorePatterns) =>
+                    onSave={(input) =>
                       void act(async () => {
-                        await api.addKnowledgeSource(agent.id, {
-                          name,
-                          path,
-                          description,
-                          ignorePatterns,
-                        });
+                        await api.addKnowledgeSource(agent.id, input);
                         setAddSource(false);
                       })
                     }
                   />
-                ) : null}
+                )}
               </Dialog>
               {data.sources.length ? (
                 <ul className="divide-y rounded-lg border">
-                  {data.sources.map((source) => (
-                    <li key={source.id} className="flex items-start gap-3 p-4">
+                  {data.sources.map((src) => (
+                    <li key={src.id} className="flex items-start gap-3 p-4">
                       <FolderIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-medium break-words">{source.name}</h3>
-                        <p className="mt-1 font-mono text-xs break-all text-muted-foreground">
-                          {source.path}
+                        <h3 className="break-words text-sm font-medium">{src.name}</h3>
+                        <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                          {src.path}
                         </p>
-                        {source.description ? (
-                          <p className="mt-2 text-sm break-words text-muted-foreground">
-                            {source.description}
+                        {src.description && (
+                          <p className="mt-2 break-words text-sm text-muted-foreground">
+                            {src.description}
                           </p>
-                        ) : null}
-                        {source.ignorePatterns.length ? (
+                        )}
+                        {src.ignorePatterns.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1">
-                            {source.ignorePatterns.map((pattern) => (
-                              <Badge key={pattern} variant="outline" className="font-mono text-xs">
-                                {pattern}
+                            {src.ignorePatterns.map((p) => (
+                              <Badge key={p} variant="outline" className="font-mono text-xs">
+                                {p}
                               </Badge>
                             ))}
                           </div>
-                        ) : null}
+                        )}
                       </div>
-                      {owner ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={busy}
-                              aria-label={i18n._("Source actions for {name}", {
-                                name: source.name,
-                              })}
-                            >
-                              <MoreHorizontalIcon />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuGroup>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() =>
-                                  void act(() => api.deleteKnowledgeSource(agent.id, source.id))
-                                }
-                              >
-                                <UnplugIcon />
-                                <Trans>Disconnect source</Trans>
-                              </DropdownMenuItem>
-                            </DropdownMenuGroup>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : null}
+                      {owner && (
+                        <MenuBtn
+                          icon={MoreHorizontalIcon}
+                          label={i18n._("Source actions for {name}", { name: src.name })}
+                          disabled={mutation.busy}
+                          items={[
+                            {
+                              key: "disconnect",
+                              icon: UnplugIcon,
+                              label: <Trans>Disconnect source</Trans>,
+                              destructive: true,
+                              onSelect: () =>
+                                void act(() => api.deleteKnowledgeSource(agent.id, src.id)),
+                            },
+                          ]}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <Empty className="border">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <FolderIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      <Trans>No sources yet</Trans>
-                    </EmptyTitle>
-                    {owner && data.settings.enabled ? (
-                      <EmptyDescription>
-                        <Trans>
-                          Add a Markdown directory from this agent's workspace or mounts.
-                        </Trans>
-                      </EmptyDescription>
-                    ) : null}
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState
+                  className="border"
+                  icon={<FolderIcon />}
+                  title={<Trans>No sources yet</Trans>}
+                  description={
+                    owner && data.settings.enabled ? (
+                      <Trans>Add a Markdown directory from this agent's workspace or mounts.</Trans>
+                    ) : undefined
+                  }
+                />
               )}
             </section>
           </>
-        ) : null}
+        )}
       </div>
     </div>
   );
-}
-
-function parseIgnoreLines(text: string): string[] {
-  return text
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
 }
 
 function SourceForm({
@@ -527,32 +375,33 @@ function SourceForm({
   agentId: string;
   busy: boolean;
   onCancel: () => void;
-  onSave: (name: string, path: string, description: string, ignorePatterns: string[]) => void;
+  onSave: (input: {
+    name: string;
+    path: string;
+    description: string;
+    ignorePatterns: string[];
+  }) => void;
 }) {
   const { i18n } = useLingui();
-  const [name, setName] = useState(""),
-    [path, setPath] = useState(""),
-    [description, setDescription] = useState(""),
-    [ignoreText, setIgnoreText] = useState(""),
-    [preview, setPreview] = useState<KnowledgeSourcePreview>(),
-    [previewing, setPreviewing] = useState(false);
+  const [draft, setDraft] = useState({ name: "", path: "", description: "", ignoreText: "" });
+  const [preview, setPreview] = useState<KnowledgeSourcePreview>();
+  const previewAction = useAsyncAction();
 
-  const runPreview = async () => {
-    if (!path.trim()) return;
-    setPreviewing(true);
-    try {
-      setPreview(
-        await api.previewKnowledgeSource(agentId, {
-          path,
-          ignorePatterns: parseIgnoreLines(ignoreText),
-        }),
-      );
-    } catch (error) {
-      setPreview(undefined);
-      showError(i18n._("Preview failed"), error);
-    } finally {
-      setPreviewing(false);
-    }
+  const runPreview = () => {
+    if (!draft.path.trim()) return;
+    void previewAction.run(async () => {
+      try {
+        setPreview(
+          await api.previewKnowledgeSource(agentId, {
+            path: draft.path,
+            ignorePatterns: parseIgnoreLines(draft.ignoreText),
+          }),
+        );
+      } catch (error) {
+        setPreview(undefined);
+        showError(i18n._("Preview failed"), error);
+      }
+    });
   };
 
   return (
@@ -572,68 +421,61 @@ function SourceForm({
         className="flex flex-col gap-6"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(name, path, description, parseIgnoreLines(ignoreText));
+          onSave({
+            name: draft.name,
+            path: draft.path,
+            description: draft.description,
+            ignorePatterns: parseIgnoreLines(draft.ignoreText),
+          });
         }}
       >
         <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="source-name">
-              <Trans>Name</Trans>
-            </FieldLabel>
+          <FormField htmlFor="source-name" label={<Trans>Name</Trans>}>
             <Input
               id="source-name"
               required
               maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={draft.name}
+              onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="source-path">
-              <Trans>Directory</Trans>
-            </FieldLabel>
+          </FormField>
+          <FormField htmlFor="source-path" label={<Trans>Directory</Trans>}>
             <Input
               id="source-path"
               required
               maxLength={2000}
-              value={path}
+              value={draft.path}
               onChange={(e) => {
-                setPath(e.target.value);
+                setDraft((p) => ({ ...p, path: e.target.value }));
                 setPreview(undefined);
               }}
               placeholder={i18n._("docs or /mounted-vault")}
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="source-description">
-              <Trans>Description</Trans>
-            </FieldLabel>
+          </FormField>
+          <FormField htmlFor="source-description" label={<Trans>Description</Trans>}>
             <Textarea
               id="source-description"
               maxLength={1000}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              value={draft.description}
+              onChange={(e) => setDraft((p) => ({ ...p, description: e.target.value }))}
               placeholder={i18n._("What is this collection useful for?")}
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="source-ignore">
-              <Trans>Ignore patterns</Trans>
-            </FieldLabel>
+          </FormField>
+          <FormField htmlFor="source-ignore" label={<Trans>Ignore patterns</Trans>}>
             <Textarea
               id="source-ignore"
               rows={3}
-              value={ignoreText}
+              value={draft.ignoreText}
               onChange={(e) => {
-                setIgnoreText(e.target.value);
+                setDraft((p) => ({ ...p, ignoreText: e.target.value }));
                 setPreview(undefined);
               }}
               className="font-mono text-xs"
               placeholder={"drafts/**\n*.tmp"}
             />
-          </Field>
+          </FormField>
         </FieldGroup>
-        {preview ? (
+        {preview && (
           <div className="flex flex-col gap-2 rounded-md border p-3 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span>
@@ -641,37 +483,37 @@ function SourceForm({
                   {preview.included} included · {preview.excluded} excluded
                 </Trans>
               </span>
-              {preview.truncated ? (
+              {preview.truncated && (
                 <Badge variant="outline">
                   <Trans>Sampled</Trans>
                 </Badge>
-              ) : null}
+              )}
             </div>
-            {preview.samples.length ? (
+            {preview.samples.length > 0 && (
               <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto font-mono">
-                {preview.samples.map((sample) => (
-                  <li key={sample.path} className="flex items-center justify-between gap-2">
-                    <span className="truncate">{sample.path}</span>
+                {preview.samples.map((s) => (
+                  <li key={s.path} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{s.path}</span>
                     <Badge
-                      variant={sample.included ? "secondary" : "outline"}
+                      variant={s.included ? "secondary" : "outline"}
                       className="shrink-0 font-sans text-[11px]"
                     >
-                      {sample.included ? i18n._("Included") : (sample.rule ?? sample.reason)}
+                      {s.included ? i18n._("Included") : (s.rule ?? s.reason)}
                     </Badge>
                   </li>
                 ))}
               </ul>
-            ) : null}
+            )}
           </div>
-        ) : null}
+        )}
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            disabled={busy || previewing || !path.trim()}
-            onClick={() => void runPreview()}
+            disabled={busy || previewAction.busy || !draft.path.trim()}
+            onClick={runPreview}
           >
-            {previewing ? i18n._("Previewing…") : i18n._("Preview")}
+            {previewAction.busy ? i18n._("Previewing…") : i18n._("Preview")}
           </Button>
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             <Trans>Cancel</Trans>

@@ -1,77 +1,57 @@
 import type { ActiveAgentRunSummary } from "@carmel-agent/shared";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "../db/index.ts";
 import { agents, helperHosts, modelRefs, sessions } from "../db/schema.ts";
 import { getActiveAgentRunForSessionId } from "../runtime/run-stream.ts";
+import { columnValues, findOne } from "./db-helpers.ts";
 
 export function readActiveRunLeaseForSession(sessionId: string) {
   const active = getActiveAgentRunForSessionId(sessionId);
   if (active) return active;
-  if (db.select().from(helperHosts).where(eq(helperHosts.sessionId, sessionId)).get())
+  if (findOne(helperHosts, eq(helperHosts.sessionId, sessionId)))
     return { runId: `helpers:${sessionId}`, sessionId, eventCursor: 0, background: true as const };
   return undefined;
 }
 
-export function readActiveRunLeaseForAgent(agentId: string) {
-  return readFirstActiveRun(
-    db.select({ id: sessions.id }).from(sessions).where(eq(sessions.agentId, agentId)).all(),
-  );
-}
+const firstActive = (sessionIds: string[]) => {
+  for (const id of sessionIds) {
+    const run = readActiveRunLeaseForSession(id);
+    if (run) return run;
+  }
+  return undefined;
+};
 
-/** Any run of any agent attached to the environment: they all depend on its runner. */
+export const readActiveRunLeaseForAgent = (agentId: string) =>
+  firstActive(columnValues(sessions, sessions.id, eq(sessions.agentId, agentId)));
+
 export function readActiveRunLeaseForEnvironment(environmentId: string) {
-  const agentIds = db
-    .select({ id: agents.id })
-    .from(agents)
-    .where(eq(agents.environmentId, environmentId))
-    .all()
-    .map((agent) => agent.id);
-  if (agentIds.length === 0) return undefined;
-  return readFirstActiveRun(
-    db.select({ id: sessions.id }).from(sessions).where(inArray(sessions.agentId, agentIds)).all(),
-  );
+  const agentIds = columnValues(agents, agents.id, eq(agents.environmentId, environmentId));
+  return agentIds.length
+    ? firstActive(columnValues(sessions, sessions.id, inArray(sessions.agentId, agentIds)))
+    : undefined;
 }
 
 export function readActiveRunLeaseForModels(modelIds: Iterable<string>) {
   const ids = [...modelIds];
-  if (ids.length === 0) return undefined;
-  return readFirstActiveRun(
-    db.select({ id: sessions.id }).from(sessions).where(inArray(sessions.modelRefId, ids)).all(),
+  return ids.length
+    ? firstActive(columnValues(sessions, sessions.id, inArray(sessions.modelRefId, ids)))
+    : undefined;
+}
+
+export const readActiveRunLeaseForProviderConfig = (providerConfigId: string) =>
+  readActiveRunLeaseForModels(
+    columnValues(modelRefs, modelRefs.id, eq(modelRefs.providerConfigId, providerConfigId)),
   );
-}
 
-export function readActiveRunLeaseForProviderConfig(providerConfigId: string) {
-  const ids = db
-    .select({ id: modelRefs.id })
-    .from(modelRefs)
-    .where(eq(modelRefs.providerConfigId, providerConfigId))
-    .all()
-    .map((model) => model.id);
-  return readActiveRunLeaseForModels(ids);
-}
+export const readActiveRunLeaseForUser = (userId: string) =>
+  firstActive(columnValues(sessions, sessions.id, eq(sessions.userId, userId)));
 
-export function readActiveRunLeaseForUser(userId: string) {
-  return readFirstActiveRun(
-    db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId)).all(),
-  );
-}
-
-export function activeRunLeaseConflict(run: ActiveAgentRunSummary & { background?: boolean }) {
-  if (run.background)
-    return {
-      error:
-        "Background helpers are using this session. Stop its helpers before making this change.",
-    };
-  return {
-    error: "The affected session has an active agent run. Stop it before making this change.",
-    activeRun: run,
-  };
-}
-
-function readFirstActiveRun(sessionRows: Array<{ id: string }>) {
-  for (const session of sessionRows) {
-    const run = readActiveRunLeaseForSession(session.id);
-    if (run) return run;
-  }
-  return undefined;
-}
+export const activeRunLeaseConflict = (run: ActiveAgentRunSummary & { background?: boolean }) =>
+  run.background
+    ? {
+        error:
+          "Background helpers are using this session. Stop its helpers before making this change.",
+      }
+    : {
+        error: "The affected session has an active agent run. Stop it before making this change.",
+        activeRun: run,
+      };

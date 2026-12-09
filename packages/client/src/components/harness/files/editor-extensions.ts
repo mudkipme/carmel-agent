@@ -9,12 +9,7 @@ import { yaml } from "@codemirror/lang-yaml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tags } from "@lezer/highlight";
-
-/**
- * What every CodeMirror surface in the app shares -- languages, theme, token
- * colors -- so the editor and the diff viewer cannot drift apart.
- */
+import { tags as t } from "@lezer/highlight";
 
 export type EditorLanguage =
   | "css"
@@ -30,44 +25,45 @@ export type EditorLanguage =
   | "xml"
   | "yaml";
 
-export function languageExtension(language: EditorLanguage): Extension {
-  switch (language) {
-    case "css":
-      return css();
-    case "html":
-      return html();
-    case "javascript":
-      return javascript();
-    case "json":
-      return json();
-    case "jsx":
-      return javascript({ jsx: true });
-    case "markdown":
-      return markdown();
-    case "python":
-      return python();
-    case "tsx":
-      return javascript({ jsx: true, typescript: true });
-    case "typescript":
-      return javascript({ typescript: true });
-    case "xml":
-      return xml();
-    case "yaml":
-      return yaml();
-    default:
-      return [];
-  }
-}
+const FACTORIES: Partial<Record<EditorLanguage, () => Extension>> = {
+  css,
+  html,
+  javascript,
+  json,
+  markdown,
+  python,
+  xml,
+  yaml,
+  jsx: () => javascript({ jsx: true }),
+  tsx: () => javascript({ jsx: true, typescript: true }),
+  typescript: () => javascript({ typescript: true }),
+};
 
-export function themeExtensions(dark: boolean): Extension {
-  return [
-    EditorView.darkTheme.of(dark),
-    syntaxHighlighting(dark ? darkHighlightStyle : lightHighlightStyle),
-  ];
-}
+const EXTS: Record<string, EditorLanguage> = {
+  css: "css",
+  html: "html",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "jsx",
+  json: "json",
+  md: "markdown",
+  markdown: "markdown",
+  py: "python",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "tsx",
+  xml: "xml",
+  yaml: "yaml",
+  yml: "yaml",
+};
 
-// Chrome colors come from the app's design tokens so the editor tracks the
-// light/dark theme without a second palette to keep in sync.
+export const mix = (token: string, pct: number) =>
+  `color-mix(in oklch, var(--${token}) ${pct}%, transparent)`;
+export const languageExtension = (lang: EditorLanguage): Extension => FACTORIES[lang]?.() ?? [];
+
+const b1 = "1px solid var(--border)";
 export const editorTheme = EditorView.theme({
   "&": {
     height: "100%",
@@ -76,173 +72,110 @@ export const editorTheme = EditorView.theme({
     color: "var(--foreground)",
   },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": {
-    fontFamily:
-      'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-    lineHeight: "1.6",
-  },
+  ".cm-scroller": { fontFamily: "var(--font-monospace)", lineHeight: "1.6" },
   ".cm-content": { padding: "8px 0", caretColor: "var(--foreground)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, .cm-content ::selection": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 22%, transparent)",
+    backgroundColor: mix("primary", 22),
   },
-  ".cm-activeLine": {
-    backgroundColor: "color-mix(in oklch, var(--muted-foreground) 8%, transparent)",
-  },
-  ".cm-selectionMatch": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 16%, transparent)",
-  },
+  ".cm-activeLine": { backgroundColor: mix("muted-foreground", 8) },
+  ".cm-selectionMatch": { backgroundColor: mix("primary", 16) },
   ".cm-gutters": {
     backgroundColor: "var(--background)",
     color: "var(--muted-foreground)",
     border: "none",
-    borderRight: "1px solid var(--border)",
+    borderRight: b1,
   },
-  ".cm-activeLineGutter": {
-    backgroundColor: "transparent",
-    color: "var(--foreground)",
-  },
+  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },
   ".cm-foldPlaceholder": {
     backgroundColor: "var(--muted)",
     color: "var(--muted-foreground)",
-    border: "1px solid var(--border)",
+    border: b1,
     borderRadius: "var(--radius-sm)",
     padding: "0 4px",
   },
   ".cm-matchingBracket, &.cm-focused .cm-matchingBracket": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 18%, transparent)",
+    backgroundColor: mix("primary", 18),
     outline: "none",
   },
   ".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": {
-    backgroundColor: "color-mix(in oklch, var(--destructive) 22%, transparent)",
+    backgroundColor: mix("destructive", 22),
   },
   ".cm-panels": {
     backgroundColor: "var(--card)",
     color: "var(--card-foreground)",
     borderColor: "var(--border)",
   },
-  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
-  ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--border)" },
+  ".cm-panels.cm-panels-top": { borderBottom: b1 },
+  ".cm-panels.cm-panels-bottom": { borderTop: b1 },
   ".cm-panel input, .cm-panel button, .cm-panel select": {
     backgroundColor: "var(--background)",
     color: "var(--foreground)",
-    border: "1px solid var(--border)",
+    border: b1,
     borderRadius: "var(--radius-sm)",
     padding: "1px 4px",
   },
   ".cm-panel label": { color: "var(--muted-foreground)" },
-  ".cm-searchMatch": {
-    backgroundColor: "color-mix(in oklch, var(--chart-4) 40%, transparent)",
-  },
-  ".cm-searchMatch.cm-searchMatch-selected": {
-    backgroundColor: "color-mix(in oklch, var(--chart-4) 70%, transparent)",
-  },
+  ".cm-searchMatch": { backgroundColor: mix("color-purple", 40) },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: mix("color-purple", 70) },
   ".cm-tooltip": {
     backgroundColor: "var(--popover)",
     color: "var(--popover-foreground)",
-    border: "1px solid var(--border)",
+    border: b1,
     borderRadius: "var(--radius-md)",
   },
 });
 
-// Token colors need concrete hues that the neutral design tokens don't provide;
-// these track GitHub's light/dark syntax palettes.
-const lightHighlightStyle = HighlightStyle.define([
+const syntaxHighlightStyle = HighlightStyle.define([
   {
-    tag: [tags.comment, tags.lineComment, tags.blockComment],
-    color: "#6e7781",
+    tag: [t.comment, t.lineComment, t.blockComment],
+    color: "var(--syntax-comment)",
     fontStyle: "italic",
   },
+  { tag: [t.keyword, t.moduleKeyword, t.modifier, t.self, t.null], color: "var(--syntax-keyword)" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "var(--syntax-string)" },
   {
-    tag: [tags.keyword, tags.moduleKeyword, tags.modifier, tags.self, tags.null],
-    color: "#cf222e",
+    tag: [
+      t.number,
+      t.bool,
+      t.atom,
+      t.constant(t.variableName),
+      t.typeName,
+      t.className,
+      t.namespace,
+    ],
+    color: "var(--syntax-constant)",
   },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "#0a3069" },
-  { tag: [tags.number, tags.bool, tags.atom, tags.constant(tags.variableName)], color: "#0550ae" },
   {
-    tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.labelName],
-    color: "#8250df",
+    tag: [t.function(t.variableName), t.function(t.propertyName), t.labelName],
+    color: "var(--syntax-entity)",
   },
-  { tag: [tags.typeName, tags.className, tags.namespace, tags.tagName], color: "#953800" },
-  { tag: [tags.propertyName, tags.attributeName], color: "#0550ae" },
-  { tag: [tags.variableName, tags.definition(tags.variableName)], color: "#24292f" },
-  { tag: [tags.operator, tags.operatorKeyword, tags.derefOperator], color: "#0550ae" },
-  { tag: [tags.punctuation, tags.separator, tags.bracket], color: "#24292f" },
-  { tag: [tags.heading, tags.strong], color: "#0550ae", fontWeight: "600" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: [tags.link, tags.url], color: "#0a3069", textDecoration: "underline" },
-  { tag: tags.strikethrough, textDecoration: "line-through" },
-  { tag: [tags.meta, tags.processingInstruction], color: "#6e7781" },
-  { tag: tags.invalid, color: "#82071e" },
+  { tag: t.tagName, color: "var(--syntax-tag)" },
+  {
+    tag: [t.propertyName, t.attributeName, t.operator, t.operatorKeyword, t.derefOperator],
+    color: "var(--syntax-variable)",
+  },
+  {
+    tag: [t.variableName, t.definition(t.variableName), t.punctuation, t.separator, t.bracket],
+    color: "var(--foreground)",
+  },
+  { tag: [t.heading, t.strong], color: "var(--syntax-entity)", fontWeight: "600" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: [t.link, t.url], color: "var(--link)", textDecoration: "underline" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: [t.meta, t.processingInstruction], color: "var(--syntax-comment)" },
+  { tag: t.invalid, color: "var(--destructive)" },
 ]);
 
-const darkHighlightStyle = HighlightStyle.define([
-  {
-    tag: [tags.comment, tags.lineComment, tags.blockComment],
-    color: "#8b949e",
-    fontStyle: "italic",
-  },
-  {
-    tag: [tags.keyword, tags.moduleKeyword, tags.modifier, tags.self, tags.null],
-    color: "#ff7b72",
-  },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "#a5d6ff" },
-  { tag: [tags.number, tags.bool, tags.atom, tags.constant(tags.variableName)], color: "#79c0ff" },
-  {
-    tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.labelName],
-    color: "#d2a8ff",
-  },
-  { tag: [tags.typeName, tags.className, tags.namespace, tags.tagName], color: "#ffa657" },
-  { tag: [tags.propertyName, tags.attributeName], color: "#79c0ff" },
-  { tag: [tags.variableName, tags.definition(tags.variableName)], color: "#e6edf3" },
-  { tag: [tags.operator, tags.operatorKeyword, tags.derefOperator], color: "#79c0ff" },
-  { tag: [tags.punctuation, tags.separator, tags.bracket], color: "#c9d1d9" },
-  { tag: [tags.heading, tags.strong], color: "#79c0ff", fontWeight: "600" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: [tags.link, tags.url], color: "#a5d6ff", textDecoration: "underline" },
-  { tag: tags.strikethrough, textDecoration: "line-through" },
-  { tag: [tags.meta, tags.processingInstruction], color: "#8b949e" },
-  { tag: tags.invalid, color: "#ffa198" },
-]);
-
-export function isDarkTheme(themePreference: string) {
-  if (themePreference === "dark") return true;
-  if (themePreference === "light") return false;
-  return document.documentElement.dataset.theme === "dark";
-}
-
-export function inferLanguage(filePath: string): EditorLanguage {
-  const extension = filePath.split(".").pop()?.toLowerCase();
-  switch (extension) {
-    case "css":
-      return "css";
-    case "html":
-      return "html";
-    case "js":
-    case "mjs":
-    case "cjs":
-      return "javascript";
-    case "jsx":
-      return "jsx";
-    case "json":
-      return "json";
-    case "md":
-    case "markdown":
-      return "markdown";
-    case "py":
-      return "python";
-    case "ts":
-    case "mts":
-    case "cts":
-      return "typescript";
-    case "tsx":
-      return "tsx";
-    case "xml":
-      return "xml";
-    case "yaml":
-    case "yml":
-      return "yaml";
-    default:
-      return "plaintext";
-  }
-}
+export const themeExtensions = (dark: boolean): Extension => [
+  EditorView.darkTheme.of(dark),
+  syntaxHighlighting(syntaxHighlightStyle),
+];
+export const isDarkTheme = (pref: string) =>
+  pref === "dark"
+    ? true
+    : pref === "light"
+      ? false
+      : document.documentElement.dataset.theme === "dark";
+export const inferLanguage = (filePath: string): EditorLanguage =>
+  EXTS[filePath.split(".").pop()?.toLowerCase() ?? ""] ?? "plaintext";

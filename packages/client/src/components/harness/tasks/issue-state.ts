@@ -1,23 +1,19 @@
 import { i18n } from "@lingui/core";
 import {
   CircleCheckIcon,
+  CircleDashedIcon,
   CircleDotIcon,
   CircleSlashIcon,
+  ClipboardCheckIcon,
   LoaderCircleIcon,
   MessageCircleQuestionMarkIcon,
   OctagonAlertIcon,
-  CircleDashedIcon,
-  ClipboardCheckIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { Issue, IssueStatus, IssueAttempt } from "@carmel-agent/shared";
-type IssueState = {
-  label: string;
-  Icon: LucideIcon;
-  className: string;
-  attention: "blocking" | "review" | "none";
-};
-const states: Record<IssueStatus, [string, LucideIcon, IssueState["attention"]]> = {
+import type { Issue, IssueAttempt, IssueStatus } from "@carmel-agent/shared";
+
+type Attention = "blocking" | "review" | "none";
+const states: Record<IssueStatus, [string, LucideIcon, Attention]> = {
   backlog: [/*i18n*/ "Backlog", CircleDashedIcon, "none"],
   todo: [/*i18n*/ "Backlog", CircleDotIcon, "none"],
   queued: [/*i18n*/ "Queued", CircleDotIcon, "none"],
@@ -29,9 +25,11 @@ const states: Record<IssueStatus, [string, LucideIcon, IssueState["attention"]]>
   done: [/*i18n*/ "Done", CircleCheckIcon, "none"],
   cancelled: [/*i18n*/ "Cancelled", CircleSlashIcon, "none"],
 };
-export function describeIssue(
-  issue: Pick<Issue, "status" | "running" | "lastRunOutcome">,
-): IssueState {
+
+export const isClosedIssue = (issue: Pick<Issue, "status">) =>
+  issue.status === "done" || issue.status === "cancelled";
+
+export function describeIssue(issue: Pick<Issue, "status" | "running" | "lastRunOutcome">) {
   if (
     !isClosedIssue(issue) &&
     !issue.running &&
@@ -44,7 +42,7 @@ export function describeIssue(
         ? i18n._("Stopped")
         : i18n._("Run failed"),
       Icon: OctagonAlertIcon,
-      attention: "blocking",
+      attention: "blocking" as Attention,
       className: "text-destructive",
     };
   const [label, Icon, attention] = states[issue.status];
@@ -59,9 +57,7 @@ export function describeIssue(
         : "text-muted-foreground",
   };
 }
-export function isClosedIssue(issue: Pick<Issue, "status">) {
-  return issue.status === "done" || issue.status === "cancelled";
-}
+
 export function sortIssues(a: Issue, b: Issue) {
   if (a.status === "queued" && b.status === "queued")
     return (a.queuePosition ?? 0) - (b.queuePosition ?? 0);
@@ -69,6 +65,7 @@ export function sortIssues(a: Issue, b: Issue) {
   if (isClosedIssue(a) !== isClosedIssue(b)) return isClosedIssue(a) ? 1 : -1;
   return b.updatedAt - a.updatedAt;
 }
+
 export function issueGroup(issue: Issue): "Working" | "Queued" | "Needs you" | "Backlog" | "Done" {
   if (issue.running || issue.status === "waiting") return "Working";
   if (isClosedIssue(issue)) return "Done";
@@ -76,11 +73,5 @@ export function issueGroup(issue: Issue): "Working" | "Queued" | "Needs you" | "
   return describeIssue(issue).attention !== "none" ? "Needs you" : "Backlog";
 }
 
-export function hasTaskResult(attempt: IssueAttempt) {
-  return Boolean(
-    attempt.summary ||
-    attempt.evidence ||
-    attempt.snapshot?.files.length ||
-    attempt.snapshot?.warning,
-  );
-}
+export const hasTaskResult = (a: IssueAttempt) =>
+  Boolean(a.summary || a.evidence || a.snapshot?.files.length || a.snapshot?.warning);

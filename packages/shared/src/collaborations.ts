@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiSchemas } from "./api.ts";
 
 export const collaborationGrantSchema = z
   .object({
@@ -17,20 +18,7 @@ export const collaborationConnectionSchema = z
 export type CollaborationGrant = z.infer<typeof collaborationGrantSchema>;
 export type CollaborationConnection = z.infer<typeof collaborationConnectionSchema>;
 
-export type CollaborationSummary = {
-  id: string;
-  sourceAgentId: string;
-  targetAgentId: string;
-  sourceSessionId: string;
-  targetSessionId: string | null;
-  sourceIssueId: string | null;
-  targetIssueId: string | null;
-  kind: "consult" | "task";
-  status: "queued" | "working" | "answered" | "failed" | "cancelled";
-  request: string;
-  answer: string | null;
-  createdAt: number;
-};
+export type CollaborationSummary = ApiSchemas["CollaborationSummary"];
 
 export type CollaborationReply = {
   id: string;
@@ -61,9 +49,4 @@ export function collaborationReply(message: {
   };
 }
 
-export type Collaborator = {
-  agentId: string;
-  name: string;
-  description: string;
-  capabilities: CollaborationGrant;
-};
+export type Collaborator = ApiSchemas["Collaborator"];

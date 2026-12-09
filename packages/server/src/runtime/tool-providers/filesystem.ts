@@ -2,28 +2,18 @@ import {
   createFindTool as createPiFindTool,
   createGrepTool as createPiGrepTool,
   createLsTool as createPiLsTool,
-  type FindToolInput,
-  type GrepToolInput,
 } from "@earendil-works/pi-coding-agent";
 import {
-  createBashTool,
+  BACKGROUND_CONTEXT as ctx,
   createEditTool,
   createReadTool,
   createWriteTool,
+  getOrThrow,
   type ToolRegistration,
   type AgentTool,
 } from "../../effectors/pi-durable/index.ts";
 import type { AgentExecutionEnv } from "../execution-env.ts";
-import { createGrepOperations, createLsOperations } from "../search-operations.ts";
-import type {
-  ProvidedTool,
-  ToolProvider,
-  ToolProvisionContext,
-} from "../../effectors/contracts/tool-provider.ts";
 
-type ServerToolDefinition = ToolRegistration;
-
-/** Only grep/find/ls still come from Pi's Agent-loop package. */
 function asDurableTool<T extends object>(tool: AgentTool<T>): ToolRegistration<T> {
   return {
     name: tool.name,
@@ -37,58 +27,12 @@ function asDurableTool<T extends object>(tool: AgentTool<T>): ToolRegistration<T
   };
 }
 
-/**
- * The tools that reach the agent's workspace.
- *
- * One provider rather than four, because these share the execution environment
- * that enforces the workspace boundary and they are meaningless apart from it.
- * The per-tool `requires` is what splits them, so an agent with read but not
- * write still gets only the tools its permissions allow.
- */
-export const filesystemToolProvider: ToolProvider = {
-  id: "carmel.filesystem",
-  label: "Workspace files",
-  provide(context: ToolProvisionContext): ProvidedTool[] {
-    const env = context.env as AgentExecutionEnv;
-    const own = (requires: ProvidedTool["requires"], tool: ServerToolDefinition): ProvidedTool => ({
-      providerId: filesystemToolProvider.id,
-      requires,
-      tool,
-    });
-
-    return [
-      own("read", createReadTool()),
-      own("read", createAuthorizedGrepTool(env)),
-      own("read", createAuthorizedFindTool(env)),
-      own("read", asDurableTool(createPiLsTool(env.cwd, { operations: createLsOperations(env) }))),
-      own("write", createWriteTool()),
-      own("edit", createEditTool()),
-    ];
-  },
-};
-
-/** Shell access. Separate because it is the one that runs in a container. */
-export const bashToolProvider: ToolProvider = {
-  id: "carmel.bash",
-  label: "Sandboxed shell",
-  provide(): ProvidedTool[] {
-    return [
-      {
-        providerId: bashToolProvider.id,
-        requires: "bash",
-        tool: createBashTool(),
-      },
-    ];
-  },
-};
-
-function createAuthorizedFindTool(env: AgentExecutionEnv): ServerToolDefinition {
-  // Pi spawns fd/rg in the server. Only their structured search paths use host storage.
-  const tool = createPiFindTool(env.hostCwd);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function authorizedSearchTool(tool: AgentTool<any>, env: AgentExecutionEnv) {
   return asDurableTool({
     ...tool,
     async execute(toolCallId, params, signal, onUpdate) {
-      const args = params as FindToolInput;
+      const args = params as { path?: string };
       const path = env.resolveAuthorizedPath(args.path || ".", "read");
       try {
         return await tool.execute(toolCallId, { ...args, path }, signal, onUpdate);
@@ -99,21 +43,37 @@ function createAuthorizedFindTool(env: AgentExecutionEnv): ServerToolDefinition 
   });
 }
 
-// GrepOperations guards the directory check, but Pi passes the search path to
-// its host rg process, which also reads context lines. Resolve it first so
-// container mount aliases are remapped and rg never receives an unauthorized host path.
-function createAuthorizedGrepTool(env: AgentExecutionEnv): ServerToolDefinition {
-  const tool = createPiGrepTool(env.hostCwd, { operations: createGrepOperations(env) });
-  return asDurableTool({
-    ...tool,
-    async execute(toolCallId, params, signal, onUpdate) {
-      const args = params as GrepToolInput;
-      const path = env.resolveAuthorizedPath(args.path || ".", "read");
-      try {
-        return await tool.execute(toolCallId, { ...args, path }, signal, onUpdate);
-      } catch (error) {
-        throw env.toAgentError(error);
-      }
-    },
-  });
+export function createFilesystemTools(
+  permissions: { readonly read: boolean; readonly write: boolean; readonly edit: boolean },
+  env: AgentExecutionEnv,
+): ToolRegistration[] {
+  const followedIsDir = async (path: string) =>
+    getOrThrow(await env.fileInfo(getOrThrow(await env.canonicalPath(path, ctx)), ctx)).kind ===
+    "directory";
+  const tools: ToolRegistration[] = [];
+  if (permissions.read) {
+    tools.push(
+      createReadTool(),
+      authorizedSearchTool(
+        createPiGrepTool(env.hostCwd, { operations: { isDirectory: followedIsDir } }),
+        env,
+      ),
+      authorizedSearchTool(createPiFindTool(env.hostCwd), env),
+      asDurableTool(
+        createPiLsTool(env.cwd, {
+          operations: {
+            exists: async (p) => getOrThrow(await env.exists(p, ctx)),
+            stat: async (p) => {
+              const isDir = await followedIsDir(p);
+              return { isDirectory: () => isDir };
+            },
+            readdir: async (p) => getOrThrow(await env.listDir(p, ctx)).map((e) => e.name),
+          },
+        }),
+      ),
+    );
+  }
+  if (permissions.write) tools.push(createWriteTool());
+  if (permissions.edit) tools.push(createEditTool());
+  return tools;
 }

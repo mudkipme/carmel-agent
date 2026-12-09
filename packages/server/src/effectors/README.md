@@ -6,14 +6,11 @@ and the guarded execution environment.
 
 ## Layout
 
-| Path                        | Purpose                                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pi-durable/run.ts`         | Observe native batches, recover missing history after a backlog snapshot, and join input settlement with event delivery. |
-| `pi-durable/session-log.ts` | Public branch IDs and retry restoration over native storage operations.                                                  |
-| `pi-durable/resources.ts`   | Guarded resource discovery and prompt helpers that Pi does not export publicly.                                          |
-| `contracts/`                | Branch, message, and tool-provider contracts used by application policy.                                                 |
-| `testing/`                  | Native integration fixtures, fakes, and branch contract checks.                                                          |
-| `dispatch-prompt.ts`        | Expand Carmel slash commands into ordinary native input, including attachments.                                          |
+| Path                      | Purpose                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pi-durable/run.ts`       | Observe native batches, recover missing history after a backlog snapshot, and join input settlement with event delivery. |
+| `pi-durable/resources.ts` | Guarded resource discovery, slash-command dispatch, and prompt helpers that Pi does not export publicly.                 |
+| `testing/`                | Native integration fixtures and test helpers.                                                                            |
 
 There is no parallel harness/lane interface or generic prompt driver. Runs use native
 `Conversation` handles, `AgentEvent` batches, `Submission` records, and `InboxDoc`.

@@ -1,5 +1,4 @@
-import { isRecord } from "@carmel-agent/shared";
-import type { ModelRef, Session } from "@carmel-agent/shared";
+import { isRecord, type ModelRef, type Session } from "@carmel-agent/shared";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
   Api,
@@ -10,219 +9,172 @@ import type {
 } from "@earendil-works/pi-ai";
 import { id } from "../db/seed.ts";
 
-type OpenWebuiImportOptions = Pick<
-  Session,
-  "userId" | "agentId" | "modelRefId" | "thinkingLevel"
-> & {
+type Options = Pick<Session, "userId" | "agentId" | "modelRefId" | "thinkingLevel"> & {
   modelRef: Pick<ModelRef, "provider" | "modelId" | "api">;
   now: number;
 };
 
-type OpenWebuiImportResult = {
-  sessions: Session[];
-  skipped: number;
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const num = (v: unknown) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : 0;
+  return Number.isFinite(n) ? n : 0;
 };
-
-type OpenWebuiMessage = {
-  id?: unknown;
-  parentId?: unknown;
-  role?: unknown;
-  content?: unknown;
-  timestamp?: unknown;
-  usage?: unknown;
-  model?: unknown;
-  modelName?: unknown;
-  output?: unknown;
-  files?: unknown;
+const ts = (v: unknown) => {
+  const n = num(v);
+  return n ? Math.round(n < 10_000_000_000 ? n * 1000 : n) : undefined;
+};
+const HTML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  "#39": "'",
 };
 
 export function importOpenWebuiSessions(
   source: unknown,
-  options: OpenWebuiImportOptions,
-): OpenWebuiImportResult {
-  const chats = extractChats(source);
+  options: Options,
+): { sessions: Session[]; skipped: number } {
+  const chats = Array.isArray(source)
+    ? source.filter(isRecord)
+    : !isRecord(source)
+      ? []
+      : Array.isArray(source.chats ?? source.data ?? source.items)
+        ? ((source.chats ?? source.data ?? source.items) as unknown[]).filter(isRecord)
+        : isRecord(source.chat) || Array.isArray(source.messages) || isRecord(source.history)
+          ? [source]
+          : [];
   const sessions = chats.flatMap((chat) => {
-    const messages = extractMessages(chat);
-    const convertedMessages = convertMessages(messages, options);
-    if (convertedMessages.length === 0) return [];
-
-    const createdAt =
-      timestampFrom(readRecordValue(chat, "created_at")) ??
-      firstTimestamp(convertedMessages) ??
-      options.now;
-    const updatedAt =
-      timestampFrom(readRecordValue(chat, "updated_at")) ??
-      lastTimestamp(convertedMessages) ??
-      createdAt;
+    const converted = convertMessages(extractMessages(chat), options);
+    if (!converted.length) return [];
+    const inner = isRecord(chat.chat) ? chat.chat : undefined;
+    const timestamps = converted
+      .map((m) => m.timestamp)
+      .filter((t): t is number => typeof t === "number" && Number.isFinite(t));
+    const createdAt = ts(chat.created_at ?? inner?.created_at) ?? timestamps[0] ?? options.now;
+    const updatedAt = ts(chat.updated_at ?? inner?.updated_at) ?? timestamps.at(-1) ?? createdAt;
+    const rawTitle = (str(chat.title) ?? str(inner?.title))?.trim();
     return [
       {
         id: id("session"),
-        title: readTitle(chat) ?? "Imported Open WebUI chat",
+        title: rawTitle ? rawTitle.slice(0, 160) : "Imported Open WebUI chat",
         userId: options.userId,
         agentId: options.agentId,
         modelRefId: options.modelRefId,
         thinkingLevel: options.thinkingLevel,
         revision: 0,
-        messages: convertedMessages,
+        messages: converted,
         messageEntryIds: [],
         createdAt,
         updatedAt,
       } satisfies Session,
     ];
   });
-
   return { sessions, skipped: chats.length - sessions.length };
 }
 
-function extractChats(source: unknown): Record<string, unknown>[] {
-  if (Array.isArray(source)) return source.filter(isRecord);
-  if (!isRecord(source)) return [];
-  const chats = source.chats ?? source.data ?? source.items;
-  if (Array.isArray(chats)) return chats.filter(isRecord);
-  return looksLikeChat(source) ? [source] : [];
-}
-
-function looksLikeChat(value: Record<string, unknown>) {
-  return isRecord(value.chat) || Array.isArray(value.messages) || isRecord(value.history);
-}
-
-function extractMessages(chatExport: Record<string, unknown>): OpenWebuiMessage[] {
+function extractMessages(chatExport: Record<string, unknown>): Record<string, unknown>[] {
   const chat = isRecord(chatExport.chat) ? chatExport.chat : chatExport;
   const history = isRecord(chat.history) ? chat.history : undefined;
-  const historyMessages = isRecord(history?.messages) ? history.messages : undefined;
-  const currentId = typeof history?.currentId === "string" ? history.currentId : undefined;
-  const branchMessages =
-    historyMessages && currentId ? messagesFromCurrentBranch(historyMessages, currentId) : [];
-  if (branchMessages.length > 0) return branchMessages;
-
-  const messages = Array.isArray(chat.messages)
+  const byId = isRecord(history?.messages) ? history.messages : undefined;
+  let nextId = str(history?.currentId);
+  if (byId && nextId) {
+    const branch: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+    while (nextId && !seen.has(nextId)) {
+      seen.add(nextId);
+      const msg = byId[nextId];
+      if (!isRecord(msg)) break;
+      branch.push(msg);
+      nextId = str(msg.parentId);
+    }
+    if (branch.length) return branch.reverse();
+  }
+  const raw = Array.isArray(chat.messages)
     ? chat.messages
     : Array.isArray(chatExport.messages)
       ? chatExport.messages
       : [];
-  return messages.filter(isRecord);
+  return raw.filter(isRecord);
 }
 
-function messagesFromCurrentBranch(
-  messages: Record<string, unknown>,
-  currentId: string,
-): OpenWebuiMessage[] {
-  const branch: OpenWebuiMessage[] = [];
-  const seen = new Set<string>();
-  let nextId: string | undefined = currentId;
-  while (nextId && !seen.has(nextId)) {
-    seen.add(nextId);
-    const message: unknown = messages[nextId];
-    if (!isRecord(message)) break;
-    branch.push(message);
-    nextId = typeof message.parentId === "string" ? message.parentId : undefined;
-  }
-  return branch.reverse();
-}
-
-function convertMessages(
-  messages: OpenWebuiMessage[],
-  options: OpenWebuiImportOptions,
-): AgentMessage[] {
-  const converted: AgentMessage[] = [];
-  messages.forEach((message, index) => {
-    const role = typeof message.role === "string" ? message.role : "";
-    const timestamp = timestampFrom(message.timestamp) ?? options.now + index;
-
+function convertMessages(messages: Record<string, unknown>[], options: Options): AgentMessage[] {
+  const out: AgentMessage[] = [];
+  messages.forEach((msg, index) => {
+    const role = str(msg.role);
+    const timestamp = ts(msg.timestamp) ?? options.now + index;
     if (role === "user") {
-      const text = contentToText(message.content);
-      const images = extractImages(message.files);
-      if (!text.trim() && images.length === 0) return;
-      const content =
-        images.length > 0
+      const text = contentToText(msg.content);
+      const images: ImageContent[] = Array.isArray(msg.files)
+        ? msg.files.flatMap((f) => {
+            if (!isRecord(f) || f.type !== "image") return [];
+            const url = str(f.url) ?? str(f.data);
+            const m = url ? /^data:([^;,]*);base64,(.*)$/s.exec(url.trim()) : null;
+            return m?.[2] ? [{ type: "image", data: m[2], mimeType: m[1] || "image/png" }] : [];
+          })
+        : [];
+      if (!text.trim() && !images.length) return;
+      out.push({
+        role: "user",
+        content: images.length
           ? [...(text.trim() ? [{ type: "text", text } satisfies TextContent] : []), ...images]
-          : text;
-      converted.push({ role: "user", content, timestamp });
-      return;
-    }
-    if (role === "assistant") {
-      const content = extractAssistantContent(message);
-      if (!content.text.trim() && !content.thinking?.trim()) return;
-      const contentParts: AssistantMessage["content"] = [];
-      if (content.thinking?.trim())
-        contentParts.push({ type: "thinking", thinking: content.thinking });
-      if (content.text.trim()) contentParts.push({ type: "text", text: content.text });
-      converted.push({
+          : text,
+        timestamp,
+      });
+    } else if (role === "assistant") {
+      const structured = outputToAssistantContent(msg.output);
+      const { text, thinking } =
+        structured.text || structured.thinking
+          ? structured
+          : splitReasoningDetails(contentToText(msg.content));
+      if (!text.trim() && !thinking?.trim()) return;
+      out.push({
         role: "assistant",
-        content: contentParts,
+        content: [
+          ...(thinking?.trim() ? [{ type: "thinking" as const, thinking }] : []),
+          ...(text.trim() ? [{ type: "text" as const, text }] : []),
+        ],
         api: (options.modelRef.api ?? "openai-completions") as Api,
         provider: options.modelRef.provider,
-        model: readModelName(message) ?? options.modelRef.modelId,
-        usage: convertUsage(message.usage),
+        model: str(msg.modelName) ?? str(msg.model) ?? options.modelRef.modelId,
+        usage: convertUsage(msg.usage),
         stopReason: "stop",
         timestamp,
       } satisfies AssistantMessage);
     }
   });
-  return converted;
+  return out;
 }
 
-function extractAssistantContent(message: OpenWebuiMessage) {
-  const structured = outputToAssistantContent(message.output);
-  if (structured.text || structured.thinking) return structured;
-  return splitReasoningDetails(contentToText(message.content));
-}
+const contentToText = (c: unknown): string =>
+  typeof c === "string"
+    ? c
+    : Array.isArray(c)
+      ? c
+          .map((p) =>
+            typeof p === "string"
+              ? p
+              : isRecord(p)
+                ? (str(p.text) ?? str(p.content) ?? str(p.value) ?? "")
+                : "",
+          )
+          .filter(Boolean)
+          .join("\n")
+      : isRecord(c)
+        ? (str(c.text) ?? str(c.content) ?? "")
+        : "";
 
-function contentToText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (typeof part === "string") return part;
-        if (!isRecord(part)) return "";
-        if (typeof part.text === "string") return part.text;
-        if (typeof part.content === "string") return part.content;
-        if (typeof part.value === "string") return part.value;
-        return "";
-      })
-      .filter(Boolean)
-      .join("\n");
-  }
-  if (isRecord(content)) {
-    if (typeof content.text === "string") return content.text;
-    if (typeof content.content === "string") return content.content;
-  }
-  return "";
-}
-
-function extractImages(files: unknown): ImageContent[] {
-  if (!Array.isArray(files)) return [];
-  const images: ImageContent[] = [];
-  for (const file of files) {
-    if (!isRecord(file) || file.type !== "image") continue;
-    const url = readString(file.url) ?? readString(file.data);
-    const image = url ? dataUrlToImageContent(url) : undefined;
-    if (image) images.push(image);
-  }
-  return images;
-}
-
-function dataUrlToImageContent(url: string): ImageContent | undefined {
-  const match = /^data:([^;,]*);base64,(.*)$/s.exec(url.trim());
-  if (!match) return undefined;
-  const data = match[2];
-  if (!data) return undefined;
-  return { type: "image", data, mimeType: match[1] || "image/png" };
-}
-
-function outputToAssistantContent(output: unknown): { text: string; thinking?: string } {
+function outputToAssistantContent(output: unknown) {
   if (!Array.isArray(output)) return { text: "" };
   const textParts: string[] = [];
   const thinkingParts: string[] = [];
   for (const item of output) {
-    if (!isRecord(item)) continue;
+    if (!isRecord(item) || !Array.isArray(item.content)) continue;
     const target = item.type === "reasoning" ? thinkingParts : textParts;
-    const content = item.content;
-    if (!Array.isArray(content)) continue;
-    for (const part of content) {
-      if (!isRecord(part) || part.type !== "output_text" || typeof part.text !== "string") continue;
-      target.push(part.text);
-    }
+    for (const p of item.content)
+      if (isRecord(p) && p.type === "output_text" && typeof p.text === "string")
+        target.push(p.text);
   }
   return {
     text: textParts.join("\n\n").trim(),
@@ -230,135 +182,53 @@ function outputToAssistantContent(output: unknown): { text: string; thinking?: s
   };
 }
 
-function splitReasoningDetails(content: string): { text: string; thinking?: string } {
+function splitReasoningDetails(content: string) {
   const thinkingParts: string[] = [];
   const text = content
-    .replace(
-      /<details\b(?=[^>]*\btype=["']reasoning["'])[^>]*>[\s\S]*?<\/details>/gi,
-      (details) => {
-        const thinking = cleanReasoningDetails(details);
-        if (thinking) thinkingParts.push(thinking);
-        return "";
-      },
-    )
+    .replace(/<details\b(?=[^>]*\btype=["']reasoning["'])[^>]*>[\s\S]*?<\/details>/gi, (d) => {
+      const cleaned = d
+        .replace(/^<details\b[^>]*>|<\/details>$|<summary\b[^>]*>[\s\S]*?<\/summary>|<[^>]+>/gi, "")
+        .trim()
+        .replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|#39);/gi, (entity, v: string) => {
+          const k = v.toLowerCase();
+          return (
+            HTML_ENTITIES[k] ??
+            (k.startsWith("#x")
+              ? String.fromCodePoint(Number.parseInt(k.slice(2), 16))
+              : k.startsWith("#")
+                ? String.fromCodePoint(Number.parseInt(k.slice(1), 10))
+                : entity)
+          );
+        })
+        .replace(/^>\s?/gm, "")
+        .trim();
+      if (cleaned) thinkingParts.push(cleaned);
+      return "";
+    })
     .trim();
   return { text, thinking: thinkingParts.join("\n\n").trim() || undefined };
 }
 
-function cleanReasoningDetails(details: string) {
-  return decodeHtmlEntities(
-    details
-      .replace(/^<details\b[^>]*>/i, "")
-      .replace(/<\/details>$/i, "")
-      .replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/i, "")
-      .replace(/<[^>]+>/g, "")
-      .trim(),
-  )
-    .replace(/^>\s?/gm, "")
-    .trim();
-}
-
-function decodeHtmlEntities(text: string) {
-  return text.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|#39);/gi, (entity, value: string) => {
-    const normalized = value.toLowerCase();
-    if (normalized === "amp") return "&";
-    if (normalized === "lt") return "<";
-    if (normalized === "gt") return ">";
-    if (normalized === "quot") return '"';
-    if (normalized === "apos" || normalized === "#39") return "'";
-    if (normalized.startsWith("#x"))
-      return String.fromCodePoint(Number.parseInt(normalized.slice(2), 16));
-    if (normalized.startsWith("#"))
-      return String.fromCodePoint(Number.parseInt(normalized.slice(1), 10));
-    return entity;
-  });
-}
-
 function convertUsage(usage: unknown): Usage {
-  if (!isRecord(usage)) return emptyUsage();
-  const input = numberValue(usage.prompt_tokens);
-  const output = numberValue(usage.completion_tokens);
-  const totalTokens = numberValue(usage.total_tokens) || input + output;
-  const cacheRead = isRecord(usage.prompt_tokens_details)
-    ? numberValue(usage.prompt_tokens_details.cached_tokens)
-    : 0;
-  const cacheWrite = isRecord(usage.prompt_tokens_details)
-    ? numberValue(usage.prompt_tokens_details.cache_write_tokens)
-    : 0;
-  const totalCost = numberValue(usage.cost);
-  const costDetails = isRecord(usage.cost_details) ? usage.cost_details : {};
-  const inputCost = numberValue(costDetails.upstream_inference_prompt_cost);
-  const outputCost = numberValue(costDetails.upstream_inference_completions_cost);
+  const u = isRecord(usage) ? usage : {};
+  const input = num(u.prompt_tokens);
+  const output = num(u.completion_tokens);
+  const details = isRecord(u.prompt_tokens_details) ? u.prompt_tokens_details : {};
+  const cost = isRecord(u.cost_details) ? u.cost_details : {};
+  const inputCost = num(cost.upstream_inference_prompt_cost);
+  const outputCost = num(cost.upstream_inference_completions_cost);
   return {
     input,
     output,
-    cacheRead,
-    cacheWrite,
-    totalTokens,
+    cacheRead: num(details.cached_tokens),
+    cacheWrite: num(details.cache_write_tokens),
+    totalTokens: num(u.total_tokens) || input + output,
     cost: {
       input: inputCost,
       output: outputCost,
       cacheRead: 0,
       cacheWrite: 0,
-      total: totalCost || inputCost + outputCost,
+      total: num(u.cost) || inputCost + outputCost,
     },
   };
-}
-
-function emptyUsage(): Usage {
-  return {
-    input: 0,
-    output: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 0,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  };
-}
-
-function readTitle(chatExport: Record<string, unknown>) {
-  const chat = isRecord(chatExport.chat) ? chatExport.chat : undefined;
-  const title = readString(chatExport.title) ?? readString(chat?.title);
-  return title?.trim() ? title.trim().slice(0, 160) : undefined;
-}
-
-function readModelName(message: OpenWebuiMessage) {
-  return readString(message.modelName) ?? readString(message.model);
-}
-
-function readRecordValue(record: Record<string, unknown>, key: string) {
-  return record[key] ?? (isRecord(record.chat) ? record.chat[key] : undefined);
-}
-
-function firstTimestamp(messages: AgentMessage[]) {
-  for (const message of messages) {
-    if (typeof message.timestamp === "number" && Number.isFinite(message.timestamp))
-      return message.timestamp;
-  }
-  return undefined;
-}
-
-function lastTimestamp(messages: AgentMessage[]) {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const timestamp = messages[index].timestamp;
-    if (typeof timestamp === "number" && Number.isFinite(timestamp)) return timestamp;
-  }
-  return undefined;
-}
-
-function timestampFrom(value: unknown) {
-  const raw = numberValue(value);
-  if (!raw) return undefined;
-  return raw < 10_000_000_000 ? Math.round(raw * 1000) : Math.round(raw);
-}
-
-function numberValue(value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value !== "string" || value.trim() === "") return 0;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function readString(value: unknown) {
-  return typeof value === "string" ? value : undefined;
 }

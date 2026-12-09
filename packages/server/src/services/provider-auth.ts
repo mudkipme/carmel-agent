@@ -1,4 +1,3 @@
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
   DEFAULT_MODEL_API,
   DEFAULT_OLLAMA_BASE_URL,
@@ -8,20 +7,11 @@ import {
   type OpenAICompatibleApi,
   type ProviderModelSummary,
 } from "@carmel-agent/shared";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-/** Sent to endpoints configured without a key; most keyless servers ignore the header. */
-const PLACEHOLDER_API_KEY = "carmel";
+export const hasProviderAuth = async (modelRuntime: ModelRuntime, provider: string) =>
+  isCustomEndpointProvider(provider) || Boolean(await modelRuntime.checkAuth(provider));
 
-export async function hasProviderAuth(modelRuntime: ModelRuntime, provider: string) {
-  return isCustomEndpointProvider(provider) || Boolean(await modelRuntime.checkAuth(provider));
-}
-
-/**
- * Pi's ModelRuntime requires a provider to be registered before it can prepare
- * a request. Ollama and OpenAI-compatible endpoints are Carmel providers rather
- * than Pi built-ins, so register them with the configured endpoint. A stored
- * API key still takes precedence over the placeholder.
- */
 export async function ensureCustomEndpointProvider(
   modelRuntime: ModelRuntime,
   provider: string,
@@ -29,69 +19,60 @@ export async function ensureCustomEndpointProvider(
 ) {
   if (!isCustomEndpointProvider(provider)) return;
   const ollama = provider === OLLAMA_PROVIDER;
-  const placeholderKey = ollama ? "ollama" : PLACEHOLDER_API_KEY;
+  const apiKey = ollama ? "ollama" : "carmel";
   modelRuntime.registerProvider(provider, {
     name: ollama ? "Ollama" : "OpenAI-compatible",
     baseUrl: endpoint.baseUrl || (ollama ? DEFAULT_OLLAMA_BASE_URL : undefined),
-    apiKey: placeholderKey,
+    apiKey,
     api: (ollama ? undefined : endpoint.api) ?? DEFAULT_MODEL_API,
   });
-
-  if (!(await modelRuntime.checkAuth(provider))) {
-    await modelRuntime.setRuntimeApiKey(provider, placeholderKey);
-  }
+  if (!(await modelRuntime.checkAuth(provider)))
+    await modelRuntime.setRuntimeApiKey(provider, apiKey);
 }
 
 export async function listOllamaModels(baseUrl: string): Promise<ProviderModelSummary[]> {
-  const payload = (await fetchEndpointJson(resolveOllamaTagsUrl(baseUrl), "Ollama", 5000)) as {
+  const url = new URL(baseUrl || DEFAULT_OLLAMA_BASE_URL);
+  url.pathname = `${url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "")}/api/tags`;
+  url.search = "";
+  url.hash = "";
+  const payload = (await fetchEndpointJson(url, "Ollama", 5000)) as {
     models?: Array<{ name?: unknown; model?: unknown }>;
   };
-  const modelIds = (payload.models ?? [])
-    .map((model) => {
-      const modelId =
-        typeof model.name === "string"
-          ? model.name
-          : typeof model.model === "string"
-            ? model.model
-            : "";
-      return modelId.trim();
-    })
-    .filter(Boolean);
-
-  return modelIds.map((modelId) => ({
-    id: modelId,
-    name: modelId,
-    api: "openai-completions" as const,
-    input: ["text" as const],
-    reasoning: true,
-    thinkingLevelMap: getOllamaThinkingLevelMap(modelId),
-  }));
+  return (payload.models ?? [])
+    .map((m) =>
+      (typeof m.name === "string" ? m.name : typeof m.model === "string" ? m.model : "").trim(),
+    )
+    .filter(Boolean)
+    .map((id) => ({
+      id,
+      name: id,
+      api: "openai-completions" as const,
+      input: ["text" as const],
+      reasoning: true,
+      thinkingLevelMap: getOllamaThinkingLevelMap(id),
+    }));
 }
 
-/** Lists models from an OpenAI-compatible `GET /models`. */
 export async function listOpenAICompatibleModels(
   baseUrl: string,
   apiKey?: string,
 ): Promise<ProviderModelSummary[]> {
-  const url = new URL(`${baseUrl.replace(/\/+$/, "")}/models`);
   const payload = (await fetchEndpointJson(
-    url,
+    new URL(`${baseUrl.replace(/\/+$/, "")}/models`),
     "the provider",
     10_000,
     apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
   )) as { data?: Array<Record<string, unknown>> };
-  const models: ProviderModelSummary[] = [];
-  for (const model of Array.isArray(payload.data) ? payload.data : []) {
-    const id = typeof model.id === "string" ? model.id.trim() : "";
-    if (!id) continue;
-    // Not part of the OpenAI schema, but OpenRouter, vLLM and Groq report it.
-    const contextWindow = [model.context_length, model.max_model_len, model.context_window].find(
-      (value): value is number => typeof value === "number" && value > 0,
-    );
-    const name = typeof model.name === "string" && model.name ? model.name : id;
-    models.push({ id, name, contextWindow });
-  }
-  return models.sort((a, b) => a.id.localeCompare(b.id));
+  return (Array.isArray(payload.data) ? payload.data : [])
+    .flatMap((m) => {
+      const id = typeof m.id === "string" ? m.id.trim() : "";
+      if (!id) return [];
+      const contextWindow = [m.context_length, m.max_model_len, m.context_window].find(
+        (v): v is number => typeof v === "number" && v > 0,
+      );
+      return [{ id, name: typeof m.name === "string" && m.name ? m.name : id, contextWindow }];
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 async function fetchEndpointJson(
@@ -103,30 +84,17 @@ async function fetchEndpointJson(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { headers, signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`${label[0]!.toUpperCase()}${label.slice(1)} returned ${response.status}.`);
-    }
-    return (await response.json()) as unknown;
+    const res = await fetch(url, { headers, signal: controller.signal });
+    if (!res.ok)
+      throw new Error(`${label[0]!.toUpperCase()}${label.slice(1)} returned ${res.status}.`);
+    return (await res.json()) as unknown;
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
+    if (error instanceof Error && error.name === "AbortError")
       throw new Error(`Timed out connecting to ${label}.`, { cause: error });
-    }
-    // Node reports every network failure as a bare "fetch failed".
-    if (error instanceof TypeError) {
+    if (error instanceof TypeError)
       throw new Error(`Could not connect to ${url.origin}.`, { cause: error });
-    }
     throw error;
   } finally {
     clearTimeout(timeout);
   }
-}
-
-function resolveOllamaTagsUrl(baseUrl: string) {
-  const url = new URL(baseUrl || DEFAULT_OLLAMA_BASE_URL);
-  const path = url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
-  url.pathname = `${path}/api/tags`;
-  url.search = "";
-  url.hash = "";
-  return url;
 }

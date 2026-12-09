@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { GitChangeArea } from "@carmel-agent/shared";
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PiChat } from "@/components/PiChat";
 import { AgentKnowledgePage } from "@/components/harness/AgentKnowledgePage";
 import { AgentSchedulesPage } from "@/components/harness/AgentSchedulesPage";
@@ -17,31 +17,30 @@ import { cn } from "@/lib/utils";
 import { isWorkspaceView, workspaceChatPath } from "@/lib/workspace-layout";
 import { useHarnessShell } from "./shell-context";
 
-const FileEditorView = lazy(() =>
-  import("@/components/harness/files/FileEditorView").then((module) => ({
-    default: module.FileEditorView,
-  })),
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const lazyNamed = <T extends Record<string, ComponentType<any>>, K extends keyof T>(
+  load: () => Promise<T>,
+  name: K,
+) => lazy(() => load().then((mod) => ({ default: mod[name] })));
+
+const FileEditorView = lazyNamed(
+  () => import("@/components/harness/files/FileEditorView"),
+  "FileEditorView",
 );
-const FileManagerView = lazy(() =>
-  import("@/components/harness/files/FileManagerView").then((module) => ({
-    default: module.FileManagerView,
-  })),
+const FileManagerView = lazyNamed(
+  () => import("@/components/harness/files/FileManagerView"),
+  "FileManagerView",
 );
-const ChangesView = lazy(() =>
-  import("@/components/harness/changes/ChangesView").then((module) => ({
-    default: module.ChangesView,
-  })),
+const ChangesView = lazyNamed(
+  () => import("@/components/harness/changes/ChangesView"),
+  "ChangesView",
 );
-const TerminalPanel = lazy(() =>
-  import("@/components/harness/TerminalPanel").then((module) => ({
-    default: module.TerminalPanel,
-  })),
+const TerminalPanel = lazyNamed(
+  () => import("@/components/harness/TerminalPanel"),
+  "TerminalPanel",
 );
-const BrowserPanel = lazy(() =>
-  import("@/components/harness/BrowserPanel").then((module) => ({
-    default: module.BrowserPanel,
-  })),
-);
+const BrowserPanel = lazyNamed(() => import("@/components/harness/BrowserPanel"), "BrowserPanel");
+const CHANGE_AREAS = new Set<GitChangeArea>(["staged", "unstaged", "untracked", "conflicted"]);
 
 function WorkspaceSuspense({ view, children }: { view: string; children: ReactNode }) {
   return (
@@ -83,17 +82,16 @@ export function ShellChatView() {
         browserRequest={browserRequest}
         modelRefs={modelRefs}
         providerConfigs={providerConfigs}
-        onOpenSession={(sessionId) => {
+        onOpenSession={(sessionId) =>
           navigate(
             isWorkspaceView(view)
               ? workspaceChatPath(`${location.pathname}${location.search}`, sessionId)
               : `/agents/${activeAgent.id}/sessions/${sessionId}`,
-          );
-        }}
+          )
+        }
       />
     );
   }
-
   if (activeSession && activeAgent && activeModel) {
     return (
       <PiChat
@@ -109,7 +107,6 @@ export function ShellChatView() {
       />
     );
   }
-
   return (
     <div className="flex h-full items-center justify-center p-8 text-sm text-muted-foreground">
       {route.kind === "empty"
@@ -130,8 +127,7 @@ export function ShellSessionsView() {
     runOverrides,
     onOpenImport,
   } = useHarnessShell();
-  if (!activeAgent) return null;
-  return (
+  return activeAgent ? (
     <AgentSessionsPage
       key={activeAgent.id}
       agent={activeAgent}
@@ -140,38 +136,35 @@ export function ShellSessionsView() {
       sessions={visibleSessions}
       runningSessionIds={runningSessionIds}
       runOverrides={runOverrides}
-      onSelectSession={(session) => navigate(`/agents/${session.agentId}/sessions/${session.id}`)}
+      onSelectSession={(s) => navigate(`/agents/${s.agentId}/sessions/${s.id}`)}
       onOpenImport={onOpenImport}
     />
-  );
+  ) : null;
 }
 
 export function ShellKnowledgeView() {
   const { activeAgent } = useHarnessShell();
-  if (!activeAgent) return null;
-  return <AgentKnowledgePage key={activeAgent.id} agent={activeAgent} />;
+  return activeAgent ? <AgentKnowledgePage key={activeAgent.id} agent={activeAgent} /> : null;
 }
 
 export function ShellSchedulesView() {
   const { activeAgent } = useHarnessShell();
-  if (!activeAgent) return null;
-  return <AgentSchedulesPage key={activeAgent.id} agent={activeAgent} />;
+  return activeAgent ? <AgentSchedulesPage key={activeAgent.id} agent={activeAgent} /> : null;
 }
 
 export function ShellTasksView() {
   const { i18n } = useLingui();
   const { issueId } = useParams();
   const { activeAgent, taskHeaderTarget, setIssueTitle } = useHarnessShell();
-  const activeAgentId = activeAgent?.id;
   const issueList = useRemoteResource({
-    key: `issues:${activeAgentId}`,
-    enabled: Boolean(activeAgentId),
-    load: (signal) => api.listIssues(activeAgentId!, signal),
+    key: `issues:${activeAgent?.id}`,
+    enabled: Boolean(activeAgent?.id),
+    load: (signal) => api.listIssues(activeAgent!.id, signal),
     topics: ["issues"],
   });
   const issues = issueList.data ?? [];
-  const activeIssue = issueId ? issues.find((issue) => issue.id === issueId) : undefined;
-  const title = issueId === "new" ? i18n._("New task") : activeIssue?.title;
+  const title =
+    issueId === "new" ? i18n._("New task") : issues.find((i) => i.id === issueId)?.title;
 
   useEffect(() => {
     setIssueTitle(title);
@@ -180,7 +173,7 @@ export function ShellTasksView() {
 
   if (!activeAgent) return null;
   if (issueId === "new") return <NewTaskView key={activeAgent.id} agent={activeAgent} />;
-  if (issueId) {
+  if (issueId)
     return (
       <TaskView
         key={issueId}
@@ -190,7 +183,6 @@ export function ShellTasksView() {
         onIssuesChanged={issueList.refresh}
       />
     );
-  }
   return (
     <TasksOverview
       key={activeAgent.id}
@@ -204,10 +196,9 @@ export function ShellTasksView() {
 }
 
 export function ShellFilesView() {
-  const { "*": routeFilePath } = useParams();
+  const { "*": selectedFilePath = "" } = useParams();
   const { activeAgent, openFile } = useHarnessShell();
   if (!activeAgent) return null;
-  const selectedFilePath = routeFilePath ?? "";
   return (
     <WorkspaceSuspense view="files">
       <div className={cn("h-full", selectedFilePath && "hidden")}>
@@ -229,6 +220,7 @@ export function ShellChangesView() {
   const { "*": routeFilePath } = useParams();
   const [searchParams] = useSearchParams();
   const { activeAgent, openChange, openFile } = useHarnessShell();
+  const rawArea = searchParams.get("area") as GitChangeArea | null;
   if (!activeAgent) return null;
   return (
     <WorkspaceSuspense view="changes">
@@ -236,7 +228,7 @@ export function ShellChangesView() {
         key={activeAgent.id}
         agent={activeAgent}
         changePath={routeFilePath || undefined}
-        area={changeArea(searchParams.get("area"))}
+        area={rawArea && CHANGE_AREAS.has(rawArea) ? rawArea : undefined}
         onOpenChange={openChange}
         onOpenFile={openFile}
       />
@@ -246,29 +238,18 @@ export function ShellChangesView() {
 
 export function ShellTerminalView() {
   const { activeAgent, canOpenTerminal } = useHarnessShell();
-  if (!activeAgent || !canOpenTerminal) return null;
-  return (
+  return activeAgent && canOpenTerminal ? (
     <WorkspaceSuspense view="terminal">
       <TerminalPanel key={activeAgent.id} agent={activeAgent} />
     </WorkspaceSuspense>
-  );
+  ) : null;
 }
 
 export function ShellBrowserView() {
   const { activeAgent, browserOpen } = useHarnessShell();
-  if (!activeAgent || !browserOpen) return null;
-  return (
+  return activeAgent && browserOpen ? (
     <WorkspaceSuspense view="browser">
       <BrowserPanel key={activeAgent.id} agent={activeAgent} />
     </WorkspaceSuspense>
-  );
-}
-
-function changeArea(value: string | null): GitChangeArea | undefined {
-  return value === "staged" ||
-    value === "unstaged" ||
-    value === "untracked" ||
-    value === "conflicted"
-    ? value
-    : undefined;
+  ) : null;
 }

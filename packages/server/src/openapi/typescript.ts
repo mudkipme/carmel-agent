@@ -26,20 +26,19 @@ type Document = {
   paths: Record<string, Record<string, Operation>>;
   components?: { schemas?: Record<string, Schema> };
 };
-
-/**
- * Requests may omit a property with a default; responses always carry it.
- * Request bodies therefore reference `ApiInputSchemas`, responses `ApiSchemas`.
- */
 type Mode = "input" | "output";
 
 const identifier = /^[A-Za-z_$][\w$]*$/;
 const modules: Record<string, string> = { Shared: "./index.ts", Pi: "./pi.ts" };
 const key = (name: string) => (identifier.test(name) ? name : JSON.stringify(name));
-/** `{ nullable: true }` alone: how OpenAPI 3.0 adds null to a referenced schema. */
-const onlyNullable = (schema: Schema) =>
-  schema.nullable === true && Object.keys(schema).length === 1;
-const group = (type: string) => (/[|&]/.test(type) && !type.startsWith("{") ? `(${type})` : type);
+const onlyNullable = (s: Schema) => s.nullable === true && Object.keys(s).length === 1;
+const group = (t: string) => (/[|&]/.test(t) && !t.startsWith("{") ? `(${t})` : t);
+const primitives: Record<string, string> = {
+  string: "string",
+  integer: "number",
+  number: "number",
+  boolean: "boolean",
+};
 
 class Emitter {
   readonly namespaces = new Set<string>();
@@ -49,7 +48,7 @@ class Emitter {
 
   type(schema: Schema | undefined, mode: Mode, indent = ""): string {
     if (!schema) return "unknown";
-    const nullable = (type: string) => (schema.nullable ? `${type} | null` : type);
+    const nullable = (t: string) => (schema.nullable ? `${t} | null` : t);
     const named = schema["x-typescript-type"];
     if (named) {
       this.namespaces.add(named.split(".")[0]!);
@@ -61,39 +60,31 @@ class Emitter {
         this.inputs.add(name);
         this.type(this.schemas[name], "input");
       }
-      const table = mode === "input" ? "ApiInputSchemas" : "ApiSchemas";
-      return nullable(`${table}[${JSON.stringify(name)}]`);
+      return nullable(
+        `${mode === "input" ? "ApiInputSchemas" : "ApiSchemas"}[${JSON.stringify(name)}]`,
+      );
     }
     if (schema.allOf) {
-      const parts = schema.allOf.filter((part) => !onlyNullable(part));
-      const type = parts.map((part) => group(this.type(part, mode, indent))).join(" & ");
-      return parts.length < schema.allOf.length ? `${type} | null` : nullable(type);
+      const parts = schema.allOf.filter((p) => !onlyNullable(p));
+      const t = parts.map((p) => group(this.type(p, mode, indent))).join(" & ");
+      return parts.length < schema.allOf.length ? `${t} | null` : nullable(t);
     }
     const union = schema.anyOf ?? schema.oneOf;
     if (union)
       return nullable(
         union
-          .map((part) => (onlyNullable(part) ? "null" : group(this.type(part, mode, indent))))
+          .map((p) => (onlyNullable(p) ? "null" : group(this.type(p, mode, indent))))
           .join(" | "),
       );
-    if (schema.enum) return nullable(schema.enum.map((value) => JSON.stringify(value)).join(" | "));
-    switch (schema.type) {
-      case "string":
-        return nullable("string");
-      case "integer":
-      case "number":
-        return nullable("number");
-      case "boolean":
-        return nullable("boolean");
-      case "array":
-        return nullable(`Array<${this.type(schema.items, mode, indent)}>`);
-    }
+    if (schema.enum) return nullable(schema.enum.map((v) => JSON.stringify(v)).join(" | "));
+    if (schema.type && primitives[schema.type]) return nullable(primitives[schema.type]!);
+    if (schema.type === "array") return nullable(`Array<${this.type(schema.items, mode, indent)}>`);
     if (schema.type === "object" || schema.properties) {
       const inner = `${indent}  `;
       const required = new Set(schema.required ?? []);
-      const fields = Object.entries(schema.properties ?? {}).map(([name, property]) => {
-        const present = required.has(name) || (mode === "output" && property.default !== undefined);
-        return `${inner}${key(name)}${present ? "" : "?"}: ${this.type(property, mode, inner)};`;
+      const fields = Object.entries(schema.properties ?? {}).map(([name, prop]) => {
+        const present = required.has(name) || (mode === "output" && prop.default !== undefined);
+        return `${inner}${key(name)}${present ? "" : "?"}: ${this.type(prop, mode, inner)};`;
       });
       const extra = schema.additionalProperties;
       if (extra && typeof extra === "object") {
@@ -108,22 +99,22 @@ class Emitter {
 
   parameters(list: Parameter[], location: string, indent: string) {
     const fields = list
-      .filter((parameter) => parameter.in === location)
+      .filter((p) => p.in === location)
       .map(
-        (parameter) =>
-          `${indent}  ${key(parameter.name)}${parameter.required ? "" : "?"}: ${this.type(parameter.schema, "input", `${indent}  `)};`,
+        (p) =>
+          `${indent}  ${key(p.name)}${p.required ? "" : "?"}: ${this.type(p.schema, "input", `${indent}  `)};`,
       );
     return fields.length ? `{\n${fields.join("\n")}\n${indent}}` : "never";
   }
 
   content(content: Content | undefined, mode: Mode, indent: string) {
     if (!content) return undefined;
-    const json = content["application/json"];
-    return json ? this.type(json.schema, mode, indent) : "Blob";
+    return content["application/json"]
+      ? this.type(content["application/json"].schema, mode, indent)
+      : "Blob";
   }
 }
 
-/** TypeScript types and a route table for every operation, for typed clients. */
 export function renderApiTypes(input: object) {
   const document = input as Document;
   const schemas = document.components?.schemas ?? {};
@@ -131,29 +122,22 @@ export function renderApiTypes(input: object) {
   const routes: string[] = [];
   const operations: string[] = [];
   for (const [path, item] of Object.entries(document.paths))
-    for (const [method, operation] of Object.entries(item)) {
-      const id = operation.operationId;
+    for (const [method, op] of Object.entries(item)) {
+      const id = op.operationId;
       const indent = "    ";
-      const parameters = operation.parameters ?? [];
-      const success = Object.entries(operation.responses)
+      const params = op.parameters ?? [];
+      const success = Object.entries(op.responses)
         .filter(([status]) => status.startsWith("2"))
-        .map(([, response]) => emit.content(response.content, "output", indent) ?? "void");
+        .map(([, res]) => emit.content(res.content, "output", indent) ?? "void");
       routes.push(
         `  ${id}: { method: ${JSON.stringify(method.toUpperCase())}, path: ${JSON.stringify(path)} },`,
       );
       operations.push(
-        [
-          `  ${id}: {`,
-          `    path: ${emit.parameters(parameters, "path", indent)};`,
-          `    query: ${emit.parameters(parameters, "query", indent)};`,
-          `    body: ${emit.content(operation.requestBody?.content, "input", indent) ?? "never"};`,
-          `    response: ${[...new Set(success)].join(" | ") || "void"};`,
-          `  };`,
-        ].join("\n"),
+        `  ${id}: {\n    path: ${emit.parameters(params, "path", indent)};\n    query: ${emit.parameters(params, "query", indent)};\n    body: ${emit.content(op.requestBody?.content, "input", indent) ?? "never"};\n    response: ${[...new Set(success)].join(" | ") || "void"};\n  };`,
       );
     }
   const outputs = Object.entries(schemas)
-    .map(([name, schema]) => `  ${key(name)}: ${emit.type(schema, "output", "  ")};`)
+    .map(([name, s]) => `  ${key(name)}: ${emit.type(s, "output", "  ")};`)
     .join("\n");
   const inputs = [...emit.inputs]
     .sort()

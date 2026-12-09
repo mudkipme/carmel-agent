@@ -1,13 +1,10 @@
 import { knowledgePromptContext } from "./service.ts";
 
-const MAX_CATALOG_CHARS = 6000;
-
-function compact(value: string, limit: number) {
+const compact = (value: string, limit: number) => {
   const text = value.replace(/\s+/gu, " ").trim();
   return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
-}
+};
 
-/** Keep recall guidance visible even when Codemode defers tool descriptions. */
 export function buildKnowledgeInstructions(
   userId: string,
   agentId: string,
@@ -17,7 +14,6 @@ export function buildKnowledgeInstructions(
   if (!tools.has("knowledge_search") || !tools.has("knowledge_read")) return "";
   const context = knowledgePromptContext(userId, agentId);
   if (!context) return "";
-
   const lines = [
     "## Knowledge",
     context.shared
@@ -29,26 +25,24 @@ export function buildKnowledgeInstructions(
     "Source catalog: metadata only, not document contents or proof of a current index.",
     "<knowledge_sources>",
   ];
-  let size = 0;
-  let included = 0;
+  let size = 0,
+    included = 0;
   for (const source of context.sources.slice(0, 20)) {
     const row = JSON.stringify({
       sourceId: source.id,
       name: compact(source.name, 120),
       description: compact(source.description, 240),
-    }).replace(/[<>&]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-    if (size + row.length + 1 > MAX_CATALOG_CHARS) break;
+    }).replace(/[<>&]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    if (size + row.length + 1 > 6000) break;
     lines.push(row);
     size += row.length + 1;
     included++;
   }
   lines.push("</knowledge_sources>");
-  if (included < context.sources.length) {
+  if (included < context.sources.length)
     lines.push(
       "Additional registered sources are omitted. Search without sourceId to include them.",
     );
-  } else if (context.sources.length === 0) {
-    lines.push("No document directories are registered.");
-  }
+  else if (context.sources.length === 0) lines.push("No document directories are registered.");
   return lines.join("\n");
 }

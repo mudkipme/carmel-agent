@@ -1,74 +1,42 @@
 import type { Server } from "node:http";
-import type { Duplex } from "node:stream";
-import { eq } from "drizzle-orm";
-import { WebSocketServer, type WebSocket } from "ws";
-import { readAuthenticatedUser, readSessionCookie } from "./auth.ts";
-import { db } from "./db/index.ts";
+import type { WebSocket } from "ws";
 import { agents } from "./db/schema.ts";
+import { errorMessage } from "./errors.ts";
 import { resolveAgentWorkspace } from "./runtime/sandbox/container-manager.ts";
 import { attachTerminal } from "./runtime/sandbox/terminal-sessions.ts";
+import { byId } from "./services/db-helpers.ts";
 import { readOwnedEnvironment, type EnvironmentRecord } from "./services/environments.ts";
-import { incomingRequestHost, incomingRequestUrl, isAllowedBrowserOrigin } from "./security.ts";
-import { errorMessage } from "./errors.ts";
-
-/**
- * The terminal WebSocket, mounted on the HTTP server rather than on hono.
- *
- * An upgrade is settled at the TCP level before any hono routing runs, so this
- * lives outside the REST app on purpose: it is not an HTTP operation and does
- * not belong in the OpenAPI contract that describes them. What it does have to
- * borrow from the REST stack is the parts that decide who you are -- the
- * session cookie and the origin check -- and it calls the same functions the
- * middleware does rather than reimplementing them.
- */
+import { attachAuthenticatedSocket } from "./ws-auth.ts";
 
 export const terminalSocketPath = "/api/terminal";
 
-type ClientMessage =
-  | { type: "input"; data: string }
-  | { type: "resize"; rows: number; cols: number };
+const positiveInt = (value: string | null, fallback: number) => {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
 
 export function attachTerminalSocket(server: Server) {
-  const wss = new WebSocketServer({ noServer: true });
-
-  server.on("upgrade", (request, socket, head) => {
-    const url = incomingRequestUrl(request);
-    if (url?.pathname !== terminalSocketPath) return;
-
-    // A WebSocket handshake is not covered by the CORS preflight that guards
-    // the REST API, and SameSite=Lax is a browser-side promise rather than a
-    // server-side check. Validate the origin here or a page on another site
-    // could open a shell with the visitor's cookie.
-    const origin = request.headers.origin;
-    const host = incomingRequestHost(request);
-    if (origin && !isAllowedBrowserOrigin(origin, host))
-      return rejectUpgrade(socket, 403, "Forbidden");
-
-    const user = readAuthenticatedUser(readSessionCookie(request.headers.cookie));
-    if (!user) return rejectUpgrade(socket, 401, "Unauthorized");
-
-    const agentId = url.searchParams.get("agent") ?? "";
-    const agent = db.select().from(agents).where(eq(agents.id, agentId)).get();
-    // Owner-only, and deliberately not "anyone who can use a shared agent": a
-    // terminal hands over the agent's whole environment, secrets included, with
-    // none of the redaction that covers agent-run output.
-    const environment =
-      agent?.ownerUserId === user.id
-        ? readOwnedEnvironment(user.id, agent.environmentId)
-        : undefined;
-    if (!agent || !environment) return rejectUpgrade(socket, 404, "Not Found");
-    if (!agent.permissions.bash) return rejectUpgrade(socket, 403, "Forbidden");
-
-    wss.handleUpgrade(request, socket, head, (ws) => {
+  return attachAuthenticatedSocket(server, {
+    path: terminalSocketPath,
+    authorize({ url, session }) {
+      const agent = byId(agents, url.searchParams.get("agent") ?? "");
+      const environment =
+        agent?.ownerUserId === session.user.id
+          ? readOwnedEnvironment(session.user.id, agent.environmentId)
+          : undefined;
+      if (!agent || !environment) return { ok: false, status: 404 };
+      return agent.permissions.bash
+        ? { ok: true, value: { agent, environment } }
+        : { ok: false, status: 403 };
+    },
+    onConnection({ ws, url, session, value: { agent, environment } }) {
       const { containerPath } = resolveAgentWorkspace(agent, environment);
-      void openTerminal(ws, environment, user.id, containerPath, {
+      void openTerminal(ws, environment, session.user.id, containerPath, {
         rows: positiveInt(url.searchParams.get("rows"), 24),
         cols: positiveInt(url.searchParams.get("cols"), 80),
       });
-    });
+    },
   });
-
-  return wss;
 }
 
 async function openTerminal(
@@ -81,7 +49,6 @@ async function openTerminal(
   const send = (message: unknown) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
   };
-
   let handle: Awaited<ReturnType<typeof attachTerminal>>;
   try {
     handle = await attachTerminal(
@@ -99,50 +66,23 @@ async function openTerminal(
     );
   } catch (error) {
     send({ type: "error", message: errorMessage(error) });
-    ws.close();
-    return;
+    return ws.close();
   }
-
-  // The socket may have gone while the container was starting, which can take
-  // seconds on a cold environment. Detach rather than leaving a subscriber nothing
-  // will ever read from.
-  if (ws.readyState !== ws.OPEN) {
-    handle.detach();
-    return;
-  }
-
+  if (ws.readyState !== ws.OPEN) return handle.detach();
   send({ type: "ready" });
-
   ws.on("message", (raw) => {
-    const message = parseMessage(raw.toString());
-    if (!message) return;
-    if (message.type === "input") handle.write(message.data);
-    else handle.resize(message.rows, message.cols);
+    try {
+      const msg = JSON.parse(raw.toString()) as {
+        type?: unknown;
+        data?: unknown;
+        rows?: unknown;
+        cols?: unknown;
+      };
+      if (msg.type === "input" && typeof msg.data === "string") handle.write(msg.data);
+      else if (msg.type === "resize" && Number.isFinite(msg.rows) && Number.isFinite(msg.cols))
+        handle.resize(Number(msg.rows), Number(msg.cols));
+    } catch {}
   });
   ws.on("close", () => handle.detach());
   ws.on("error", () => handle.detach());
-}
-
-function parseMessage(raw: string): ClientMessage | undefined {
-  try {
-    const parsed = JSON.parse(raw) as Partial<ClientMessage>;
-    if (parsed.type === "input" && typeof parsed.data === "string")
-      return { type: "input", data: parsed.data };
-    if (parsed.type === "resize" && Number.isFinite(parsed.rows) && Number.isFinite(parsed.cols)) {
-      return { type: "resize", rows: Number(parsed.rows), cols: Number(parsed.cols) };
-    }
-  } catch {
-    // A malformed frame is ignored rather than fatal: it cannot reach the shell.
-  }
-  return undefined;
-}
-
-function rejectUpgrade(socket: Duplex, status: number, reason: string) {
-  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
-  socket.destroy();
-}
-
-function positiveInt(value: string | null, fallback: number) {
-  const parsed = Number.parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }

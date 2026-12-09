@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import {
@@ -5,6 +6,7 @@ import {
   homeMemoryPatchSchema,
   homeMemorySettingsSchema,
   type HomeMemory,
+  type HomeMemoryForgettingRule,
   type HomeMemoryInput,
   type HomeMemoryOverview,
   type HomeMemoryPatch,
@@ -12,51 +14,67 @@ import {
 } from "@carmel-agent/shared";
 import { db, sqlite } from "../db/index.ts";
 import {
-  homeMemories,
-  homeMemorySettings,
-  homeMemoryRevisions,
-  homeMemoryCaptures,
   agents,
   environmentSecrets,
+  homeMemories,
+  homeMemoryCaptures,
+  homeMemoryRevisions,
+  homeMemorySettings,
 } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
-import { HomeError } from "../services/agent-homes.ts";
+import { HttpError } from "../errors.ts";
+import { knowledgeEmbeddingModel } from "../knowledge/index-runner.ts";
 import { revealSecret } from "../security.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
-import { knowledgeEmbeddingModel } from "../knowledge/models.ts";
-import { extractLiteralAnchors, matchesLiteralAnchors } from "../text-search.ts";
-import { emptyMemoryIndexStatus, purgeHomeMemoryIndex } from "./search-index.ts";
-import { homeMemoryForgettingRule, matchesForgottenMemory } from "./forgetting.ts";
-import { hasHomeMemoryUpkeepUndo } from "./upkeep-undo.ts";
-
 import {
-  HOME_MEMORY_MAX_LINES,
+  countMatchedTerms,
+  extractLiteralAnchors,
+  extractSearchTerms as homeMemoryQueryTerms,
+  ftsTermExpression,
+  hasCjk,
+  matchesLiteralAnchors,
+  queryEffectiveLength as memoryQueryEffectiveLength,
+  requiredTermMatches,
+  sameSearchWord as sameMemoryWord,
+} from "../text-search.ts";
+import {
   HOME_MEMORY_MAX_BYTES,
+  HOME_MEMORY_MAX_LINES,
   homeMemoryNotebookFits,
   homeMemoryNotebookSize,
 } from "./notebook.ts";
+import { emptyMemoryIndexStatus, purgeHomeMemoryIndex } from "./search.ts";
+import { hasHomeMemoryUpkeepUndo } from "./upkeep.ts";
 
+export { hasCjk, homeMemoryQueryTerms, memoryQueryEffectiveLength, sameMemoryWord };
+
+type MemoryRow = typeof homeMemories.$inferSelect;
 const owner = (userId: string, agentId: string) =>
   and(eq(homeMemories.userId, userId), eq(homeMemories.agentId, agentId));
 const settingsOwner = (userId: string, agentId: string) =>
   and(eq(homeMemorySettings.userId, userId), eq(homeMemorySettings.agentId, agentId));
+const patchSettings = (
+  userId: string,
+  agentId: string,
+  patch: Partial<typeof homeMemorySettings.$inferInsert>,
+) => db.update(homeMemorySettings).set(patch).where(settingsOwner(userId, agentId)).run();
+const noteSearchText = (n: Pick<HomeMemory, "title" | "scope" | "content" | "aliases">) =>
+  `${n.title} ${n.scope} ${n.content} ${n.aliases.join(" ")}`;
 
 export const ABOUT_USER_SLOT_PREFIX = "about-user:";
-
 export const isAboutUserSlot = (slot: string) => slot.startsWith(ABOUT_USER_SLOT_PREFIX);
-
-export function formatMemorySlot(slot: string, aboutUser?: boolean) {
+export const formatMemorySlot = (slot: string, aboutUser?: boolean) => {
   const clean = isAboutUserSlot(slot) ? slot.slice(ABOUT_USER_SLOT_PREFIX.length) : slot;
-  if (aboutUser === true) return `${ABOUT_USER_SLOT_PREFIX}${clean}`;
-  if (aboutUser === false) return clean;
-  return slot;
-}
-
+  return aboutUser === true
+    ? `${ABOUT_USER_SLOT_PREFIX}${clean}`
+    : aboutUser === false
+      ? clean
+      : slot;
+};
 export const memoryIdentity = (text: string) =>
   text.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
-
-export function factIdentity(text: string) {
-  return text
+export const factIdentity = (text: string) =>
+  text
     .normalize("NFKC")
     .replace(/^\s*(?:[-*•]|\d+[.)])\s+/u, "")
     .toLowerCase()
@@ -65,47 +83,73 @@ export function factIdentity(text: string) {
     .replace(/[./]+(?=\s|$)/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
-}
-
-import {
-  extractSearchTerms as homeMemoryQueryTerms,
-  hasCjk,
-  queryEffectiveLength as memoryQueryEffectiveLength,
-  sameSearchWord as sameMemoryWord,
-} from "../text-search.ts";
-
-export { hasCjk, homeMemoryQueryTerms, memoryQueryEffectiveLength, sameMemoryWord };
 
 const ALWAYS_CORE =
   /\b(?:allerg\w*|anaphyla\w*|intoleran\w*|vegetarian|vegan|halal|kosher|gluten|lactose|diet\w*|diabet\w*|asthma\w*|epilep\w*|pregnan\w*|medicat\w*|medicine|medical|disabilit\w*|wheelchair|blind|deaf|health)\b|(?:过敏|素食|忌口|糖尿病|哮喘|医疗|健康)/iu;
-
-export function alwaysCoreMemory(content: string, scope = "") {
-  return ALWAYS_CORE.test(`${scope} ${content}`);
-}
+export const alwaysCoreMemory = (content: string, scope = "") =>
+  ALWAYS_CORE.test(`${scope} ${content}`);
 
 export function passageMatches(text: string, passage: string) {
-  const normText = memoryIdentity(text);
-  const normPassage = memoryIdentity(passage);
+  const normText = memoryIdentity(text),
+    normPassage = memoryIdentity(passage);
   if (!normPassage) return false;
   if (hasCjk(normPassage)) return normText.includes(normPassage);
-  const escaped = normPassage.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(normText);
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${normPassage.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}])`,
+    "u",
+  ).test(normText);
 }
 
 export const memoryTokens = (
-  memory: Pick<HomeMemory, "content" | "scope"> & Partial<Pick<HomeMemory, "id" | "revision">>,
+  m: Pick<HomeMemory, "content" | "scope"> & Partial<Pick<HomeMemory, "id" | "revision">>,
 ) =>
   estimateTextTokens(
-    JSON.stringify({
-      id: memory.id,
-      revision: memory.revision,
-      scope: memory.scope,
-      content: memory.content,
-    }),
+    JSON.stringify({ id: m.id, revision: m.revision, scope: m.scope, content: m.content }),
   );
 
+const hashNorm = (text: string) => createHash("sha256").update(memoryIdentity(text)).digest("hex");
+const emptyScopeHash = hashNorm("");
+const forgetIgnored = new Set(["users", "prefer", "prefers", "like", "likes"]);
+
+function homeMemoryForgettingRule(fact: {
+  content: string;
+  scope: string;
+  slot?: string;
+}): HomeMemoryForgettingRule {
+  const terms: string[] = [];
+  for (const term of homeMemoryQueryTerms(fact.content)) {
+    if (forgetIgnored.has(term)) continue;
+    const stemmed =
+      !hasCjk(term) && term.length > 4 && term.endsWith("s") && !term.endsWith("ss")
+        ? term.slice(0, -1)
+        : term;
+    if (!terms.includes(stemmed)) terms.push(stemmed);
+  }
+  return {
+    contentHash: hashNorm(fact.content),
+    slotHash: fact.slot ? hashNorm(fact.slot) : null,
+    scopeHash: hashNorm(fact.scope),
+    terms: terms.map(hashNorm),
+  };
+}
+
+function matchesForgottenMemory(rule: HomeMemoryForgettingRule, fact: HomeMemoryForgettingRule) {
+  if (rule.contentHash === fact.contentHash || (rule.slotHash && rule.slotHash === fact.slotHash))
+    return true;
+  if (!rule.terms.length || !fact.terms.length) return false;
+  const set = new Set(rule.terms);
+  const overlap = fact.terms.filter((t) => set.has(t)).length;
+  const min = Math.min(
+    rule.terms.length,
+    rule.scopeHash === fact.scopeHash || rule.scopeHash === emptyScopeHash ? 2 : 3,
+  );
+  return (
+    overlap >= min && overlap >= Math.ceil(Math.min(rule.terms.length, fact.terms.length) * 0.8)
+  );
+}
+
 export function readHomeMemorySettings(userId: string, agentId: string) {
-  if (!readVisibleAgent(userId, agentId)) throw new HomeError("Agent not found.", 404);
+  if (!readVisibleAgent(userId, agentId)) throw new HttpError("Agent not found.", 404);
   db.insert(homeMemorySettings)
     .values({ userId, agentId, mode: "automatic" })
     .onConflictDoNothing()
@@ -113,16 +157,16 @@ export function readHomeMemorySettings(userId: string, agentId: string) {
   return db.select().from(homeMemorySettings).where(settingsOwner(userId, agentId)).get()!;
 }
 
-export function isHomeMemoryForgotten(
+export const isHomeMemoryForgotten = (
   userId: string,
   agentId: string,
   fact: { content: string; scope: string; slot?: string },
-) {
-  const fingerprint = homeMemoryForgettingRule(fact);
+) => {
+  const fp = homeMemoryForgettingRule(fact);
   return readHomeMemorySettings(userId, agentId).forgotten.some((rule) =>
-    matchesForgottenMemory(rule, fingerprint),
+    matchesForgottenMemory(rule, fp),
   );
-}
+};
 
 function allowHomeMemoryAgain(
   userId: string,
@@ -130,38 +174,32 @@ function allowHomeMemoryAgain(
   fact: { content: string; scope: string; slot?: string },
 ) {
   const settings = readHomeMemorySettings(userId, agentId);
-  const fingerprint = homeMemoryForgettingRule(fact);
-  const forgotten = settings.forgotten.filter((rule) => !matchesForgottenMemory(rule, fingerprint));
-  if (forgotten.length !== settings.forgotten.length)
-    db.update(homeMemorySettings).set({ forgotten }).where(settingsOwner(userId, agentId)).run();
+  const fp = homeMemoryForgettingRule(fact);
+  const forgotten = settings.forgotten.filter((rule) => !matchesForgottenMemory(rule, fp));
+  if (forgotten.length !== settings.forgotten.length) patchSettings(userId, agentId, { forgotten });
 }
 
-export function invalidateHomeCapture(userId: string, agentId: string) {
-  db.update(homeMemorySettings)
+export const invalidateHomeCapture = (userId: string, agentId: string) =>
+  db
+    .update(homeMemorySettings)
     .set({ generation: sql`${homeMemorySettings.generation} + 1` })
     .where(settingsOwner(userId, agentId))
     .run();
-}
 
 export function setHomeMemorySettings(userId: string, agentId: string, input: unknown) {
   const value = homeMemorySettingsSchema.parse(input);
   const previous = readHomeMemorySettings(userId, agentId);
-  const mode = value.mode ?? previous.mode;
-  const retrieval = value.retrieval ?? previous.retrieval;
-  const modeChanged = previous.mode !== mode;
-  const retrievalChanged = JSON.stringify(retrieval) !== JSON.stringify(previous.retrieval);
+  const mode = value.mode ?? previous.mode,
+    retrieval = value.retrieval ?? previous.retrieval;
+  const modeChanged = previous.mode !== mode,
+    retrievalChanged = JSON.stringify(retrieval) !== JSON.stringify(previous.retrieval);
   if (!modeChanged && !retrievalChanged) return previous;
-  db.update(homeMemorySettings)
-    .set({
-      mode,
-      retrieval,
-      ...(modeChanged
-        ? { learnAfter: now(), generation: previous.generation + 1, error: null }
-        : {}),
-      ...(retrievalChanged ? { indexStatus: null, indexDirty: true } : {}),
-    })
-    .where(settingsOwner(userId, agentId))
-    .run();
+  patchSettings(userId, agentId, {
+    mode,
+    retrieval,
+    ...(modeChanged ? { learnAfter: now(), generation: previous.generation + 1, error: null } : {}),
+    ...(retrievalChanged ? { indexStatus: null, indexDirty: true } : {}),
+  });
   return readHomeMemorySettings(userId, agentId);
 }
 
@@ -177,31 +215,20 @@ export function rejectHomeMemorySecrets(agentId: string, text: string) {
       text,
     ) ||
     known.some(({ value }) => {
-      const secret = revealSecret(value);
-      return secret && secret.length >= 4 && text.includes(secret);
+      const s = revealSecret(value);
+      return Boolean(s && s.length >= 4 && text.includes(s));
     })
-  ) {
-    throw new HomeError("Store credentials in Secrets, not Home memory.", 400);
-  }
+  )
+    throw new HttpError("Store credentials in Secrets, not Home memory.", 400);
 }
 
-export function serializeHomeMemory(row: typeof homeMemories.$inferSelect): HomeMemory {
-  const { userId: _user, agentId: _agent, slot, ...memory } = row;
+export function serializeHomeMemory(row: MemoryRow): HomeMemory {
+  const { userId: _u, agentId: _a, slot, ...memory } = row;
   return isAboutUserSlot(slot) ? { ...memory, aboutUser: true } : memory;
 }
 
-export function sharedAboutUserMemories(userId: string, agentId: string): HomeMemory[] {
-  readHomeMemorySettings(userId, agentId);
-  const own = activeHomeMemories(userId, agentId);
-  const seenFacts = new Set(own.map((note) => factIdentity(note.content)).filter(Boolean));
-  const seenSlots = new Set(
-    own
-      .map((note) =>
-        isAboutUserSlot(note.slot) ? note.slot.slice(ABOUT_USER_SLOT_PREFIX.length) : note.slot,
-      )
-      .filter(Boolean),
-  );
-  const rows = db
+const queryOtherSharedAboutUser = (userId: string, agentId: string) =>
+  db
     .select()
     .from(homeMemories)
     .where(
@@ -214,13 +241,26 @@ export function sharedAboutUserMemories(userId: string, agentId: string): HomeMe
     )
     .orderBy(desc(homeMemories.updatedAt), homeMemories.id)
     .all();
+
+export function sharedAboutUserMemories(userId: string, agentId: string): HomeMemory[] {
+  readHomeMemorySettings(userId, agentId);
+  const own = activeHomeMemories(userId, agentId);
+  const seenFacts = new Set(own.map((n) => factIdentity(n.content)).filter(Boolean));
+  const seenSlots = new Set(
+    own
+      .map((n) => (isAboutUserSlot(n.slot) ? n.slot.slice(ABOUT_USER_SLOT_PREFIX.length) : n.slot))
+      .filter(Boolean),
+  );
   const shared: HomeMemory[] = [];
-  for (const row of rows) {
-    if (!readVisibleAgent(userId, row.agentId)) continue;
-    if (readHomeMemorySettings(userId, row.agentId).mode === "off") continue;
-    if (isHomeMemoryForgotten(userId, agentId, row)) continue;
-    const identity = factIdentity(row.content);
-    const slotKey = row.slot.slice(ABOUT_USER_SLOT_PREFIX.length);
+  for (const row of queryOtherSharedAboutUser(userId, agentId)) {
+    if (
+      !readVisibleAgent(userId, row.agentId) ||
+      readHomeMemorySettings(userId, row.agentId).mode === "off" ||
+      isHomeMemoryForgotten(userId, agentId, row)
+    )
+      continue;
+    const identity = factIdentity(row.content),
+      slotKey = row.slot.slice(ABOUT_USER_SLOT_PREFIX.length);
     if (!identity || seenFacts.has(identity) || (slotKey && seenSlots.has(slotKey))) continue;
     seenFacts.add(identity);
     if (slotKey) seenSlots.add(slotKey);
@@ -236,13 +276,12 @@ function requireMemory(userId: string, agentId: string, memoryId: string) {
     .from(homeMemories)
     .where(and(owner(userId, agentId), eq(homeMemories.id, memoryId)))
     .get();
-  if (!row) throw new HomeError("Memory not found.", 404);
+  if (!row) throw new HttpError("Memory not found.", 404);
   return row;
 }
 
-export function readHomeMemory(userId: string, agentId: string, memoryId: string) {
-  return serializeHomeMemory(requireMemory(userId, agentId, memoryId));
-}
+export const readHomeMemory = (userId: string, agentId: string, memoryId: string) =>
+  serializeHomeMemory(requireMemory(userId, agentId, memoryId));
 
 export function activeHomeMemories(userId: string, agentId: string) {
   readHomeMemorySettings(userId, agentId);
@@ -259,41 +298,47 @@ export function activeHomeMemories(userId: string, agentId: string) {
     .all();
 }
 
-export function coreHomeMemories(userId: string, agentId: string) {
-  return activeHomeMemories(userId, agentId)
-    .filter((note) => note.pinned || note.placement === "core")
+export const coreHomeMemories = (userId: string, agentId: string) =>
+  activeHomeMemories(userId, agentId)
+    .filter((n) => n.pinned || n.placement === "core")
     .sort(
       (a, b) =>
         Number(b.pinned) - Number(a.pinned) ||
         a.createdAt - b.createdAt ||
         a.id.localeCompare(b.id),
     );
-}
 
 function availablePlacement(
   userId: string,
   agentId: string,
-  value: {
-    id: string;
-    revision: number;
-    content: string;
-    scope: string;
-    placement: HomeMemory["placement"];
-    expiresAt: number | null;
-  },
+  value: Pick<HomeMemory, "id" | "revision" | "content" | "scope" | "placement" | "expiresAt">,
   automatic: boolean,
 ) {
   if (value.placement !== "core" || (value.expiresAt !== null && value.expiresAt <= now()))
     return value.placement;
-  const existing = coreHomeMemories(userId, agentId).filter((note) => note.id !== value.id);
+  const existing = coreHomeMemories(userId, agentId).filter((n) => n.id !== value.id);
   if (homeMemoryNotebookFits([...existing, value])) return "core";
   if (automatic) return "topic";
-  const pinnedOnly = existing.filter((note) => note.pinned);
-  if (homeMemoryNotebookFits([...pinnedOnly, value])) return "core";
-  throw new HomeError(
+  if (homeMemoryNotebookFits([...existing.filter((n) => n.pinned), value])) return "core";
+  throw new HttpError(
     "Core memory is limited to 200 lines / 24,000 bytes. Shorten a note or move a core note to topics first.",
     400,
   );
+}
+
+function commitMemoryUpdate(
+  memoryId: string,
+  row: MemoryRow,
+  patch: Partial<typeof homeMemories.$inferInsert>,
+) {
+  const updated = db
+    .update(homeMemories)
+    .set({ ...patch, revision: row.revision + 1, updatedAt: now() })
+    .where(eq(homeMemories.id, memoryId))
+    .returning()
+    .get()!;
+  saveRevision(updated);
+  return updated;
 }
 
 function reserveCoreContext(userId: string, agentId: string, preferredId?: string) {
@@ -311,50 +356,9 @@ function reserveCoreContext(userId: string, agentId: string, preferredId?: strin
   );
   const kept: typeof notes = [];
   for (const note of notes) {
-    if (homeMemoryNotebookFits([...kept, note])) {
-      kept.push(note);
-      continue;
-    }
-    const updated = db
-      .update(homeMemories)
-      .set({ placement: "topic", revision: note.revision + 1, updatedAt: now() })
-      .where(eq(homeMemories.id, note.id))
-      .returning()
-      .get()!;
-    saveRevision(updated);
+    if (homeMemoryNotebookFits([...kept, note])) kept.push(note);
+    else commitMemoryUpdate(note.id, note, { placement: "topic" });
   }
-}
-
-function ftsTermExpression(term: string) {
-  if (!/^[\p{L}\p{N}_-]+$/u.test(term)) return `"${term.replaceAll('"', "")}"`;
-  const stem =
-    term.length > 4 && term.endsWith("s") && !term.endsWith("ss") ? term.slice(0, -1) : term;
-  return stem.length >= 4 && /^\p{L}+$/u.test(stem) ? `"${stem}"*` : `"${term}"`;
-}
-
-function noteMatchedTermCount(
-  note: Pick<HomeMemory, "title" | "scope" | "content" | "aliases">,
-  terms: readonly string[],
-) {
-  const haystack = `${note.title} ${note.scope} ${note.content} ${note.aliases.join(" ")}`
-    .normalize("NFKC")
-    .toLowerCase();
-  const words = haystack.match(/[\p{L}\p{N}_-]{2,}/gu) ?? [];
-  let matched = 0;
-  for (const term of terms) {
-    if (hasCjk(term)) {
-      if (haystack.includes(term)) matched++;
-    } else if (words.some((word) => sameMemoryWord(term, word))) {
-      matched++;
-    }
-  }
-  return matched;
-}
-
-function requiredTermMatches(terms: readonly string[]) {
-  const cjkCount = terms.filter(hasCjk).length;
-  const wordCount = terms.length - cjkCount + Math.ceil(cjkCount / 2);
-  return wordCount >= 5 ? 2 : 1;
 }
 
 export function searchHomeMemories(
@@ -366,16 +370,16 @@ export function searchHomeMemories(
   readHomeMemorySettings(userId, agentId);
   const terms = homeMemoryQueryTerms(query);
   if (!terms.length) return [];
-  const bound = Math.min(20, Math.max(1, limit));
-  const minMatches = requiredTermMatches(terms);
-  const nonCjkTerms = terms.filter((term) => !hasCjk(term));
+  const bound = Math.min(20, Math.max(1, limit)),
+    minMatches = requiredTermMatches(terms);
+  const nonCjkTerms = terms.filter((t) => !hasCjk(t));
   const ftsIds: string[] = [];
   if (nonCjkTerms.length) {
     try {
       const rows = sqlite
-        .prepare(`SELECT m.id FROM home_memory_search f JOIN home_memories m ON m.id = f.memory_id
-        WHERE home_memory_search MATCH ? AND m.user_id = ? AND m.agent_id = ? AND (m.expires_at IS NULL OR m.expires_at > ?)
-        ORDER BY rank, m.id LIMIT ?`)
+        .prepare(
+          "SELECT m.id FROM home_memory_search f JOIN home_memories m ON m.id = f.memory_id WHERE home_memory_search MATCH ? AND m.user_id = ? AND m.agent_id = ? AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY rank, m.id LIMIT ?",
+        )
         .all(
           nonCjkTerms.map(ftsTermExpression).join(" OR "),
           userId,
@@ -383,26 +387,17 @@ export function searchHomeMemories(
           now(),
           bound * 2,
         ) as Array<{ id: string }>;
-      for (const row of rows) ftsIds.push(row.id);
-    } catch {
-      // Fallback to direct term scan if FTS syntax is rejected.
-    }
+      for (const r of rows) ftsIds.push(r.id);
+    } catch {}
   }
-  const ftsRank = new Map(ftsIds.map((memoryId, index) => [memoryId, index]));
+  const ftsRank = new Map(ftsIds.map((mid, i) => [mid, i]));
   const anchors = extractLiteralAnchors(query);
-  const active = activeHomeMemories(userId, agentId).map(serializeHomeMemory);
-  return active
-    .filter(
-      (note) =>
-        !anchors.length ||
-        matchesLiteralAnchors(
-          `${note.title} ${note.scope} ${note.content} ${note.aliases.join(" ")}`,
-          anchors,
-        ),
-    )
+  return activeHomeMemories(userId, agentId)
+    .map(serializeHomeMemory)
+    .filter((n) => !anchors.length || matchesLiteralAnchors(noteSearchText(n), anchors))
     .map((note) => ({
       note,
-      matched: noteMatchedTermCount(note, terms),
+      matched: countMatchedTerms(noteSearchText(note), terms, false),
       rank: ftsRank.get(note.id) ?? 9999,
     }))
     .filter(({ matched }) => matched >= minMatches)
@@ -428,27 +423,25 @@ export function readHomeMemoryOverview(
     .select()
     .from(homeMemories)
     .where(owner(userId, agentId))
-    .orderBy(desc(homeMemories.pinned), desc(homeMemories.updatedAt), homeMemories.id)
-    .all();
-  rows.sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      Number(b.placement === "core") - Number(a.placement === "core") ||
-      b.updatedAt - a.updatedAt ||
-      a.id.localeCompare(b.id),
-  );
-  const core = coreHomeMemories(userId, agentId);
-  const normQuery = memoryIdentity(query);
-  const terms = normQuery ? homeMemoryQueryTerms(query) : [];
-  const minMatches = terms.length ? requiredTermMatches(terms) : 0;
+    .all()
+    .sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) ||
+        Number(b.placement === "core") - Number(a.placement === "core") ||
+        b.updatedAt - a.updatedAt ||
+        a.id.localeCompare(b.id),
+    );
+  const core = coreHomeMemories(userId, agentId),
+    coreSize = homeMemoryNotebookSize(core);
+  const normQuery = memoryIdentity(query),
+    terms = normQuery ? homeMemoryQueryTerms(query) : [],
+    minMatches = terms.length ? requiredTermMatches(terms) : 0;
   const matches = !normQuery
     ? rows
     : rows.filter(
-        (row) =>
-          memoryIdentity(
-            `${row.title} ${row.scope} ${row.content} ${row.aliases.join(" ")}`,
-          ).includes(normQuery) ||
-          (terms.length > 0 && noteMatchedTermCount(row, terms) >= minMatches),
+        (r) =>
+          memoryIdentity(noteSearchText(r)).includes(normQuery) ||
+          (terms.length > 0 && countMatchedTerms(noteSearchText(r), terms, false) >= minMatches),
       );
   return {
     mode: settings.mode,
@@ -460,9 +453,9 @@ export function readHomeMemoryOverview(
     memories: matches.slice(offset, offset + 50).map(serializeHomeMemory),
     sharedMemories: sharedAboutUserMemories(userId, agentId),
     total: matches.length,
-    coreIds: core.map((note) => note.id),
-    coreLines: homeMemoryNotebookSize(core).lines,
-    coreBytes: homeMemoryNotebookSize(core).bytes,
+    coreIds: core.map((n) => n.id),
+    coreLines: coreSize.lines,
+    coreBytes: coreSize.bytes,
     coreMaxLines: HOME_MEMORY_MAX_LINES,
     coreMaxBytes: HOME_MEMORY_MAX_BYTES,
     lastCaptureAt: settings.lastCaptureAt,
@@ -474,7 +467,7 @@ export function readHomeMemoryOverview(
   };
 }
 
-export function saveRevision(row: typeof homeMemories.$inferSelect) {
+export function saveRevision(row: MemoryRow) {
   const snapshot: HomeMemoryRevision = {
     revision: row.revision,
     content: row.content,
@@ -518,14 +511,11 @@ export function saveHomeMemory(
     aboutUser,
   );
   readHomeMemorySettings(userId, agentId);
-  rejectHomeMemorySecrets(
-    agentId,
-    `${value.title}\n${value.scope}\n${value.content}\n${value.aliases.join(" ")}\n${source?.quote ?? ""}`,
-  );
+  rejectHomeMemorySecrets(agentId, `${noteSearchText(value)}\n${source?.quote ?? ""}`);
   const existing = activeHomeMemories(userId, agentId).find(
-    (row) =>
-      memoryIdentity(row.content) === memoryIdentity(value.content) &&
-      memoryIdentity(row.scope) === memoryIdentity(value.scope),
+    (r) =>
+      memoryIdentity(r.content) === memoryIdentity(value.content) &&
+      memoryIdentity(r.scope) === memoryIdentity(value.scope),
   );
   if (existing) {
     if (
@@ -549,9 +539,9 @@ export function saveHomeMemory(
     return serializeHomeMemory(existing);
   }
   return db.transaction(() => {
-    const stamp = now();
-    const memoryId = id("memory");
-    const automatic = source?.origin === "automatic";
+    const stamp = now(),
+      memoryId = id("memory"),
+      automatic = source?.origin === "automatic";
     const placement = availablePlacement(
       userId,
       agentId,
@@ -580,9 +570,6 @@ export function saveHomeMemory(
     saveRevision(row);
     if (!automatic && placement === "core") reserveCoreContext(userId, agentId, memoryId);
     if (!automatic) allowHomeMemoryAgain(userId, agentId, row);
-    // An explicit save needs no invalidation: a pending batch that learns the same
-    // fact later already loses on slot dedupe, so discarding the queue would only
-    // throw away learning that has nothing to do with this note.
     return serializeHomeMemory(
       db.select().from(homeMemories).where(eq(homeMemories.id, memoryId)).get()!,
     );
@@ -598,18 +585,13 @@ export function editHomeMemory(
   const { expectedRevision, aboutUser, ...patch } = homeMemoryPatchSchema.parse(input);
   const row = requireMemory(userId, agentId, memoryId);
   if (expectedRevision !== row.revision)
-    throw new HomeError("This memory changed. Reload it before saving.", 409);
+    throw new HttpError("This memory changed. Reload it before saving.", 409);
   const value = { ...row, ...patch };
-  rejectHomeMemorySecrets(
-    agentId,
-    `${value.title}\n${value.scope}\n${value.content}\n${value.aliases.join(" ")}`,
-  );
+  rejectHomeMemorySecrets(agentId, noteSearchText(value));
   if (value.pinned && (value.expiresAt === null || value.expiresAt > now())) {
-    const pinned = activeHomeMemories(userId, agentId).filter(
-      (note) => note.pinned && note.id !== memoryId,
-    );
+    const pinned = activeHomeMemories(userId, agentId).filter((n) => n.pinned && n.id !== memoryId);
     if (!homeMemoryNotebookFits([...pinned, { ...value, revision: row.revision + 1 }]))
-      throw new HomeError(
+      throw new HttpError(
         "Pinned memory is limited to 200 lines / 24,000 bytes. Unpin or shorten a note first.",
         400,
       );
@@ -622,40 +604,26 @@ export function editHomeMemory(
       patch.title !== undefined ||
       patch.scope !== undefined ||
       patch.kind !== undefined;
-    const nextSlot =
+    const anyChanged =
+      contentChanged ||
+      patch.placement !== undefined ||
+      patch.pinned !== undefined ||
+      patch.aliases !== undefined ||
+      patch.expiresAt !== undefined ||
+      aboutUser !== undefined;
+    const slot =
       aboutUser !== undefined
         ? formatMemorySlot(
             row.slot || factIdentity(value.scope || value.content).slice(0, 80),
             aboutUser,
           )
         : row.slot;
-    const updated = db
-      .update(homeMemories)
-      .set({
-        ...patch,
-        slot: nextSlot,
-        revision: row.revision + 1,
-        updatedAt: now(),
-        ...(contentChanged
-          ? ({
-              origin: "manual",
-              sourceEventId: null,
-              sourceEntryId: null,
-              sourceQuote: null,
-            } as const)
-          : {}),
-        ...(patch.placement !== undefined ||
-        patch.pinned !== undefined ||
-        patch.aliases !== undefined ||
-        patch.expiresAt !== undefined ||
-        aboutUser !== undefined
-          ? { origin: "manual" as const }
-          : {}),
-      })
-      .where(eq(homeMemories.id, memoryId))
-      .returning()
-      .get()!;
-    saveRevision(updated);
+    const updated = commitMemoryUpdate(memoryId, row, {
+      ...patch,
+      slot,
+      ...(anyChanged ? { origin: "manual" as const } : {}),
+      ...(contentChanged ? { sourceEventId: null, sourceEntryId: null, sourceQuote: null } : {}),
+    });
     if (patch.content !== undefined) allowHomeMemoryAgain(userId, agentId, updated);
     if (updated.pinned || updated.placement === "core")
       reserveCoreContext(userId, agentId, updated.id);
@@ -666,6 +634,65 @@ export function editHomeMemory(
   });
 }
 
+function appendForgettingRules(
+  userId: string,
+  targetAgentId: string,
+  newRules: readonly HomeMemoryForgettingRule[],
+) {
+  if (!newRules.length) return;
+  const rules = new Map(
+    readHomeMemorySettings(userId, targetAgentId).forgotten.map((r) => [r.contentHash, r]),
+  );
+  for (const r of newRules) rules.set(r.contentHash, r);
+  patchSettings(userId, targetAgentId, { forgotten: [...rules.values()] });
+}
+
+async function commitForgetNotes(opts: {
+  userId: string;
+  agentId: string;
+  settings: ReturnType<typeof readHomeMemorySettings>;
+  notes: readonly MemoryRow[];
+  deleteAll?: boolean;
+  extraRule?: HomeMemoryForgettingRule;
+  preventLearning: boolean;
+  purgeIndex: boolean;
+}) {
+  const { userId, agentId, settings, notes, deleteAll, extraRule, preventLearning, purgeIndex } =
+    opts;
+  db.transaction(() => {
+    if (preventLearning) {
+      const byAgent = new Map<string, HomeMemoryForgettingRule[]>([
+        [agentId, notes.map(homeMemoryForgettingRule)],
+      ]);
+      for (const n of notes)
+        if (n.agentId !== agentId)
+          (byAgent.get(n.agentId) ?? (byAgent.set(n.agentId, []), byAgent.get(n.agentId)!)).push(
+            homeMemoryForgettingRule(n),
+          );
+      for (const [aid, list] of byAgent) {
+        if (extraRule) list.push(extraRule);
+        appendForgettingRules(userId, aid, list);
+      }
+    }
+    if (deleteAll) db.delete(homeMemories).where(owner(userId, agentId)).run();
+    else if (notes.length)
+      db.delete(homeMemories)
+        .where(
+          and(
+            eq(homeMemories.userId, userId),
+            inArray(
+              homeMemories.id,
+              notes.map((n) => n.id),
+            ),
+          ),
+        )
+        .run();
+    invalidateHomeCapture(userId, agentId);
+  });
+  if (purgeIndex && (settings.retrieval.enabled || settings.indexStatus))
+    await purgeHomeMemoryIndex(userId, agentId);
+}
+
 export async function forgetHomeMemory(
   userId: string,
   agentId: string,
@@ -674,7 +701,7 @@ export async function forgetHomeMemory(
   preventLearning = true,
 ) {
   const settings = readHomeMemorySettings(userId, agentId);
-  let targetNote: typeof homeMemories.$inferSelect | undefined;
+  let targetNote: MemoryRow | undefined;
   if (memoryId) {
     targetNote = db
       .select()
@@ -682,72 +709,36 @@ export async function forgetHomeMemory(
       .where(and(eq(homeMemories.userId, userId), eq(homeMemories.id, memoryId)))
       .get();
     if (!targetNote || (targetNote.agentId !== agentId && !isAboutUserSlot(targetNote.slot)))
-      throw new HomeError("Memory not found.", 404);
+      throw new HttpError("Memory not found.", 404);
     if (expectedRevision !== undefined && targetNote.revision !== expectedRevision)
-      throw new HomeError("This memory changed. Review it before forgetting.", 409);
+      throw new HttpError("This memory changed. Review it before forgetting.", 409);
   }
-  db.transaction(() => {
-    const notes = targetNote
-      ? [targetNote]
-      : db.select().from(homeMemories).where(owner(userId, agentId)).all();
-    const sharedIdentities = new Set(
-      notes
-        .filter((note) => isAboutUserSlot(note.slot))
-        .map((note) => factIdentity(note.content))
-        .filter(Boolean),
-    );
-    if (sharedIdentities.size) {
-      const otherShared = db
-        .select()
-        .from(homeMemories)
-        .where(and(eq(homeMemories.userId, userId), sql`${homeMemories.slot} LIKE 'about-user:%'`))
-        .all()
-        .filter((row) => sharedIdentities.has(factIdentity(row.content)));
-      for (const row of otherShared) {
-        if (!notes.some((item) => item.id === row.id)) notes.push(row);
-      }
-    }
-    if (preventLearning) {
-      const rules = new Map(settings.forgotten.map((rule) => [rule.contentHash, rule]));
-      for (const note of notes) {
-        const rule = homeMemoryForgettingRule(note);
-        rules.set(rule.contentHash, rule);
-      }
-      db.update(homeMemorySettings)
-        .set({ forgotten: [...rules.values()] })
-        .where(settingsOwner(userId, agentId))
-        .run();
-      for (const note of notes) {
-        if (note.agentId === agentId) continue;
-        const otherSettings = readHomeMemorySettings(userId, note.agentId);
-        const otherRules = new Map(otherSettings.forgotten.map((rule) => [rule.contentHash, rule]));
-        const rule = homeMemoryForgettingRule(note);
-        otherRules.set(rule.contentHash, rule);
-        db.update(homeMemorySettings)
-          .set({ forgotten: [...otherRules.values()] })
-          .where(settingsOwner(userId, note.agentId))
-          .run();
-      }
-    }
-    if (memoryId) {
-      db.delete(homeMemories)
-        .where(
-          and(
-            eq(homeMemories.userId, userId),
-            inArray(
-              homeMemories.id,
-              notes.map((note) => note.id),
-            ),
-          ),
-        )
-        .run();
-    } else {
-      db.delete(homeMemories).where(owner(userId, agentId)).run();
-    }
-    invalidateHomeCapture(userId, agentId);
+  const notes = targetNote
+    ? [targetNote]
+    : db.select().from(homeMemories).where(owner(userId, agentId)).all();
+  const sharedIds = new Set(
+    notes
+      .filter((n) => isAboutUserSlot(n.slot))
+      .map((n) => factIdentity(n.content))
+      .filter(Boolean),
+  );
+  if (sharedIds.size)
+    for (const r of db
+      .select()
+      .from(homeMemories)
+      .where(and(eq(homeMemories.userId, userId), sql`${homeMemories.slot} LIKE 'about-user:%'`))
+      .all())
+      if (sharedIds.has(factIdentity(r.content)) && !notes.some((i) => i.id === r.id))
+        notes.push(r);
+  await commitForgetNotes({
+    userId,
+    agentId,
+    settings,
+    notes,
+    deleteAll: !memoryId,
+    preventLearning,
+    purgeIndex: true,
   });
-  if (settings.retrieval.enabled || settings.indexStatus)
-    await purgeHomeMemoryIndex(userId, agentId);
 }
 
 export async function forgetHomeMemoryByQuery(
@@ -756,83 +747,33 @@ export async function forgetHomeMemoryByQuery(
   query: string,
   preventLearning = true,
 ) {
-  const settings = readHomeMemorySettings(userId, agentId);
-  const trimmed = query.trim();
-  if (!trimmed) throw new HomeError("Provide a phrase or keywords to forget.", 400);
+  const settings = readHomeMemorySettings(userId, agentId),
+    trimmed = query.trim();
+  if (!trimmed) throw new HttpError("Provide a phrase or keywords to forget.", 400);
   const active = activeHomeMemories(userId, agentId);
-  const phraseMatches = active.filter((note) =>
-    passageMatches(
-      `${note.title} ${note.scope} ${note.content} ${note.aliases.join(" ")}`,
-      trimmed,
-    ),
-  );
+  const phraseMatches = active.filter((n) => passageMatches(noteSearchText(n), trimmed));
   const matchedIds = new Set(
     (phraseMatches.length ? phraseMatches : searchHomeMemories(userId, agentId, trimmed, 50)).map(
-      (note) => note.id,
+      (n) => n.id,
     ),
   );
-  const matched = active.filter((note) => matchedIds.has(note.id));
-  const sharedMatches = db
-    .select()
-    .from(homeMemories)
-    .where(
-      and(
-        eq(homeMemories.userId, userId),
-        sql`${homeMemories.agentId} != ${agentId}`,
-        sql`${homeMemories.slot} LIKE 'about-user:%'`,
-        sql`(${homeMemories.expiresAt} IS NULL OR ${homeMemories.expiresAt} > ${now()})`,
-      ),
-    )
-    .all()
-    .filter((note) =>
-      passageMatches(
-        `${note.title} ${note.scope} ${note.content} ${note.aliases.join(" ")}`,
-        trimmed,
-      ),
-    );
-  const allMatched = [...matched, ...sharedMatches];
-  db.transaction(() => {
-    if (preventLearning) {
-      const rules = new Map(settings.forgotten.map((rule) => [rule.contentHash, rule]));
-      for (const note of allMatched) {
-        const rule = homeMemoryForgettingRule(note);
-        rules.set(rule.contentHash, rule);
-      }
-      const queryRule = homeMemoryForgettingRule({ content: trimmed, scope: "" });
-      if (queryRule.terms.length) rules.set(queryRule.contentHash, queryRule);
-      db.update(homeMemorySettings)
-        .set({ forgotten: [...rules.values()] })
-        .where(settingsOwner(userId, agentId))
-        .run();
-      for (const note of sharedMatches) {
-        const otherSettings = readHomeMemorySettings(userId, note.agentId);
-        const otherRules = new Map(otherSettings.forgotten.map((rule) => [rule.contentHash, rule]));
-        const rule = homeMemoryForgettingRule(note);
-        otherRules.set(rule.contentHash, rule);
-        if (queryRule.terms.length) otherRules.set(queryRule.contentHash, queryRule);
-        db.update(homeMemorySettings)
-          .set({ forgotten: [...otherRules.values()] })
-          .where(settingsOwner(userId, note.agentId))
-          .run();
-      }
-    }
-    if (allMatched.length) {
-      db.delete(homeMemories)
-        .where(
-          and(
-            eq(homeMemories.userId, userId),
-            inArray(
-              homeMemories.id,
-              allMatched.map((note) => note.id),
-            ),
-          ),
-        )
-        .run();
-    }
-    invalidateHomeCapture(userId, agentId);
+  const matched = active.filter((n) => matchedIds.has(n.id));
+  const allMatched = [
+    ...matched,
+    ...queryOtherSharedAboutUser(userId, agentId).filter((n) =>
+      passageMatches(noteSearchText(n), trimmed),
+    ),
+  ];
+  const queryRule = homeMemoryForgettingRule({ content: trimmed, scope: "" });
+  await commitForgetNotes({
+    userId,
+    agentId,
+    settings,
+    notes: allMatched,
+    extraRule: queryRule.terms.length ? queryRule : undefined,
+    preventLearning,
+    purgeIndex: matched.length > 0,
   });
-  if (matched.length && (settings.retrieval.enabled || settings.indexStatus))
-    await purgeHomeMemoryIndex(userId, agentId);
   return allMatched.length;
 }
 
@@ -845,7 +786,7 @@ export function homeMemoryHistory(userId: string, agentId: string, memoryId: str
     .orderBy(desc(homeMemoryRevisions.revision))
     .limit(20)
     .all()
-    .map((row) => row.snapshot);
+    .map((r) => r.snapshot);
 }
 
 export function restoreHomeMemory(
@@ -855,19 +796,17 @@ export function restoreHomeMemory(
   revision: number,
   expectedRevision: number,
 ) {
-  const previous = homeMemoryHistory(userId, agentId, memoryId).find(
-    (row) => row.revision === revision,
-  );
-  if (!previous) throw new HomeError("Revision not found.", 404);
+  const prev = homeMemoryHistory(userId, agentId, memoryId).find((r) => r.revision === revision);
+  if (!prev) throw new HttpError("Revision not found.", 404);
   return editHomeMemory(userId, agentId, memoryId, {
     expectedRevision,
-    content: previous.content,
-    title: previous.title ?? "",
-    scope: previous.scope,
-    kind: previous.kind,
-    placement: previous.placement ?? "topic",
-    aliases: previous.aliases ?? [],
-    expiresAt: previous.expiresAt,
+    content: prev.content,
+    title: prev.title ?? "",
+    scope: prev.scope,
+    kind: prev.kind,
+    placement: prev.placement ?? "topic",
+    aliases: prev.aliases ?? [],
+    expiresAt: prev.expiresAt,
   });
 }
 
@@ -875,107 +814,102 @@ export function invalidateHomeMemorySources(sessionId: string, entryIds: string[
   const rows = sqlite
     .prepare("SELECT user_id AS userId, agent_id AS agentId FROM agent_homes WHERE session_id = ?")
     .get(sessionId) as { userId: string; agentId: string } | undefined;
-  if (!rows) return;
+  if (!rows || !entryIds.length) return;
   db.transaction(() => {
-    if (entryIds.length) {
-      db.delete(homeMemories)
-        .where(
-          and(
-            owner(rows.userId, rows.agentId),
-            eq(homeMemories.origin, "automatic"),
-            inArray(homeMemories.sourceEntryId, entryIds),
-          ),
-        )
-        .run();
-      // Only the edited messages lose their pending capture. Everything else keeps
-      // learning; the commit step checks each event on its own.
-      db.update(homeMemoryCaptures)
-        .set({ status: "skipped" })
-        .where(inArray(homeMemoryCaptures.entryId, entryIds))
-        .run();
-    }
+    db.delete(homeMemories)
+      .where(
+        and(
+          owner(rows.userId, rows.agentId),
+          eq(homeMemories.origin, "automatic"),
+          inArray(homeMemories.sourceEntryId, entryIds),
+        ),
+      )
+      .run();
+    db.update(homeMemoryCaptures)
+      .set({ status: "skipped" })
+      .where(inArray(homeMemoryCaptures.entryId, entryIds))
+      .run();
   });
 }
 
-export function updateAutomaticHomeMemory(
+function updateAutomaticRow(
+  userId: string,
+  agentId: string,
+  memoryId: string,
+  expectedRevision: number,
+  requireAutomaticOrigin: boolean,
+  buildPatch: (row: MemoryRow) => Partial<typeof homeMemories.$inferInsert> | undefined,
+) {
+  const row = requireMemory(userId, agentId, memoryId);
+  if (
+    (requireAutomaticOrigin ? row.origin !== "automatic" : row.origin === "manual") ||
+    row.pinned ||
+    row.revision !== expectedRevision
+  )
+    return undefined;
+  const patch = buildPatch(row);
+  return patch ? serializeHomeMemory(commitMemoryUpdate(memoryId, row, patch)) : undefined;
+}
+
+export const updateAutomaticHomeMemory = (
   userId: string,
   agentId: string,
   memoryId: string,
   expectedRevision: number,
   input: HomeMemoryInput,
   source: { eventId: string | null; entryId: string | null; quote: string; slot: string },
-) {
-  const row = requireMemory(userId, agentId, memoryId);
-  if (row.origin === "manual" || row.pinned || row.revision !== expectedRevision) return undefined;
-  const { aboutUser, ...value } = homeMemoryInputSchema.parse(input);
-  const placement = availablePlacement(
-    userId,
-    agentId,
-    { ...value, id: memoryId, revision: row.revision + 1 },
-    true,
-  );
-  rejectHomeMemorySecrets(
-    agentId,
-    `${value.content}\n${value.scope}\n${value.aliases.join(" ")}\n${source.quote}`,
-  );
-  const nextSlot = formatMemorySlot(
-    source.slot,
-    aboutUser ?? (isAboutUserSlot(row.slot) ? true : undefined),
-  );
-  const updated = db
-    .update(homeMemories)
-    .set({
+) =>
+  updateAutomaticRow(userId, agentId, memoryId, expectedRevision, false, (row) => {
+    const { aboutUser, ...value } = homeMemoryInputSchema.parse(input);
+    const placement = availablePlacement(
+      userId,
+      agentId,
+      { ...value, id: memoryId, revision: row.revision + 1 },
+      true,
+    );
+    rejectHomeMemorySecrets(
+      agentId,
+      `${value.content}\n${value.scope}\n${value.aliases.join(" ")}\n${source.quote}`,
+    );
+    return {
       ...value,
       placement,
-      origin: "automatic",
+      origin: "automatic" as const,
       sourceEventId: source.eventId || null,
       sourceEntryId: source.entryId || null,
       sourceQuote: source.quote,
-      slot: nextSlot,
-      revision: row.revision + 1,
-      updatedAt: now(),
-    })
-    .where(eq(homeMemories.id, memoryId))
-    .returning()
-    .get()!;
-  saveRevision(updated);
-  return serializeHomeMemory(updated);
-}
+      slot: formatMemorySlot(
+        source.slot,
+        aboutUser ?? (isAboutUserSlot(row.slot) ? true : undefined),
+      ),
+    };
+  });
 
-export function placeAutomaticHomeMemory(
+export const placeAutomaticHomeMemory = (
   userId: string,
   agentId: string,
   memoryId: string,
   expectedRevision: number,
   placement: HomeMemory["placement"],
   metadata: { scope?: string; aliases?: string[] } = {},
-) {
-  const row = requireMemory(userId, agentId, memoryId);
-  if (row.origin !== "automatic" || row.pinned || row.revision !== expectedRevision)
-    return undefined;
-  const next = availablePlacement(
-    userId,
-    agentId,
-    { ...row, scope: metadata.scope ?? row.scope, revision: row.revision + 1, placement },
-    true,
-  );
-  if (
-    next === row.placement &&
-    (metadata.scope === undefined || metadata.scope === row.scope) &&
-    (metadata.aliases === undefined ||
-      JSON.stringify(metadata.aliases) === JSON.stringify(row.aliases))
-  )
-    return undefined;
-  rejectHomeMemorySecrets(
-    agentId,
-    `${metadata.scope ?? row.scope}\n${(metadata.aliases ?? row.aliases).join(" ")}`,
-  );
-  const updated = db
-    .update(homeMemories)
-    .set({ ...metadata, placement: next, revision: row.revision + 1, updatedAt: now() })
-    .where(eq(homeMemories.id, memoryId))
-    .returning()
-    .get()!;
-  saveRevision(updated);
-  return serializeHomeMemory(updated);
-}
+) =>
+  updateAutomaticRow(userId, agentId, memoryId, expectedRevision, true, (row) => {
+    const next = availablePlacement(
+      userId,
+      agentId,
+      { ...row, scope: metadata.scope ?? row.scope, revision: row.revision + 1, placement },
+      true,
+    );
+    if (
+      next === row.placement &&
+      (metadata.scope === undefined || metadata.scope === row.scope) &&
+      (metadata.aliases === undefined ||
+        JSON.stringify(metadata.aliases) === JSON.stringify(row.aliases))
+    )
+      return undefined;
+    rejectHomeMemorySecrets(
+      agentId,
+      `${metadata.scope ?? row.scope}\n${(metadata.aliases ?? row.aliases).join(" ")}`,
+    );
+    return { ...metadata, placement: next };
+  });

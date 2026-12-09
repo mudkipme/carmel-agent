@@ -1,17 +1,15 @@
-import { priorityLabel } from "@/lib/labels";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { PlusIcon, ArrowUpIcon, ArrowDownIcon, ListTodoIcon, SearchIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ListTodoIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { AgentConfig, Issue } from "@carmel-agent/shared";
-import { PageHeader } from "../form-primitives";
-import { Button } from "@/components/ui/button";
+import { IconBtn } from "@/components/chat/ui-kit";
+import { EmptyState, PageHeader } from "@/components/harness/form-primitives";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Empty, EmptyContent, EmptyMedia, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { cn, formatRelativeTime } from "@/lib/utils";
+import { useAsyncAction, useSearchParamPatch } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { showError } from "@/lib/errors";
 import {
@@ -20,18 +18,36 @@ import {
   readIssueFilter,
   type IssueFilter,
 } from "@/lib/issue-navigation";
+import { priorityLabel } from "@/lib/labels";
+import { cn, formatRelativeTime } from "@/lib/utils";
 import { ResourceError, ResourceLoading } from "../ResourceFeedback";
 import { describeIssue, issueGroup, sortIssues } from "./issue-state";
 
 const issueTabs: Array<{
   value: IssueFilter;
   label: string;
+  empty: string;
   groups: Array<ReturnType<typeof issueGroup>>;
 }> = [
-  { value: "queue", label: /*i18n*/ "Queue", groups: ["Working", "Queued"] },
-  { value: "attention", label: /*i18n*/ "Needs you", groups: ["Needs you"] },
-  { value: "backlog", label: /*i18n*/ "Backlog", groups: ["Backlog"] },
-  { value: "done", label: /*i18n*/ "Done", groups: ["Done"] },
+  {
+    value: "queue",
+    label: /*i18n*/ "Queue",
+    empty: /*i18n*/ "No queued work",
+    groups: ["Working", "Queued"],
+  },
+  {
+    value: "attention",
+    label: /*i18n*/ "Needs you",
+    empty: /*i18n*/ "Nothing needs your attention",
+    groups: ["Needs you"],
+  },
+  {
+    value: "backlog",
+    label: /*i18n*/ "Backlog",
+    empty: /*i18n*/ "Backlog is empty",
+    groups: ["Backlog"],
+  },
+  { value: "done", label: /*i18n*/ "Done", empty: /*i18n*/ "No completed tasks", groups: ["Done"] },
 ];
 
 export function TasksOverview({
@@ -48,40 +64,32 @@ export function TasksOverview({
   onRefresh: () => Promise<unknown>;
 }) {
   const { i18n } = useLingui();
-  const [params, setParams] = useSearchParams();
+  const [params, patchParams] = useSearchParamPatch();
   const filter = readIssueFilter(params);
   const query = params.get("q") ?? "";
   const listSearch = issueListSearch(params);
-  const updateParams = (name: string, value: string, replace = false) => {
-    // BrowserRouter writes history before its next render. Use that current
-    // URL so fast typing cannot overwrite a just-selected tab with stale params.
-    const next = new URLSearchParams(window.location.search);
-    if (!value || (name === "filter" && value === "queue")) next.delete(name);
-    else next.set(name, value);
-    setParams(next, { replace });
-  };
-  const [busy, setBusy] = useState(false);
-  const groupForFilter = issueTabs.find((tab) => tab.value === filter)?.groups ?? [];
+  const moveAction = useAsyncAction();
+  const activeTab = issueTabs.find((tab) => tab.value === filter)!;
   const filtered = issues
     .filter(
-      (issue) =>
-        groupForFilter.includes(issueGroup(issue)) &&
-        `${issue.title} ${issue.description}`.toLowerCase().includes(query.toLowerCase()),
+      (i) =>
+        activeTab.groups.includes(issueGroup(i)) &&
+        `${i.title} ${i.description}`.toLowerCase().includes(query.toLowerCase()),
     )
     .sort(sortIssues);
-  const queue = issues.filter((issue) => issue.status === "queued").sort(sortIssues);
-  const attentionCount = issues.filter((issue) => issueGroup(issue) === "Needs you").length;
-  const move = async (issueId: string, direction: "up" | "down") => {
-    setBusy(true);
-    try {
-      await api.moveQueuedIssue(agent.id, issueId, direction);
-      await onRefresh();
-    } catch (error) {
-      showError(i18n._("Unable to reorder queue"), error);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const queue = issues.filter((i) => i.status === "queued").sort(sortIssues);
+  const attentionCount = issues.filter((i) => issueGroup(i) === "Needs you").length;
+
+  const move = (issueId: string, direction: "up" | "down") =>
+    void moveAction.run(async () => {
+      try {
+        await api.moveQueuedIssue(agent.id, issueId, direction);
+        await onRefresh();
+      } catch (err) {
+        showError(i18n._("Unable to reorder queue"), err);
+      }
+    });
+
   const rows = filtered.length ? (
     <div className="overflow-hidden rounded-lg border bg-card">
       {filtered.map((issue) => {
@@ -111,24 +119,18 @@ export function TasksOverview({
             </Link>
             {issue.status === "queued" ? (
               <div className="flex shrink-0 flex-col gap-1 pr-3">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={i18n._("Move {title} up", { title: issue.title })}
-                  disabled={busy || queue[0]?.id === issue.id}
-                  onClick={() => void move(issue.id, "up")}
-                >
-                  <ArrowUpIcon />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={i18n._("Move {title} down", { title: issue.title })}
-                  disabled={busy || queue.at(-1)?.id === issue.id}
-                  onClick={() => void move(issue.id, "down")}
-                >
-                  <ArrowDownIcon />
-                </Button>
+                <IconBtn
+                  icon={ArrowUpIcon}
+                  label={i18n._("Move {title} up", { title: issue.title })}
+                  disabled={moveAction.busy || queue[0]?.id === issue.id}
+                  onClick={() => move(issue.id, "up")}
+                />
+                <IconBtn
+                  icon={ArrowDownIcon}
+                  label={i18n._("Move {title} down", { title: issue.title })}
+                  disabled={moveAction.busy || queue.at(-1)?.id === issue.id}
+                  onClick={() => move(issue.id, "down")}
+                />
               </div>
             ) : null}
           </div>
@@ -136,38 +138,27 @@ export function TasksOverview({
       })}
     </div>
   ) : (
-    <Empty className="min-h-48 border">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">{query ? <SearchIcon /> : <ListTodoIcon />}</EmptyMedia>
-        <EmptyTitle>
-          {query
-            ? i18n._("No matching tasks")
-            : filter === "attention"
-              ? i18n._("Nothing needs your attention")
-              : filter === "queue"
-                ? i18n._("No queued work")
-                : filter === "backlog"
-                  ? i18n._("Backlog is empty")
-                  : i18n._("No completed tasks")}
-        </EmptyTitle>
-      </EmptyHeader>
-      {!query && filter === "queue" && attentionCount > 0 ? (
-        <EmptyContent>
-          <Button variant="outline" size="sm" onClick={() => updateParams("filter", "attention")}>
+    <EmptyState
+      className="min-h-48 border"
+      icon={query ? <SearchIcon /> : <ListTodoIcon />}
+      title={query ? i18n._("No matching tasks") : i18n._(activeTab.empty)}
+      action={
+        !query && filter === "queue" && attentionCount > 0 ? (
+          <Button variant="outline" size="sm" onClick={() => patchParams({ filter: "attention" })}>
             {i18n._("{count, plural, one {# task needs you} other {# tasks need you}}", {
               count: attentionCount,
             })}
           </Button>
-        </EmptyContent>
-      ) : null}
-    </Empty>
+        ) : undefined
+      }
+    />
   );
+
   return (
     <div className="h-full overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex max-w-5xl flex-col gap-4">
         <PageHeader
           title={i18n._("Tasks")}
-
           icon={ListTodoIcon}
           actions={
             <Button asChild>
@@ -180,13 +171,13 @@ export function TasksOverview({
         />
         <Tabs
           value={filter}
-          onValueChange={(value) => updateParams("filter", value)}
+          onValueChange={(v) => patchParams({ filter: v === "queue" ? null : v })}
           className="flex flex-col gap-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TabsList className="w-full sm:w-auto">
               {issueTabs.map(({ value, label, groups }) => {
-                const count = issues.filter((issue) => groups.includes(issueGroup(issue))).length;
+                const count = issues.filter((i) => groups.includes(issueGroup(i))).length;
                 return (
                   <TabsTrigger key={value} value={value} aria-label={i18n._(label)}>
                     {i18n._(label)}
@@ -215,7 +206,7 @@ export function TasksOverview({
                 aria-label={i18n._("Search tasks")}
                 placeholder={i18n._("Search tasks…")}
                 value={query}
-                onChange={(e) => updateParams("q", e.target.value, true)}
+                onChange={(e) => patchParams({ q: e.target.value || null }, true)}
               />
             </div>
           </div>

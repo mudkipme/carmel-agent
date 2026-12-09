@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { prepareBrowserProfileScript } from "./browser-profile.ts";
+import { prepareBrowserProfileScript } from "./environment.ts";
 
 test("fresh sandbox preparation removes stale singleton links without touching profile data or link targets", () => {
   const dir = mkdtempSync(join(tmpdir(), "browser-profile-"));

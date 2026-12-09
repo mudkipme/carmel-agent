@@ -67,24 +67,15 @@ export type PromptOutcome =
 
 export type PendingMessage = { message: ReferenceMessage; eventId?: string };
 
-export type TranscriptState = {
-  messages: AgentMessage[];
+export type TranscriptState = Omit<
+  AgentSnapshot,
+  "isStreaming" | "connection" | "loadedEarlier" | "historyOnly" | "nestedTools"
+> & {
   pendingMessages: PendingMessage[];
-  messageEntryIds: string[];
   loadedEarlier: boolean;
-  olderCursor?: string;
   historyOnly: boolean;
   live?: RunProgress["live"];
-  streamingMessage?: AgentMessage;
-  pendingToolCalls: Set<string>;
   nestedTools: readonly NestedToolSlot[];
-  queuedInputs: QueuedInputItem[];
-  hasPendingWork: boolean;
-  userRequests: UserRequest[];
-  model: Model<Api>;
-  thinkingLevel: ThinkingLevel;
-  errorMessage?: string;
-  contextPressure?: ContextPressure;
   replaceNextUserMessage: boolean;
 };
 
@@ -123,29 +114,17 @@ export function buildAgentSnapshot(
   isStreaming: boolean,
   reconnectError?: string,
 ): AgentSnapshot {
+  const { pendingMessages, live: _live, replaceNextUserMessage: _r, ...rest } = state;
   return {
-    messages: state.pendingMessages.length
-      ? [...state.messages, ...state.pendingMessages.map((pending) => pending.message)]
+    ...rest,
+    messages: pendingMessages.length
+      ? [...state.messages, ...pendingMessages.map((pending) => pending.message)]
       : state.messages,
-    messageEntryIds: state.messageEntryIds,
-    olderCursor: state.olderCursor,
-    loadedEarlier: state.loadedEarlier,
-    historyOnly: state.historyOnly,
-    streamingMessage: state.streamingMessage,
-    pendingToolCalls: state.pendingToolCalls,
-    nestedTools: state.nestedTools,
-    queuedInputs: state.queuedInputs,
     isStreaming,
-    hasPendingWork: state.hasPendingWork,
     connection:
       reconnectError === undefined
         ? { status: "connected" }
         : { status: "reconnecting", message: reconnectError },
-    userRequests: state.userRequests,
-    model: state.model,
-    thinkingLevel: state.thinkingLevel,
-    errorMessage: state.errorMessage,
-    contextPressure: state.contextPressure,
   };
 }
 

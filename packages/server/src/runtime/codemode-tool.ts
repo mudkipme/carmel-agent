@@ -17,7 +17,6 @@ export type CodemodeHooks = {
   maxCalls?: number;
 };
 
-/** Native execution plus Carmel's resource/admission policy; no result or progress adapter. */
 export function createCarmelCodemode(hooks: CodemodeHooks = {}): Extension {
   const extension = nativeCodemode({ sandbox: new CodemodeSandbox(), models: false });
   const tool = extension.tools![0]!;
@@ -53,19 +52,17 @@ export function createCarmelCodemode(hooks: CodemodeHooks = {}): Extension {
             },
             context,
           );
-          const agent = await api.agent(context);
-          const tools = new Map(agent.callable.map((tool) => [tool.name, tool]));
+          const tools = new Map((await api.agent(context)).callable.map((t) => [t.name, t]));
           let calls =
             (await api.snapshot(LiveDoc, api.conversationId, context))?.nestedTools?.filter(
-              (call) => call.parentTaskId === api.taskId,
+              (c) => c.parentTaskId === api.taskId,
             ).length ?? 0;
           let barrier: Promise<unknown> = Promise.resolve();
           const pending = new Set<Promise<unknown>>();
           let ended = false;
           const executeTool = ((name, args, callContext, options) => {
             const sequential = tools.get(name)?.executionMode === "sequential";
-            const before = sequential ? Promise.allSettled(pending) : barrier;
-            const call = before.then(async () => {
+            const call = (sequential ? Promise.allSettled(pending) : barrier).then(async () => {
               signal.throwIfAborted();
               if (ended) throw new Error("The script has ended.");
               const existing =
@@ -73,24 +70,19 @@ export function createCarmelCodemode(hooks: CodemodeHooks = {}): Extension {
                 (await api.snapshot(NestedCallDoc, api.taskId, options.key, callContext));
               if (!existing && ++calls > limits.maxCalls)
                 throw new Error("Codemode nested tool call limit reached.");
-              return options?.wait === false
-                ? api.executeTool(name, args, callContext, options)
-                : api.executeTool(name, args, callContext, options);
+              return api.executeTool(name, args, callContext, options as never);
             });
             pending.add(call);
             if (sequential) barrier = call.catch(() => {});
-            void call.then(
-              () => pending.delete(call),
-              () => pending.delete(call),
-            );
+            const done = () => pending.delete(call);
+            void call.then(done, done);
             return call;
           }) as ToolExecutionApi["executeTool"];
-          // close() settles after requesting worker shutdown. Wait for the actual exit so an
-          // aborted script cannot leave a worker running into the next call.
+
           let workerExited = Promise.resolve();
           const sandbox = new CodemodeSandbox({
             memoryLimitBytes: 64 * 1024 * 1024,
-            onWorkerStarted(exited) {
+            onWorkerStarted: (exited) => {
               workerExited = exited;
             },
           });

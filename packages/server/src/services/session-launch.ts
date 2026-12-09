@@ -1,13 +1,9 @@
 import { toSessionRow, type AgentThinkingLevel } from "@carmel-agent/shared";
-import { eq } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { agents, sessions } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import type { AgentRunInput } from "../runtime/agent-runtime.ts";
 import { resolveRunModel } from "./model-context.ts";
-
-type SessionRecord = typeof sessions.$inferSelect;
-type AgentRecord = typeof agents.$inferSelect;
 
 export type NewSession = {
   userId: string;
@@ -18,35 +14,21 @@ export type NewSession = {
   taskId?: string;
   issueId?: string;
 };
-
-/** Insert an empty session. Its Pi storage is provisioned on first open. */
-export function insertSession(fields: NewSession): SessionRecord {
-  const timestamp = now();
-  const sessionId = id("session");
-  db.insert(sessions)
-    .values(
-      toSessionRow({
-        ...fields,
-        id: sessionId,
-        revision: 0,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      }),
-    )
-    .run();
-  return db.select().from(sessions).where(eq(sessions.id, sessionId)).get()!;
-}
-
 export type PreparedSessionRun = Omit<AgentRunInput, "promptInput" | "sessionAddons">;
 
-/**
- * Resolve a run's model, then create the session it runs in.
- *
- * In that order, so a run that cannot start never leaves an empty session
- * behind. An unset model or thinking level falls back to the agent's default.
- */
+export function insertSession(fields: NewSession): typeof sessions.$inferSelect {
+  const ts = now();
+  return db
+    .insert(sessions)
+    .values(
+      toSessionRow({ ...fields, id: id("session"), revision: 0, createdAt: ts, updatedAt: ts }),
+    )
+    .returning()
+    .get()!;
+}
+
 export async function prepareSessionRun(options: {
-  agent: AgentRecord;
+  agent: typeof agents.$inferSelect;
   userId: string;
   modelRefId?: string;
   thinkingLevel?: AgentThinkingLevel;

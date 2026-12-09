@@ -1,51 +1,97 @@
-import { assertReceiverAccess, cancelSourceCollaborations } from "../collaborations/access.ts";
-import { collaborations, issues, issueAttempts, issueNotes, sessions } from "../db/schema.ts";
-import { imOutbox, imIntegrations } from "../db/im-schema.ts";
-import { gte, and, asc, desc, eq } from "drizzle-orm";
-import { publishHomeEvent } from "../services/home-events.ts";
+import { z } from "zod";
+import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { InboxDoc, type SubmissionId } from "@earendil-works/pi-durable";
-import { BACKGROUND_CONTEXT } from "../effectors/pi-durable/index.ts";
 import type {
+  AgentRunResult,
   Issue,
   IssueCreateCommand,
   IssueDetail,
   IssuePatchCommand,
   IssueRunCommand,
   IssueVerdict,
-  AgentRunResult,
 } from "@carmel-agent/shared";
+import { assertReceiverAccess, cancelSourceCollaborations } from "../collaborations/access.ts";
 import { db } from "../db/index.ts";
+import { imIntegrations, imOutbox } from "../db/im-schema.ts";
+import { collaborations, issueAttempts, issueNotes, issues, sessions } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
-import { errorMessage } from "../errors.ts";
-import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
+import { BACKGROUND_CONTEXT } from "../effectors/pi-durable/index.ts";
+import { HttpError, errorMessage } from "../errors.ts";
 import {
   startDetachedAgentRun,
   steerAgentRun,
   type SessionRunAddons,
 } from "../runtime/agent-runtime.ts";
+import { readHelpers } from "../runtime/helpers.ts";
 import {
   abortAgentRun,
   getActiveAgentRunForSessionId,
   onRunFinished,
 } from "../runtime/run-stream.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { publishHomeEvent } from "../services/home-events.ts";
 import { NO_PROVIDER_AUTH_MESSAGE, resolveRunModel } from "../services/model-context.ts";
 import { deletePiSession, withPiSession } from "../services/pi-session-storage.ts";
-import { readHelpers } from "../runtime/helpers.ts";
 import { insertSession } from "../services/session-launch.ts";
+import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import { captureIssueWorkspace, compareIssueWorkspace } from "./results.ts";
 
 type IssueRecord = typeof issues.$inferSelect;
-export class IssueError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 | 409,
-  ) {
-    super(message);
+const reportTaskSchema = z
+  .object({
+    state: z.enum(["done", "needs_input", "blocked", "waiting"]),
+    summary: z.string().trim().min(1),
+    evidence: z
+      .string()
+      .describe("Checks performed, results, artifacts, and any remaining uncertainty."),
+  })
+  .strict();
+
+const VERDICT_OUTCOME: Record<IssueVerdict, { status: IssueRecord["status"]; label: string }> = {
+  done: { status: "in_review", label: "Ready for review" },
+  waiting: { status: "waiting", label: "Waiting for agent" },
+  needs_input: { status: "needs_input", label: "Needs input" },
+  blocked: { status: "blocked", label: "Blocked" },
+};
+
+const patchIssue = (issueId: string, patch: Partial<typeof issues.$inferInsert>) =>
+  db.update(issues).set(patch).where(eq(issues.id, issueId)).run();
+const patchAttempt = (attemptId: string, patch: Partial<typeof issueAttempts.$inferInsert>) =>
+  db.update(issueAttempts).set(patch).where(eq(issueAttempts.id, attemptId)).run();
+const queuedNotes = (issueId: string) =>
+  db
+    .select()
+    .from(issueNotes)
+    .where(and(eq(issueNotes.issueId, issueId), eq(issueNotes.delivery, "queued")))
+    .all();
+const closed = (issue: IssueRecord) => issue.status === "done" || issue.status === "cancelled";
+
+function mutateIssue(
+  userId: string,
+  agentId: string,
+  issueId: string,
+  mutate: (current: IssueRecord) => {
+    patch?: Partial<typeof issues.$inferInsert>;
+    event?: string;
+    eventKind?: "note" | "action" | "result";
+    after?: () => void;
+  },
+  idle = false,
+): IssueDetail {
+  const current = readIssue(userId, agentId, issueId);
+  if (idle) requireIdle(current);
+  const { patch, event, eventKind, after } = mutate(current);
+  db.transaction(() => {
+    if (patch) patchIssue(issueId, { ...patch, updatedAt: now() });
+    if (!after && event) addEvent(issueId, event, eventKind);
+  });
+  if (after) {
+    after();
+    if (event) addEvent(issueId, event, eventKind);
   }
+  return readIssueView(userId, agentId, issueId);
 }
 
-// Agent ownership is permanent. Sharing tooling never shares a user's issues.
 export function readIssues(userId: string, agentId: string): Issue[] {
   assertAgentVisible(userId, agentId);
   return db
@@ -56,16 +102,18 @@ export function readIssues(userId: string, agentId: string): Issue[] {
     .all()
     .map(serializeIssue);
 }
+
 export function readIssue(userId: string, agentId: string, issueId: string): IssueRecord {
   assertAgentVisible(userId, agentId);
   const row = db.select().from(issues).where(eq(issues.id, issueId)).get();
   if (!row || row.agentId !== agentId || row.userId !== userId)
-    throw new IssueError("Issue not found.", 404);
+    throw new HttpError("Issue not found.", 404);
   return row;
 }
+
 export function readIssueView(userId: string, agentId: string, issueId: string): IssueDetail {
-  const issue = readIssue(userId, agentId, issueId);
-  const canReadFiles = assertAgentVisible(userId, agentId).permissions.read;
+  const issue = readIssue(userId, agentId, issueId),
+    canReadFiles = assertAgentVisible(userId, agentId).permissions.read;
   return {
     ...serializeIssue(issue),
     attempts: db
@@ -74,14 +122,14 @@ export function readIssueView(userId: string, agentId: string, issueId: string):
       .where(eq(issueAttempts.issueId, issueId))
       .orderBy(desc(issueAttempts.createdAt))
       .all()
-      .map((attempt) =>
-        canReadFiles || !attempt.snapshot
-          ? attempt
+      .map((a) =>
+        canReadFiles || !a.snapshot
+          ? a
           : {
-              ...attempt,
+              ...a,
               snapshot: {
                 files: [],
-                capturedAt: attempt.snapshot.capturedAt,
+                capturedAt: a.snapshot.capturedAt,
                 warning: "File review requires the agent's read permission.",
               },
             },
@@ -94,48 +142,43 @@ export function readIssueView(userId: string, agentId: string, issueId: string):
       .all(),
   };
 }
+
 export function createIssue(
   userId: string,
   agentId: string,
   draft: IssueCreateCommand,
 ): IssueDetail {
   assertAgentVisible(userId, agentId);
-  const issueId = id("issue");
-  // Legacy session_id is NOT NULL. Empty means no attempt yet; public API omits it.
+  const issueId = id("issue"),
+    { queue, status, ...fields } = draft,
+    timestamp = now();
   db.insert(issues)
     .values({
-      title: draft.title,
-      notifyPlatform: draft.notifyPlatform,
-      description: draft.description,
-      criteria: draft.criteria,
-      priority: draft.priority,
+      ...fields,
       id: issueId,
       agentId,
       userId,
       sessionId: "",
-      status: draft.status ?? "backlog",
-      createdAt: now(),
-      updatedAt: now(),
+      status: status ?? "backlog",
+      createdAt: timestamp,
+      updatedAt: timestamp,
     })
     .run();
   addEvent(issueId, "Issue created.");
-  if (draft.queue) {
+  if (queue) {
     enqueueIssue(userId, agentId, issueId, {});
     wakeQueue(agentId);
   }
   return readIssueView(userId, agentId, issueId);
 }
-export function addIssueNote(
+
+export const addIssueNote = (
   userId: string,
   agentId: string,
   issueId: string,
   body: string,
-): IssueDetail {
-  readIssue(userId, agentId, issueId);
-  addEvent(issueId, body, "note");
-  db.update(issues).set({ updatedAt: now() }).where(eq(issues.id, issueId)).run();
-  return readIssueView(userId, agentId, issueId);
-}
+): IssueDetail =>
+  mutateIssue(userId, agentId, issueId, () => ({ patch: {}, event: body, eventKind: "note" }));
 
 const launching = new Set<string>();
 let queueEnabled = true;
@@ -158,47 +201,47 @@ export function startIssueQueue() {
     },
   });
 }
-export async function drainIssueResults() {
+
+export const drainIssueResults = async () => {
   await Promise.allSettled(settling.values());
-}
+};
 export function stopIssueQueue() {
   queueEnabled = false;
   queueLoop?.stop();
   queueLoop = undefined;
 }
-function wakeQueue(agentId: string) {
-  if (!queueEnabled) return;
-  setImmediate(() => {
-    if (queueEnabled) void pumpIssueQueue(agentId).catch(() => undefined);
-  });
-}
+const wakeQueue = (agentId: string) => {
+  if (queueEnabled)
+    setImmediate(() => {
+      if (queueEnabled) void pumpIssueQueue(agentId).catch(() => undefined);
+    });
+};
+
 function enqueueIssue(userId: string, agentId: string, issueId: string, command: IssueRunCommand) {
   const current = readIssue(userId, agentId, issueId);
   requireIdle(current);
-  if (closed(current)) throw new IssueError("Reopen the task before queueing work.", 409);
-  if (current.status === "queued") throw new IssueError("This issue is already queued.", 409);
+  if (closed(current)) throw new HttpError("Reopen the task before queueing work.", 409);
+  if (current.status === "queued") throw new HttpError("This issue is already queued.", 409);
   if (["in_review", "needs_input"].includes(current.status) && !command.instructions?.trim())
-    throw new IssueError("Provide feedback or an answer before starting another run.", 400);
+    throw new HttpError("Provide feedback or an answer before starting another run.", 400);
   const last = db
     .select()
     .from(issues)
     .where(eq(issues.agentId, agentId))
     .orderBy(desc(issues.queuePosition))
     .get();
-  db.update(issues)
-    .set({
-      status: "queued",
-      queuePosition: (last?.queuePosition ?? 0) + 1,
-      queuedCommand: command,
-      updatedAt: now(),
-    })
-    .where(eq(issues.id, issueId))
-    .run();
+  patchIssue(issueId, {
+    status: "queued",
+    queuePosition: (last?.queuePosition ?? 0) + 1,
+    queuedCommand: command,
+    updatedAt: now(),
+  });
   addEvent(
     issueId,
     command.instructions ? `Queued instructions:\n${command.instructions}` : "Queued work.",
   );
 }
+
 export async function runIssue(
   userId: string,
   agentId: string,
@@ -209,22 +252,22 @@ export async function runIssue(
   try {
     await pumpIssueQueue(agentId);
   } catch (error) {
-    // A failure in an older queued job must not reject admission of this one.
     if (readIssue(userId, agentId, issueId).status !== "queued") throw error;
   }
   return readIssueView(userId, agentId, issueId);
 }
 
-/** One claim across all owners of a shared agent. Admission precedes every async step. */
 export async function pumpIssueQueue(agentId: string) {
   if (!queueEnabled || launching.has(agentId)) return;
-  const active = db
-    .select({ id: issueAttempts.id })
-    .from(issueAttempts)
-    .innerJoin(issues, eq(issues.id, issueAttempts.issueId))
-    .where(and(eq(issues.agentId, agentId), eq(issueAttempts.outcome, "running")))
-    .get();
-  if (active) return;
+  if (
+    db
+      .select({ id: issueAttempts.id })
+      .from(issueAttempts)
+      .innerJoin(issues, eq(issues.id, issueAttempts.issueId))
+      .where(and(eq(issues.agentId, agentId), eq(issueAttempts.outcome, "running")))
+      .get()
+  )
+    return;
   const current = db
     .select()
     .from(issues)
@@ -233,10 +276,10 @@ export async function pumpIssueQueue(agentId: string) {
     .get();
   if (!current) return;
   launching.add(agentId);
-  const { userId, id: issueId } = current;
-  const command = current.queuedCommand ?? {};
-  const attemptId = id("attempt");
-  const brief = issuePrompt(current);
+  const { userId, id: issueId } = current,
+    command = current.queuedCommand ?? {},
+    attemptId = id("attempt"),
+    brief = issuePrompt(current);
   db.transaction(() => {
     db.insert(issueAttempts)
       .values({
@@ -248,19 +291,16 @@ export async function pumpIssueQueue(agentId: string) {
         createdAt: now(),
       })
       .run();
-    db.update(issues)
-      .set({
-        status: "in_progress",
-        queuePosition: null,
-        queuedCommand: null,
-        verdict: null,
-        verdictSummary: null,
-        lastRunOutcome: null,
-        lastRunDetail: null,
-        updatedAt: now(),
-      })
-      .where(eq(issues.id, issueId))
-      .run();
+    patchIssue(issueId, {
+      status: "in_progress",
+      queuePosition: null,
+      queuedCommand: null,
+      verdict: null,
+      verdictSummary: null,
+      lastRunOutcome: null,
+      lastRunDetail: null,
+      updatedAt: now(),
+    });
     addEvent(issueId, command.fresh ? "Started work in a fresh conversation." : "Started work.");
   });
   try {
@@ -283,7 +323,7 @@ export async function pumpIssueQueue(agentId: string) {
     checkClaim();
     const currentAgent = assertAgentVisible(userId, agentId);
     if (!model.ok)
-      throw new IssueError(
+      throw new HttpError(
         model.reason === "not_found" ? "Model not found." : NO_PROVIDER_AUTH_MESSAGE,
         400,
       );
@@ -300,11 +340,8 @@ export async function pumpIssueQueue(agentId: string) {
         issueId,
         title: current.title,
       });
-    db.update(issueAttempts)
-      .set({ sessionId: session.id })
-      .where(eq(issueAttempts.id, attemptId))
-      .run();
-    db.update(issues).set({ sessionId: session.id }).where(eq(issues.id, issueId)).run();
+    patchAttempt(attemptId, { sessionId: session.id });
+    patchIssue(issueId, { sessionId: session.id });
     if (current.collaborationId)
       db.update(sessions)
         .set({ collaborationId: current.collaborationId })
@@ -321,23 +358,16 @@ export async function pumpIssueQueue(agentId: string) {
       sessionAddons: issueRunAddons(issueId, attemptId, brief),
     });
     onRunFinished(run, (result) => {
-      // Keep the claim until the immutable result has been saved; the next job cannot overwrite it.
       const settlement = (async () => {
-        const snapshot = compareIssueWorkspace(baseline, await captureIssueWorkspace(currentAgent));
-        db.update(issueAttempts).set({ snapshot }).where(eq(issueAttempts.id, attemptId)).run();
+        patchAttempt(attemptId, {
+          snapshot: compareIssueWorkspace(baseline, await captureIssueWorkspace(currentAgent)),
+        });
       })()
-        .catch(() => {
-          db.update(issueAttempts)
-            .set({
-              snapshot: {
-                files: [],
-                capturedAt: now(),
-                warning: "File capture failed.",
-              },
-            })
-            .where(eq(issueAttempts.id, attemptId))
-            .run();
-        })
+        .catch(() =>
+          patchAttempt(attemptId, {
+            snapshot: { files: [], capturedAt: now(), warning: "File capture failed." },
+          }),
+        )
         .finally(() => {
           finishIssueAttempt(attemptId, result);
           settling.delete(attemptId);
@@ -355,36 +385,30 @@ export async function pumpIssueQueue(agentId: string) {
     wakeQueue(agentId);
   }
   function checkClaim() {
-    if (!queueEnabled) throw new IssueError("The server stopped before this run could start.", 409);
+    if (!queueEnabled) throw new HttpError("The server stopped before this run could start.", 409);
     const attempt = db.select().from(issueAttempts).where(eq(issueAttempts.id, attemptId)).get();
     if (!attempt || attempt.outcome !== "running")
-      throw new IssueError("This attempt was stopped before it started.", 409);
+      throw new HttpError("This attempt was stopped before it started.", 409);
     readIssue(userId, agentId, issueId);
   }
 }
 
-export function removeIssueFromQueue(
+export const removeIssueFromQueue = (
   userId: string,
   agentId: string,
   issueId: string,
-): IssueDetail {
-  const current = readIssue(userId, agentId, issueId);
-  if (current.status !== "queued")
-    throw new IssueError("Only queued work can be removed from the queue.", 409);
-  if (current.queuedCommand?.instructions)
-    addEvent(issueId, current.queuedCommand.instructions, "note");
-  db.update(issues)
-    .set({
-      status: "backlog",
-      queuePosition: null,
-      queuedCommand: null,
-      updatedAt: now(),
-    })
-    .where(eq(issues.id, issueId))
-    .run();
-  addEvent(issueId, "Removed from the queue. Instructions remain in the discussion.");
-  return readIssueView(userId, agentId, issueId);
-}
+): IssueDetail =>
+  mutateIssue(userId, agentId, issueId, (current) => {
+    if (current.status !== "queued")
+      throw new HttpError("Only queued work can be removed from the queue.", 409);
+    if (current.queuedCommand?.instructions)
+      addEvent(issueId, current.queuedCommand.instructions, "note");
+    return {
+      patch: { status: "backlog", queuePosition: null, queuedCommand: null },
+      event: "Removed from the queue. Instructions remain in the discussion.",
+    };
+  });
+
 export function moveQueuedIssue(
   userId: string,
   agentId: string,
@@ -392,26 +416,19 @@ export function moveQueuedIssue(
   direction: "up" | "down",
 ): IssueDetail {
   const current = readIssue(userId, agentId, issueId);
-  if (current.status !== "queued") throw new IssueError("Only queued work can be reordered.", 409);
-  // Users can reorder their own jobs without exposing another owner's private queue.
+  if (current.status !== "queued") throw new HttpError("Only queued work can be reordered.", 409);
   const queue = readIssues(userId, agentId)
     .filter((i) => i.status === "queued")
     .sort((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0));
-  const index = queue.findIndex((i) => i.id === issueId);
-  const neighbor = queue[index + (direction === "up" ? -1 : 1)];
+  const neighbor = queue[queue.findIndex((i) => i.id === issueId) + (direction === "up" ? -1 : 1)];
   if (neighbor)
     db.transaction(() => {
-      db.update(issues)
-        .set({ queuePosition: neighbor.queuePosition })
-        .where(eq(issues.id, issueId))
-        .run();
-      db.update(issues)
-        .set({ queuePosition: current.queuePosition })
-        .where(eq(issues.id, neighbor.id))
-        .run();
+      patchIssue(issueId, { queuePosition: neighbor.queuePosition });
+      patchIssue(neighbor.id, { queuePosition: current.queuePosition });
     });
   return readIssueView(userId, agentId, issueId);
 }
+
 export async function sendIssueUpdate(
   userId: string,
   agentId: string,
@@ -420,21 +437,18 @@ export async function sendIssueUpdate(
 ): Promise<IssueDetail> {
   const current = readIssue(userId, agentId, issueId);
   if (!activeAttempt(issueId) || !current.sessionId)
-    throw new IssueError("The agent is not running. Queue your instructions instead.", 409);
+    throw new HttpError("The agent is not running. Queue your instructions instead.", 409);
   const noteId = addEvent(issueId, body, "note");
   db.update(issueNotes).set({ delivery: "queued" }).where(eq(issueNotes.id, noteId)).run();
   try {
     const queued = await steerAgentRun(current.sessionId, body);
     if (!queued)
-      throw new IssueError(
+      throw new HttpError(
         "The run is starting or has ended. Your update was saved; queue it to continue.",
         409,
       );
     db.update(issueNotes)
-      .set({
-        entryId: queued.entryId,
-        delivery: queued.pending ? "queued" : "delivered",
-      })
+      .set({ entryId: queued.entryId, delivery: queued.pending ? "queued" : "delivered" })
       .where(eq(issueNotes.id, noteId))
       .run();
   } catch (error) {
@@ -450,13 +464,9 @@ export function issueRunAddons(
   brief?: string,
 ): SessionRunAddons {
   return {
-    instructions: `Durable task attempt: follow the brief and acceptance criteria in this agent's workspace. Inspect existing work first; reuse this conversation unless the user requests a fresh start. Use start_subtask for bounded read-only analysis or web research with isolated context; independent questions can run in parallel. Subtasks cannot edit files, run commands, drive the browser, or delegate; do that work directly. Before reporting done, wait_subtask for every background subtask and incorporate its evidence. Keep subtask details here; Home gets the parent result. Finish with report_task: done (ready for human review), needs_input (specific questions), or blocked (obstacle). Include concrete verification evidence and distinguish checked results from assumptions. Normal collaboration calls yield automatically. For background collaborations, call wait_for_collaboration alone to yield and release the queue slot; do not call report_task afterward. Replies are pushed to continue this task. Never poll status or run shell sleep loops. Only the user accepts and closes completed work.${brief ? `\n\n## Task brief\n\n${brief}` : ""}`,
+    instructions: `Durable task attempt: follow the brief and acceptance criteria in this agent's workspace. Inspect existing work first; reuse this conversation unless the user requests a fresh start. Use start_subtask for bounded read-only analysis or web research (parallel allowed); wait_subtask before reporting done. Finish with report_task: done, needs_input, or blocked, with concrete verification evidence. Normal collaboration calls yield automatically; for background collaborations call wait_for_collaboration alone (no report_task afterward). Never poll or sleep. Only the user accepts completed work.${brief ? `\n\n## Task brief\n\n${brief}` : ""}`,
     onQueueUpdate(entryIds) {
-      for (const note of db
-        .select()
-        .from(issueNotes)
-        .where(and(eq(issueNotes.issueId, issueId), eq(issueNotes.delivery, "queued")))
-        .all())
+      for (const note of queuedNotes(issueId))
         if (note.entryId && !entryIds.includes(note.entryId))
           db.update(issueNotes)
             .set({ delivery: "delivered" })
@@ -471,14 +481,9 @@ export function issueRunAddons(
         BACKGROUND_CONTEXT,
       );
       const pending = new Set((inbox?.items ?? []).map((item) => `submission:${item.id}`));
-      for (const note of db
-        .select()
-        .from(issueNotes)
-        .where(and(eq(issueNotes.issueId, issueId), eq(issueNotes.delivery, "queued")))
-        .all()) {
+      for (const note of queuedNotes(issueId)) {
         if (!note.entryId) continue;
         const undelivered = aborted || pending.has(note.entryId);
-        // Record cancellation before native inbox events can be mistaken for delivery.
         db.update(issueNotes)
           .set({ delivery: undelivered ? "not_delivered" : "delivered" })
           .where(eq(issueNotes.id, note.id))
@@ -495,33 +500,13 @@ export function issueRunAddons(
       {
         name: "report_task",
         description: "Report the outcome and evidence for human review.",
-        parameters: {
-          type: "object",
-          properties: {
-            state: { type: "string", enum: ["done", "needs_input", "blocked", "waiting"] },
-            summary: { type: "string" },
-            evidence: {
-              type: "string",
-              description: "Checks performed, results, artifacts, and any remaining uncertainty.",
-            },
-          },
-          required: ["state", "summary", "evidence"],
-          additionalProperties: false,
-        } as never,
+        parameters: z.toJSONSchema(reportTaskSchema),
         executionMode: "sequential",
         execute: async (params) => {
-          const args = params as {
-            state?: IssueVerdict;
-            summary?: string;
-            evidence?: string;
-          };
-          if (
-            !["done", "needs_input", "blocked", "waiting"].includes(args.state ?? "") ||
-            typeof args.summary !== "string" ||
-            !args.summary.trim() ||
-            typeof args.evidence !== "string"
-          )
+          const parsed = reportTaskSchema.safeParse(params);
+          if (!parsed.success)
             throw new Error("A valid state, summary, and evidence are required.");
+          const args = parsed.data;
           const attempt = db
             .select()
             .from(issueAttempts)
@@ -535,17 +520,18 @@ export function issueRunAddons(
             issue?.status !== "in_progress"
           )
             throw new Error("This attempt is no longer active.");
-          if (args.state === "done" && attempt.sessionId) {
-            const pending = await withPiSession(attempt.sessionId, async (session) =>
-              (await readHelpers(session)).some((subtask) =>
-                ["working", "sleeping", "reporting"].includes(subtask.status),
+          if (
+            args.state === "done" &&
+            attempt.sessionId &&
+            (await withPiSession(attempt.sessionId, async (s) =>
+              (await readHelpers(s)).some((st) =>
+                ["working", "sleeping", "reporting"].includes(st.status),
               ),
+            ))
+          )
+            throw new Error(
+              "Subtasks are still running. Use wait_subtask to collect their results before reporting this task complete.",
             );
-            if (pending)
-              throw new Error(
-                "Subtasks are still running. Use wait_subtask to collect their results before reporting this task complete.",
-              );
-          }
           if (
             args.state === "waiting" &&
             !db
@@ -556,23 +542,17 @@ export function issueRunAddons(
               )
               .get()
           )
-            throw new IssueError("Register wait_for_collaboration before reporting waiting.", 400);
+            throw new HttpError("Register wait_for_collaboration before reporting waiting.", 400);
           db.transaction(() => {
-            db.update(issueAttempts)
-              .set({
-                summary: args.summary!.trim().slice(0, 4000),
-                evidence: args.evidence!.trim().slice(0, 12000),
-              })
-              .where(eq(issueAttempts.id, attemptId))
-              .run();
-            db.update(issues)
-              .set({
-                verdict: args.state,
-                verdictSummary: args.summary!.trim().slice(0, 4000),
-                updatedAt: now(),
-              })
-              .where(eq(issues.id, issueId))
-              .run();
+            patchAttempt(attemptId, {
+              summary: args.summary.slice(0, 4000),
+              evidence: args.evidence.trim().slice(0, 12000),
+            });
+            patchIssue(issueId, {
+              verdict: args.state,
+              verdictSummary: args.summary.slice(0, 4000),
+              updatedAt: now(),
+            });
           });
           return {
             output: [
@@ -594,44 +574,31 @@ export function finishIssueAttempt(attemptId: string, result: AgentRunResult) {
   if (!attempt || attempt.outcome !== "running") return;
   const issue = db.select().from(issues).where(eq(issues.id, attempt.issueId)).get();
   if (!issue) return;
+  const outcome = issue.verdict ? VERDICT_OUTCOME[issue.verdict] : VERDICT_OUTCOME.needs_input;
+  const status = closed(issue)
+    ? issue.status
+    : result.outcome !== "succeeded"
+      ? "backlog"
+      : outcome.status;
   db.transaction(() => {
-    db.update(issueAttempts)
-      .set({
-        outcome: result.outcome,
-        finishedAt: now(),
-        summary:
-          result.outcome === "succeeded"
-            ? attempt.summary
-            : (result.detail ?? "The attempt stopped before completion."),
-      })
-      .where(eq(issueAttempts.id, attemptId))
-      .run();
-    const status = closed(issue)
-      ? issue.status
-      : result.outcome !== "succeeded"
-        ? "backlog"
-        : issue.verdict === "waiting"
-          ? "waiting"
-          : issue.verdict === "needs_input"
-            ? "needs_input"
-            : issue.verdict === "blocked"
-              ? "blocked"
-              : issue.verdict === "done"
-                ? "in_review"
-                : "needs_input";
-    db.update(issues)
-      .set({
-        status,
-        lastRunOutcome: result.outcome,
-        lastRunDetail:
-          result.detail ??
-          (result.outcome === "succeeded" && !issue.verdict
-            ? "The agent ended without delivering a result report. Ask it to continue or report its result."
-            : null),
-        updatedAt: now(),
-      })
-      .where(eq(issues.id, issue.id))
-      .run();
+    patchAttempt(attemptId, {
+      outcome: result.outcome,
+      finishedAt: now(),
+      summary:
+        result.outcome === "succeeded"
+          ? attempt.summary
+          : (result.detail ?? "The attempt stopped before completion."),
+    });
+    patchIssue(issue.id, {
+      status,
+      lastRunOutcome: result.outcome,
+      lastRunDetail:
+        result.detail ??
+        (result.outcome === "succeeded" && !issue.verdict
+          ? "The agent ended without delivering a result report. Ask it to continue or report its result."
+          : null),
+      updatedAt: now(),
+    });
     addEvent(
       issue.id,
       `Attempt ${result.outcome}: ${result.detail ?? attempt.summary ?? "No result report was provided."}`,
@@ -659,6 +626,7 @@ export function finishIssueAttempt(attemptId: string, result: AgentRunResult) {
             )
             .get()
         : undefined;
+    const label = result.outcome === "succeeded" ? outcome.label : result.outcome;
     publishHomeEvent(issue.userId, issue.agentId, {
       sourceKey: `issue:${attempt.id}`,
       kind: "issue",
@@ -666,65 +634,71 @@ export function finishIssueAttempt(attemptId: string, result: AgentRunResult) {
         id: issue.id,
         agentId: issue.agentId,
         title: issue.title,
-        status: db.select().from(issues).where(eq(issues.id, issue.id)).get()!.status,
+        status,
         lastRunOutcome: result.outcome,
       },
       notifyPlatform: alreadyNotified ? undefined : (issue.notifyPlatform ?? undefined),
-      text: `[${issue.title.replaceAll("[", "").replaceAll("]", "")}](/agents/${issue.agentId}/tasks/${issue.id}?from=home) — ${result.outcome === "succeeded" ? (issue.verdict === "done" ? "Ready for review" : issue.verdict === "blocked" ? "Blocked" : issue.verdict === "waiting" ? "Waiting for agent" : "Needs input") : result.outcome}\n\n${(result.detail ?? attempt.summary ?? "The attempt ended without a result report.").slice(0, 4000)}`,
+      text: `[${issue.title.replaceAll("[", "").replaceAll("]", "")}](/agents/${issue.agentId}/tasks/${issue.id}?from=home) — ${label}\n\n${(result.detail ?? attempt.summary ?? "The attempt ended without a result report.").slice(0, 4000)}`,
     });
   }
   wakeQueue(issue.agentId);
 }
 
-export function updateIssue(
+export const updateIssue = (
   userId: string,
   agentId: string,
   issueId: string,
   patch: IssuePatchCommand,
-): IssueDetail {
-  const current = readIssue(userId, agentId, issueId);
-  requireIdle(current);
-  if (closed(current)) throw new IssueError("Reopen the task before editing its brief.", 409);
-  if (current.status === "queued")
-    throw new IssueError("Remove this task from the queue before editing its brief.", 409);
-  if (patch.status && !["backlog", "todo"].includes(current.status))
-    throw new IssueError("Only unstarted issues can move between Backlog and To do.", 409);
-  db.transaction(() => {
-    db.update(issues)
-      .set({
-        ...patch,
-        status: current.status === "in_review" ? "todo" : (patch.status ?? current.status),
-        updatedAt: now(),
-      })
-      .where(eq(issues.id, issueId))
-      .run();
-    addEvent(issueId, "Brief updated. Changes apply to the next attempt.");
-  });
-  return readIssueView(userId, agentId, issueId);
-}
-export function acceptIssue(userId: string, agentId: string, issueId: string): IssueDetail {
-  const current = readIssue(userId, agentId, issueId);
-  requireIdle(current);
-  if (current.status !== "in_review")
-    throw new IssueError("Only work awaiting review can be accepted.", 409);
-  db.update(issues)
-    .set({ status: "done", closedAt: now(), updatedAt: now() })
-    .where(eq(issues.id, issueId))
-    .run();
-  addEvent(issueId, "Accepted the result and marked Done.");
-  return readIssueView(userId, agentId, issueId);
-}
-export function reopenIssue(userId: string, agentId: string, issueId: string): IssueDetail {
-  const current = readIssue(userId, agentId, issueId);
-  requireIdle(current);
-  if (!closed(current)) throw new IssueError("This issue is already open.", 409);
-  db.update(issues)
-    .set({ status: "backlog", closedAt: null, updatedAt: now() })
-    .where(eq(issues.id, issueId))
-    .run();
-  addEvent(issueId, "Reopened. No run started.");
-  return readIssueView(userId, agentId, issueId);
-}
+): IssueDetail =>
+  mutateIssue(
+    userId,
+    agentId,
+    issueId,
+    (current) => {
+      if (closed(current)) throw new HttpError("Reopen the task before editing its brief.", 409);
+      if (current.status === "queued")
+        throw new HttpError("Remove this task from the queue before editing its brief.", 409);
+      if (patch.status && !["backlog", "todo"].includes(current.status))
+        throw new HttpError("Only unstarted issues can move between Backlog and To do.", 409);
+      return {
+        patch: {
+          ...patch,
+          status: current.status === "in_review" ? "todo" : (patch.status ?? current.status),
+        },
+        event: "Brief updated. Changes apply to the next attempt.",
+      };
+    },
+    true,
+  );
+
+export const acceptIssue = (userId: string, agentId: string, issueId: string): IssueDetail =>
+  mutateIssue(
+    userId,
+    agentId,
+    issueId,
+    (current) => {
+      if (current.status !== "in_review")
+        throw new HttpError("Only work awaiting review can be accepted.", 409);
+      return {
+        patch: { status: "done", closedAt: now() },
+        event: "Accepted the result and marked Done.",
+      };
+    },
+    true,
+  );
+
+export const reopenIssue = (userId: string, agentId: string, issueId: string): IssueDetail =>
+  mutateIssue(
+    userId,
+    agentId,
+    issueId,
+    (current) => {
+      if (!closed(current)) throw new HttpError("This issue is already open.", 409);
+      return { patch: { status: "backlog", closedAt: null }, event: "Reopened. No run started." };
+    },
+    true,
+  );
+
 export function interruptIssue(userId: string, agentId: string, issueId: string): IssueDetail {
   const issue = readIssue(userId, agentId, issueId);
   if (issue.sessionId) {
@@ -734,11 +708,10 @@ export function interruptIssue(userId: string, agentId: string, issueId: string)
       .where(eq(collaborations.sourceSessionId, issue.sessionId))
       .run();
   }
-  if (issue.status === "waiting")
-    db.update(issues).set({ status: "backlog" }).where(eq(issues.id, issueId)).run();
+  if (issue.status === "waiting") patchIssue(issueId, { status: "backlog" });
   if (issue.status === "queued") return removeIssueFromQueue(userId, agentId, issueId);
-  const attempt = activeAttempt(issueId);
-  const run = attempt?.sessionId ? getActiveAgentRunForSessionId(attempt.sessionId) : undefined;
+  const attempt = activeAttempt(issueId),
+    run = attempt?.sessionId ? getActiveAgentRunForSessionId(attempt.sessionId) : undefined;
   if (run) abortAgentRun(userId, run.runId);
   else if (attempt && !settling.has(attempt.id))
     finishIssueAttempt(attempt.id, {
@@ -748,22 +721,14 @@ export function interruptIssue(userId: string, agentId: string, issueId: string)
   addEvent(issue.id, "Stop requested.");
   return readIssueView(userId, agentId, issueId);
 }
-export function cancelIssue(userId: string, agentId: string, issueId: string): IssueDetail {
-  readIssue(userId, agentId, issueId);
-  db.update(issues)
-    .set({
-      status: "cancelled",
-      queuePosition: null,
-      queuedCommand: null,
-      closedAt: now(),
-      updatedAt: now(),
-    })
-    .where(eq(issues.id, issueId))
-    .run();
-  interruptIssue(userId, agentId, issueId);
-  addEvent(issueId, "Cancelled issue.");
-  return readIssueView(userId, agentId, issueId);
-}
+
+export const cancelIssue = (userId: string, agentId: string, issueId: string): IssueDetail =>
+  mutateIssue(userId, agentId, issueId, () => ({
+    patch: { status: "cancelled", queuePosition: null, queuedCommand: null, closedAt: now() },
+    after: () => interruptIssue(userId, agentId, issueId),
+    event: "Cancelled issue.",
+  }));
+
 export async function deleteIssue(userId: string, agentId: string, issueId: string) {
   requireIdle(readIssue(userId, agentId, issueId));
   const rows = db.select().from(sessions).where(eq(sessions.issueId, issueId)).all();
@@ -773,46 +738,45 @@ export async function deleteIssue(userId: string, agentId: string, issueId: stri
   });
   for (const session of rows) await deletePiSession(session);
 }
-export function deleteIssuesForAgent(agentId: string) {
+
+export const deleteIssuesForAgent = (agentId: string) => {
   db.delete(issues).where(eq(issues.agentId, agentId)).run();
-}
+};
+
 export function recoverIssueAttempts() {
   for (const attempt of db
     .select()
     .from(issueAttempts)
     .where(eq(issueAttempts.outcome, "running"))
-    .all()) {
+    .all())
     finishIssueAttempt(attempt.id, {
       outcome: "interrupted",
       detail:
         "The server restarted before this attempt finished. Queue this task to continue the conversation.",
     });
-  }
 }
-function activeAttempt(issueId: string) {
-  return db
+
+const activeAttempt = (issueId: string) =>
+  db
     .select()
     .from(issueAttempts)
     .where(and(eq(issueAttempts.issueId, issueId), eq(issueAttempts.outcome, "running")))
     .get();
-}
-function requireIdle(issue: IssueRecord) {
+const requireIdle = (issue: IssueRecord) => {
   if (activeAttempt(issue.id))
-    throw new IssueError("The agent is still working. Stop it before changing this task.", 409);
-}
-function closed(issue: IssueRecord) {
-  return issue.status === "done" || issue.status === "cancelled";
-}
-function assertAgentVisible(userId: string, agentId: string) {
-  const agent = readVisibleAgent(userId, agentId);
-  if (!agent) throw new IssueError("Agent not found.", 404);
-  return agent;
-}
+    throw new HttpError("The agent is still working. Stop it before changing this task.", 409);
+};
+const assertAgentVisible = (userId: string, agentId: string) => {
+  const a = readVisibleAgent(userId, agentId);
+  if (!a) throw new HttpError("Agent not found.", 404);
+  return a;
+};
 function addEvent(issueId: string, body: string, kind: "note" | "action" | "result" = "action") {
   const noteId = id("note");
   db.insert(issueNotes).values({ id: noteId, issueId, kind, body, createdAt: now() }).run();
   return noteId;
 }
+
 function issuePrompt(issue: IssueRecord) {
   const notes = db
     .select()
@@ -832,6 +796,7 @@ function issuePrompt(issue: IssueRecord) {
     .reverse();
   return `# ${issue.title}\n\n${issue.description}\n\n## Acceptance criteria\n${issue.criteria.map((c) => `- ${c}`).join("\n") || "No additional criteria."}\n\n## Recent activity\n${notes.map((n) => n.body).join("\n\n")}\n\n## Previous attempts\n${attempts.map((a) => `${a.outcome}: ${a.summary ?? "No report"}\n${a.evidence ?? ""}`).join("\n\n")}`;
 }
+
 function serializeIssue(row: IssueRecord): Issue {
   const { queuedCommand, queuePosition, ...fields } = row;
   return {

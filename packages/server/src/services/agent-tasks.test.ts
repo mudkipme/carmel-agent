@@ -1,9 +1,9 @@
+import { HttpError } from "../errors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initialize } from "../db/index.ts";
 import { createAgent, createModelRef, createUser } from "../test-support.ts";
 import {
-  AgentTaskError,
   createAgentTask,
   deleteAgentTask,
   deleteAgentTasksForAgent,
@@ -32,7 +32,7 @@ test("an unparseable schedule is rejected at write time", () => {
   assert.throws(
     () =>
       createAgentTask(user, agentId, draft({ scheduleKind: "cron", scheduleValue: "not a cron" })),
-    (error: unknown) => error instanceof AgentTaskError && error.status === 400,
+    (error: unknown) => error instanceof HttpError && error.status === 400,
   );
 });
 
@@ -45,7 +45,7 @@ test("a one-shot in the past is rejected rather than created already complete", 
         agentId,
         draft({ scheduleKind: "once", scheduleValue: "2020-01-01T00:00:00Z" }),
       ),
-    (error: unknown) => error instanceof AgentTaskError && error.status === 400,
+    (error: unknown) => error instanceof HttpError && error.status === 400,
   );
 });
 
@@ -79,7 +79,7 @@ test("a task on another agent reads as not found, not as a wrong-agent error", (
   const task = createAgentTask(first.user, first.agentId, draft({}));
   assert.throws(
     () => updateAgentTask(first.user, second.agentId, task.id, { name: "moved" }),
-    (error: unknown) => error instanceof AgentTaskError && error.status === 404,
+    (error: unknown) => error instanceof HttpError && error.status === 404,
   );
 });
 

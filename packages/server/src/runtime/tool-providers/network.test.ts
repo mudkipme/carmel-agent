@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { withAbortSignal } from "../../effectors/pi-durable/index.ts";
 import { TEST_CONTEXT } from "../../effectors/testing/pi-harness.ts";
-import { networkToolProvider } from "./network.ts";
-import { extractArticleMarkdown, looksLikeHtml } from "./web-markdown.ts";
+import { createNetworkTools, extractArticleMarkdown, looksLikeHtml } from "./network.ts";
 
 const ARTICLE_HTML = `<!doctype html>
 <html><head>
@@ -135,10 +134,7 @@ test("fetch_url surfaces a failing status as an error", async () => {
 });
 
 async function runFetchUrl(params: Record<string, unknown>) {
-  const tool = networkToolProvider
-    .provide(undefined as never)
-    .map((provided) => provided.tool)
-    .find((candidate) => candidate.name === "fetch_url");
+  const tool = createNetworkTools().find((candidate) => candidate.name === "fetch_url");
   assert.ok(tool);
 
   const context = withAbortSignal(new AbortController().signal, TEST_CONTEXT);

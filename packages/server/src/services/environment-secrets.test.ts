@@ -1,3 +1,4 @@
+import { HttpError } from "../errors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -13,7 +14,6 @@ import {
   createUser,
 } from "../test-support.ts";
 import {
-  SecretError,
   deleteEnvironmentSecret,
   environmentWorkspaceDotEnvStatus,
   importEnvironmentWorkspaceDotEnv,
@@ -82,7 +82,7 @@ test("an agent's .env import adds valid secrets without replacing stored values"
     });
     assert.throws(
       () => importEnvironmentWorkspaceDotEnv(createUser(), environmentId, agentId),
-      (error: unknown) => error instanceof SecretError && error.status === 403,
+      (error: unknown) => error instanceof HttpError && error.status === 403,
     );
 
     rmSync(join(directory, ".env"));
@@ -93,7 +93,7 @@ test("an agent's .env import adds valid secrets without replacing stored values"
     });
     assert.throws(
       () => importEnvironmentWorkspaceDotEnv(ownerUserId, environmentId, agentId),
-      (error: unknown) => error instanceof SecretError && error.status === 404,
+      (error: unknown) => error instanceof HttpError && error.status === 404,
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -109,7 +109,7 @@ test("secrets are owner-only, not visible to other users of a shared agent", () 
   const otherUserId = createUser();
   assert.throws(
     () => readEnvironmentSecrets(otherUserId, environmentId),
-    (error: unknown) => error instanceof SecretError && error.status === 403,
+    (error: unknown) => error instanceof HttpError && error.status === 403,
   );
   // The value still reaches the sandbox: a shared agent carries its owner's
   // secrets to whoever runs it, exactly as its mounts do.
@@ -133,7 +133,7 @@ test("names that are not shell identifiers are rejected", () => {
   for (const name of ["", "2FA_TOKEN", "my-token", "TOKEN=X", "TOKEN ONE"]) {
     assert.throws(
       () => writeEnvironmentSecret(ownerUserId, environmentId, name, "value"),
-      (error: unknown) => error instanceof SecretError && error.status === 400,
+      (error: unknown) => error instanceof HttpError && error.status === 400,
       `expected ${JSON.stringify(name)} to be rejected`,
     );
   }
@@ -144,7 +144,7 @@ test("names the sandbox controls cannot be claimed by a secret", () => {
   for (const name of ["PATH", "HOME", "LD_PRELOAD", "BASH_ENV"]) {
     assert.throws(
       () => writeEnvironmentSecret(ownerUserId, environmentId, name, "value"),
-      (error: unknown) => error instanceof SecretError && error.status === 400,
+      (error: unknown) => error instanceof HttpError && error.status === 400,
       `expected ${name} to be rejected`,
     );
   }
@@ -167,7 +167,7 @@ test("deleting a secret removes it, and a missing one is a 404", () => {
   assert.deepEqual(readEnvironmentSecrets(ownerUserId, environmentId), []);
   assert.throws(
     () => deleteEnvironmentSecret(ownerUserId, environmentId, "TOKEN"),
-    (error: unknown) => error instanceof SecretError && error.status === 404,
+    (error: unknown) => error instanceof HttpError && error.status === 404,
   );
 });
 
@@ -175,14 +175,14 @@ test("writeEnvironmentSecret rejects NUL bytes and maps missing CARMEL_SECRET_KE
   const { ownerUserId, environmentId } = fixture();
   assert.throws(
     () => writeEnvironmentSecret(ownerUserId, environmentId, "TOKEN", "abc\0def"),
-    (error: unknown) => error instanceof SecretError && error.status === 400,
+    (error: unknown) => error instanceof HttpError && error.status === 400,
   );
   const previous = process.env.CARMEL_SECRET_KEY;
   delete process.env.CARMEL_SECRET_KEY;
   try {
     assert.throws(
       () => writeEnvironmentSecret(ownerUserId, environmentId, "TOKEN", "enc:v1:forged"),
-      (error: unknown) => error instanceof SecretError && error.status === 503,
+      (error: unknown) => error instanceof HttpError && error.status === 503,
     );
   } finally {
     if (previous !== undefined) process.env.CARMEL_SECRET_KEY = previous;

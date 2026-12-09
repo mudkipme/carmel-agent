@@ -1,33 +1,7 @@
 import { Readable } from "node:stream";
-import { createDeflateRaw } from "node:zlib";
+import { crc32 as nativeCrc32, createDeflateRaw } from "node:zlib";
 
-/**
- * Minimal streaming ZIP writer, enough for "download this folder" without
- * pulling in an archive dependency. Entries are deflated as they are read and
- * their sizes land in a trailing data descriptor, so nothing is buffered: a
- * multi-gigabyte workspace streams straight to the browser.
- *
- * Zip64 is not implemented — a single entry or archive above 4 GiB throws, and
- * callers are expected to reject oversized selections before streaming starts.
- */
-export type ZipEntry = {
-  /** Path inside the archive, always "/"-separated. */
-  name: string;
-  mtimeMs: number;
-  /** Omitted for directory entries. */
-  open?: () => AsyncIterable<Uint8Array>;
-};
-
-const LOCAL_FILE_HEADER = 0x04034b50;
-const DATA_DESCRIPTOR = 0x08074b50;
-const CENTRAL_FILE_HEADER = 0x02014b50;
-const END_OF_CENTRAL_DIRECTORY = 0x06054b50;
-const UTF8_NAMES = 0x0800;
-const SIZES_IN_DATA_DESCRIPTOR = 0x0008;
-const DEFLATED = 8;
-const STORED = 0;
-const MAX_UINT32 = 0xffffffff;
-
+export type ZipEntry = { name: string; mtimeMs: number; open?: () => AsyncIterable<Uint8Array> };
 type CentralEntry = {
   name: Uint8Array;
   flags: number;
@@ -41,44 +15,71 @@ type CentralEntry = {
   directory: boolean;
 };
 
+const MAX_UINT32 = 0xffffffff;
+const encoder = new TextEncoder();
+const toBytes = (chunk: Uint8Array | string) =>
+  typeof chunk === "string"
+    ? encoder.encode(chunk)
+    : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+
+function pack(
+  size: number,
+  fields: ReadonlyArray<readonly [number, number, 2 | 4]>,
+  tail?: Uint8Array,
+) {
+  const buf = new Uint8Array(size + (tail?.length ?? 0));
+  const v = new DataView(buf.buffer);
+  for (const [off, val, width] of fields) {
+    if (width === 4) v.setUint32(off, val, true);
+    else v.setUint16(off, val, true);
+  }
+  if (tail) buf.set(tail, size);
+  return buf;
+}
+
 export async function* zipArchive(
   entries: AsyncIterable<ZipEntry> | Iterable<ZipEntry>,
 ): AsyncGenerator<Uint8Array> {
-  const encoder = new TextEncoder();
   const central: CentralEntry[] = [];
   let offset = 0;
 
   for await (const entry of entries) {
     const directory = !entry.open;
     const name = encoder.encode(directory ? `${entry.name.replace(/\/+$/, "")}/` : entry.name);
-    const { date, time } = dosDateTime(entry.mtimeMs);
-    const flags = UTF8_NAMES | (directory ? 0 : SIZES_IN_DATA_DESCRIPTOR);
-    const method = directory ? STORED : DEFLATED;
+    const stamp = new Date(Number.isFinite(entry.mtimeMs) ? entry.mtimeMs : Date.now());
+    const date =
+      ((Math.max(stamp.getFullYear(), 1980) - 1980) << 9) |
+      ((stamp.getMonth() + 1) << 5) |
+      stamp.getDate();
+    const time = (stamp.getHours() << 11) | (stamp.getMinutes() << 5) | (stamp.getSeconds() >> 1);
+    const flags = 0x0800 | (directory ? 0 : 0x0008);
+    const method = directory ? 0 : 8;
     const headerOffset = offset;
 
-    const header = new Uint8Array(30 + name.length);
-    const headerView = new DataView(header.buffer);
-    headerView.setUint32(0, LOCAL_FILE_HEADER, true);
-    headerView.setUint16(4, 20, true);
-    headerView.setUint16(6, flags, true);
-    headerView.setUint16(8, method, true);
-    headerView.setUint16(10, time, true);
-    headerView.setUint16(12, date, true);
-    // CRC and both sizes stay zero here; the data descriptor carries them.
-    headerView.setUint16(26, name.length, true);
-    header.set(name, 30);
+    const header = pack(
+      30,
+      [
+        [0, 0x04034b50, 4],
+        [4, 20, 2],
+        [6, flags, 2],
+        [8, method, 2],
+        [10, time, 2],
+        [12, date, 2],
+        [26, name.length, 2],
+      ],
+      name,
+    );
     yield header;
     offset += header.length;
 
-    let crc = 0;
-    let uncompressedSize = 0;
-    let compressedSize = 0;
+    let crc = 0,
+      uncompressedSize = 0,
+      compressedSize = 0;
     if (entry.open) {
-      let running = 0xffffffff;
       const counted = async function* () {
         for await (const chunk of entry.open!()) {
           const bytes = toBytes(chunk);
-          running = crc32(bytes, running);
+          crc = nativeCrc32(bytes, crc);
           uncompressedSize += bytes.length;
           yield bytes;
         }
@@ -88,19 +89,17 @@ export async function* zipArchive(
         compressedSize += bytes.length;
         yield bytes;
       }
-      crc = (running ^ 0xffffffff) >>> 0;
-      assertRepresentable(entry.name, uncompressedSize, compressedSize, headerOffset);
-
-      const descriptor = new Uint8Array(16);
-      const descriptorView = new DataView(descriptor.buffer);
-      descriptorView.setUint32(0, DATA_DESCRIPTOR, true);
-      descriptorView.setUint32(4, crc, true);
-      descriptorView.setUint32(8, compressedSize, true);
-      descriptorView.setUint32(12, uncompressedSize, true);
-      yield descriptor;
-      offset += compressedSize + descriptor.length;
+      if (uncompressedSize > MAX_UINT32 || compressedSize > MAX_UINT32 || headerOffset > MAX_UINT32)
+        throw new Error(`File is too large to archive: ${entry.name}`);
+      const desc = pack(16, [
+        [0, 0x08074b50, 4],
+        [4, crc, 4],
+        [8, compressedSize, 4],
+        [12, uncompressedSize, 4],
+      ]);
+      yield desc;
+      offset += compressedSize + desc.length;
     }
-
     central.push({
       name,
       flags,
@@ -117,83 +116,34 @@ export async function* zipArchive(
 
   const directoryOffset = offset;
   let directorySize = 0;
-  for (const entry of central) {
-    const record = new Uint8Array(46 + entry.name.length);
-    const view = new DataView(record.buffer);
-    view.setUint32(0, CENTRAL_FILE_HEADER, true);
-    view.setUint16(4, 20, true);
-    view.setUint16(6, 20, true);
-    view.setUint16(8, entry.flags, true);
-    view.setUint16(10, entry.method, true);
-    view.setUint16(12, entry.time, true);
-    view.setUint16(14, entry.date, true);
-    view.setUint32(16, entry.crc, true);
-    view.setUint32(20, entry.compressedSize, true);
-    view.setUint32(24, entry.uncompressedSize, true);
-    view.setUint16(28, entry.name.length, true);
-    // External attributes carry the MS-DOS directory bit so extractors that
-    // ignore the trailing slash still create folders.
-    view.setUint32(38, entry.directory ? 0x10 : 0, true);
-    view.setUint32(42, entry.headerOffset, true);
-    record.set(entry.name, 46);
-    yield record;
-    directorySize += record.length;
+  for (const e of central) {
+    const rec = pack(
+      46,
+      [
+        [0, 0x02014b50, 4],
+        [4, 20, 2],
+        [6, 20, 2],
+        [8, e.flags, 2],
+        [10, e.method, 2],
+        [12, e.time, 2],
+        [14, e.date, 2],
+        [16, e.crc, 4],
+        [20, e.compressedSize, 4],
+        [24, e.uncompressedSize, 4],
+        [28, e.name.length, 2],
+        [38, e.directory ? 0x10 : 0, 4],
+        [42, e.headerOffset, 4],
+      ],
+      e.name,
+    );
+    yield rec;
+    directorySize += rec.length;
   }
-
-  const end = new Uint8Array(22);
-  const endView = new DataView(end.buffer);
-  endView.setUint32(0, END_OF_CENTRAL_DIRECTORY, true);
-  endView.setUint16(8, central.length, true);
-  endView.setUint16(10, central.length, true);
-  endView.setUint32(12, directorySize, true);
-  endView.setUint32(16, directoryOffset, true);
-  yield end;
-}
-
-let crcTable: Uint32Array | undefined;
-
-/** Running CRC-32; seed with `0xffffffff` and finish with `^ 0xffffffff`. */
-export function crc32(bytes: Uint8Array, running: number) {
-  crcTable ??= buildCrcTable();
-  let crc = running;
-  for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff];
-  return crc >>> 0;
-}
-
-function buildCrcTable() {
-  const table = new Uint32Array(256);
-  for (let index = 0; index < 256; index += 1) {
-    let value = index;
-    for (let bit = 0; bit < 8; bit += 1)
-      value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
-    table[index] = value >>> 0;
-  }
-  return table;
-}
-
-function toBytes(chunk: Uint8Array | string) {
-  return typeof chunk === "string"
-    ? new TextEncoder().encode(chunk)
-    : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-}
-
-function assertRepresentable(
-  name: string,
-  uncompressedSize: number,
-  compressedSize: number,
-  offset: number,
-) {
-  if (uncompressedSize > MAX_UINT32 || compressedSize > MAX_UINT32 || offset > MAX_UINT32) {
-    throw new Error(`File is too large to archive: ${name}`);
-  }
-}
-
-function dosDateTime(mtimeMs: number) {
-  const stamp = new Date(Number.isFinite(mtimeMs) ? mtimeMs : Date.now());
-  // The DOS epoch starts in 1980 and cannot express anything earlier.
-  const year = Math.max(stamp.getFullYear(), 1980);
-  return {
-    date: ((year - 1980) << 9) | ((stamp.getMonth() + 1) << 5) | stamp.getDate(),
-    time: (stamp.getHours() << 11) | (stamp.getMinutes() << 5) | (stamp.getSeconds() >> 1),
-  };
+  yield pack(22, [
+    [0, 0x06054b50, 4],
+    [8, central.length, 2],
+    [10, central.length, 2],
+    [12, directorySize, 4],
+    [16, directoryOffset, 4],
+  ]);
 }

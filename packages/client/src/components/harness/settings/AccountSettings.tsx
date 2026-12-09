@@ -2,42 +2,45 @@ import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { LogOutIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionBtn } from "@/components/chat/ui-kit";
 import { SectionHeader } from "@/components/harness/form-primitives";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useHarnessStore } from "@/store/harness-store";
+import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { errorMessage } from "@/lib/errors";
+import { useHarnessStore } from "@/store/harness-store";
+import { FieldList } from "./FieldList";
 
 export function AccountSettings() {
   const { i18n } = useLingui();
-  const user = useHarnessStore((state) =>
-    state.users.find((item) => item.id === state.activeUserId),
-  );
-  const updateAccount = useHarnessStore((state) => state.updateAccount);
-  const logout = useHarnessStore((state) => state.logout);
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const user = useHarnessStore((s) => s.users.find((u) => u.id === s.activeUserId));
+  const { updateAccount, logout } = useHarnessStore.getState();
+  const [draft, setDraft] = useState({
+    email: user?.email ?? "",
+    currentPassword: "",
+    newPassword: "",
+  });
   const [status, setStatus] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const action = useAsyncAction();
+  const patch = (next: Partial<typeof draft>) => setDraft((cur) => ({ ...cur, ...next }));
+  const tooShort = draft.newPassword.length > 0 && draft.newPassword.length < 8;
 
-  const save = async () => {
-    setStatus(null);
-    setSaving(true);
-    try {
-      await updateAccount(currentPassword, email.trim(), newPassword || undefined);
-      setCurrentPassword("");
-      setNewPassword("");
-      setStatus(newPassword ? i18n._("Email and password updated.") : i18n._("Email updated."));
-    } catch (error) {
-      setStatus(errorMessage(error, i18n._("Unable to update account.")));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const newPasswordTooShort = newPassword.length > 0 && newPassword.length < 8;
+  const save = () =>
+    action.run(async () => {
+      setStatus(null);
+      try {
+        await updateAccount(
+          draft.currentPassword,
+          draft.email.trim(),
+          draft.newPassword || undefined,
+        );
+        patch({ currentPassword: "", newPassword: "" });
+        setStatus(
+          draft.newPassword ? i18n._("Email and password updated.") : i18n._("Email updated."),
+        );
+      } catch (error) {
+        setStatus(errorMessage(error, i18n._("Unable to update account.")));
+      }
+    });
 
   return (
     <div className="grid gap-6">
@@ -47,81 +50,73 @@ export function AccountSettings() {
             <Trans>Signed in as {user.username ?? user.name}</Trans>
           </p>
         ) : null}
-        <Button variant="outline" className="justify-self-start" onClick={() => void logout()}>
-          <LogOutIcon data-icon="inline-start" />
-          <Trans>Sign out</Trans>
-        </Button>
+        <ActionBtn
+          variant="outline"
+          size="default"
+          className="justify-self-start"
+          icon={LogOutIcon}
+          label={<Trans>Sign out</Trans>}
+          onClick={() => void logout()}
+        />
       </section>
-      {user?.hasPassword === false ? (
-        <section className="grid gap-3 border-t pt-6">
+      <section className="grid gap-3 border-t pt-6">
+        {user?.hasPassword === false ? (
           <SectionHeader
             title={i18n._("Single sign-on")}
             description={i18n._(
               "This account signs in through your identity provider, which also manages its name and email. Changes there apply the next time you sign in.",
             )}
           />
-        </section>
-      ) : (
-        <section className="grid gap-3 border-t pt-6">
-          <SectionHeader
-            title={i18n._("Email & password")}
-            description={i18n._(
-              "Confirm your current password to change your email. Leave the new password blank to keep it.",
-            )}
-          />
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="account-email">
-                <Trans>Email</Trans>
-              </FieldLabel>
-              <Input
-                id="account-email"
-                value={email}
-                type="email"
-                autoComplete="email"
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-current-password">
-                <Trans>Current password</Trans>
-              </FieldLabel>
-              <Input
-                id="account-current-password"
-                value={currentPassword}
-                type="password"
-                autoComplete="current-password"
-                onChange={(event) => setCurrentPassword(event.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-new-password">
-                <Trans>New password (optional)</Trans>
-              </FieldLabel>
-              <Input
-                id="account-new-password"
-                value={newPassword}
-                type="password"
-                autoComplete="new-password"
-                onChange={(event) => setNewPassword(event.target.value)}
-              />
-            </Field>
-          </FieldGroup>
-          {newPasswordTooShort ? (
-            <p className="text-sm text-destructive">
-              <Trans>New password must be at least 8 characters.</Trans>
-            </p>
-          ) : null}
-          {status ? <p className="text-sm text-muted-foreground">{status}</p> : null}
-          <Button
-            className="justify-self-start"
-            onClick={() => void save()}
-            disabled={saving || !currentPassword || !email.trim() || newPasswordTooShort}
-          >
-            <Trans>Save changes</Trans>
-          </Button>
-        </section>
-      )}
+        ) : (
+          <>
+            <SectionHeader
+              title={i18n._("Email & password")}
+              description={i18n._(
+                "Confirm your current password to change your email. Leave the new password blank to keep it.",
+              )}
+            />
+            <FieldList
+              state={[draft, patch]}
+              fields={[
+                {
+                  id: "account-email",
+                  name: "email",
+                  label: <Trans>Email</Trans>,
+                  type: "email",
+                  autoComplete: "email",
+                },
+                {
+                  id: "account-current-password",
+                  name: "currentPassword",
+                  label: <Trans>Current password</Trans>,
+                  type: "password",
+                  autoComplete: "current-password",
+                },
+                {
+                  id: "account-new-password",
+                  name: "newPassword",
+                  label: <Trans>New password (optional)</Trans>,
+                  type: "password",
+                  autoComplete: "new-password",
+                },
+              ]}
+            />
+            {tooShort ? (
+              <p className="text-sm text-destructive">
+                <Trans>New password must be at least 8 characters.</Trans>
+              </p>
+            ) : null}
+            {status ? <p className="text-sm text-muted-foreground">{status}</p> : null}
+            <Button
+              className="justify-self-start"
+              onClick={() => void save()}
+              disabled={action.busy || !draft.currentPassword || !draft.email.trim() || tooShort}
+            >
+              <Trans>Save changes</Trans>
+            </Button>
+          </>
+        )}
+      </section>
     </div>
   );
 }

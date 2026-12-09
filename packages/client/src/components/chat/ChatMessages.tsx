@@ -1,96 +1,124 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import type { AgentMessage } from "@carmel-agent/shared/pi";
-import { useRemoteResource } from "@/hooks/use-remote-resource";
-import { api } from "@/lib/api";
-import { CollaborationActivity } from "./CollaborationActivity";
-import type { CollaborationSummary, NestedToolSlot } from "@carmel-agent/shared";
-import {
-  getUserRequestReceipt,
-  homeIssueUpdate,
-  collaborationReply,
-  type UserRequestReceipt,
-} from "@carmel-agent/shared";
-
-const userRequestTools = new Set(["ask_user_question", "request_secret"]);
-import { CollaborationReplyCard } from "./CollaborationReplyCard";
-import { HomeTaskCard } from "./HomeTaskCard";
-import { Link, useLocation } from "react-router-dom";
-import { subtaskLinkTarget } from "@/lib/subtask-navigation";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import {
-  KeyRoundIcon,
-  MessageSquareTextIcon,
-  AlertCircleIcon,
-  BrainIcon,
-  ChevronRightIcon,
-  Loader2Icon,
-} from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import type {
-  AssistantMessage as AssistantMessageType,
+  AgentMessage,
+  AssistantMessage as AssistantMsg,
   ToolCall,
   ToolResultMessage,
 } from "@carmel-agent/shared/pi";
-import { Fragment, memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  collaborationReply,
+  getMessageReferences,
+  getUserRequestReceipt,
+  homeIssueUpdate,
+  isEditableAssistantMessage,
+  isUserMessage,
+  referenceKey,
+  referenceLabel,
+  resolveCarmelLinks,
+  type CollaborationSummary,
+  type NestedToolSlot,
+  type UserRequestReceipt,
+} from "@carmel-agent/shared";
+import {
+  AlertCircleIcon,
+  ArrowUpRightIcon,
+  AtSignIcon,
+  BrainIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  GitForkIcon,
+  KeyRoundIcon,
+  LinkIcon,
+  Loader2Icon,
+  MessageSquareTextIcon,
+  PencilIcon,
+  RotateCcwIcon,
+} from "lucide-react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { AgentAvatar } from "@/components/harness/shell/AgentAvatar";
+import { describeIssue } from "@/components/harness/tasks/issue-state";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useCopy } from "@/hooks/use-ui-helpers";
+import { api } from "@/lib/api";
+import { showError } from "@/lib/errors";
+import { agentFilesPath } from "@/lib/file-links";
+import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
-import { MessageActions } from "./MessageActions";
+import { workspaceChatPath } from "@/lib/workspace-layout";
+import { useHarnessStore } from "@/store/harness-store";
 import { MarkdownContent } from "./MarkdownContent";
-import { ToolCallView } from "./ToolCallView";
-import { ZoomableImage } from "./ZoomableImage";
-import { MessageReferences } from "./MessageReferences";
+import { ImagePreview, ImagePreviewList, ToolCallView } from "./ToolCallView";
+import { IconBtn } from "./ui-kit";
 import {
   buildToolResultsById,
   collaborationOriginIndex,
   formatUsage,
   getMessageImages,
   getMessageText,
-  imageSrc,
   parseSkillInvocation,
 } from "./chat-utils";
+import { WorkspaceFileLinkAgentContext } from "./workspace-file-links";
 
-type ChatMessagesProps = {
-  agentId?: string;
-  sessionId?: string;
-  messages: AgentMessage[];
-  messageEntryIds?: readonly string[];
-  highlightedEntryId?: string;
-  streamingMessage?: AgentMessage;
+const userRequestTools = new Set(["ask_user_question", "request_secret"]);
+const highlightClass = "bg-primary/10 py-2 ring-1 ring-primary/40";
+const collabStatuses = {
+  queued: /*i18n*/ "Queued",
+  working: /*i18n*/ "Working",
+  answered: /*i18n*/ "Answered",
+  failed: /*i18n*/ "Failed",
+  cancelled: /*i18n*/ "Cancelled",
+};
+
+type MsgEntry = { message: AgentMessage; index: number };
+type Segment =
+  | { kind: "message"; message: AgentMessage; index: number }
+  | { kind: "run"; messages: MsgEntry[] };
+type DisplayPart =
+  | AssistantMsg["content"][number]
+  | { type: "image"; data?: string; url?: string; mimeType: string };
+type Presentation = { hideAnswer?: boolean; hideRunEnding?: boolean };
+type MsgCtxValue = {
+  toolResultsById: Map<string, ToolResultMessage>;
   pendingToolCalls: ReadonlySet<string>;
   nestedTools?: readonly NestedToolSlot[];
-  isStreaming: boolean;
-  /**
-   * Fold each run's working -- thinking, tool calls, and the remarks the agent
-   * made along the way -- behind one row, leaving the answer it ended on.
-   */
-  collapseRunDetails?: boolean;
   renderCompletedSecret?: (requestId: string) => ReactNode;
   onEditMessage?: (message: AgentMessage) => void;
   onRetryMessage?: (message: AgentMessage) => void;
   onForkMessage?: (message: AgentMessage) => void;
 };
 
-/** A user message, or everything the agent did in answer to one. */
-type MessageSegment =
-  | { kind: "message"; message: AgentMessage; index: number }
-  | { kind: "run"; messages: Array<{ message: AgentMessage; index: number }> };
+const MsgCtx = createContext<MsgCtxValue>(null!);
+const hasText = (m: AssistantMsg) => m.content.some((p) => p.type === "text" && p.text.trim());
 
-type DisplayAssistantContentPart =
-  | AssistantMessageType["content"][number]
-  | {
-      type: "image";
-      data?: string;
-      url?: string;
-      mimeType: string;
-    };
-
-type MessagePresentation = { hideAnswer?: boolean; hideRunEnding?: boolean };
-
-// Memoized (along with MessageItem below) so re-renders above the chat panel —
-// and streaming deltas, which only touch the streaming message — don't re-render
-// and re-parse the entire history. Handler props must stay referentially stable.
 export const ChatMessages = memo(function ChatMessages({
   agentId,
   sessionId,
@@ -106,7 +134,22 @@ export const ChatMessages = memo(function ChatMessages({
   onEditMessage,
   onRetryMessage,
   onForkMessage,
-}: ChatMessagesProps) {
+}: {
+  agentId?: string;
+  sessionId?: string;
+  messages: AgentMessage[];
+  messageEntryIds?: readonly string[];
+  highlightedEntryId?: string;
+  streamingMessage?: AgentMessage;
+  pendingToolCalls: ReadonlySet<string>;
+  nestedTools?: readonly NestedToolSlot[];
+  isStreaming: boolean;
+  collapseRunDetails?: boolean;
+  renderCompletedSecret?: (requestId: string) => ReactNode;
+  onEditMessage?: (message: AgentMessage) => void;
+  onRetryMessage?: (message: AgentMessage) => void;
+  onForkMessage?: (message: AgentMessage) => void;
+}) {
   const location = useLocation();
   const collaborations = useRemoteResource({
     key: `collaborations:${agentId}:${sessionId}`,
@@ -115,147 +158,160 @@ export const ChatMessages = memo(function ChatMessages({
     topics: ["sessions", "issues"],
   });
   const toolResultsById = useMemo(() => buildToolResultsById(messages), [messages]);
-  const renderMessages =
-    streamingMessage && streamingMessage.role !== "toolResult"
-      ? [...messages, streamingMessage]
-      : messages;
+  const renderMessages = useMemo(
+    () =>
+      streamingMessage && streamingMessage.role !== "toolResult"
+        ? [...messages, streamingMessage]
+        : messages,
+    [messages, streamingMessage],
+  );
+  const ctx = useMemo(
+    () => ({
+      toolResultsById,
+      pendingToolCalls,
+      nestedTools,
+      renderCompletedSecret,
+      onEditMessage,
+      onRetryMessage,
+      onForkMessage,
+    }),
+    [
+      toolResultsById,
+      pendingToolCalls,
+      nestedTools,
+      renderCompletedSecret,
+      onEditMessage,
+      onRetryMessage,
+      onForkMessage,
+    ],
+  );
 
   const entryIdAt = (index: number) => {
     const id = index < messages.length ? messageEntryIds?.[index] : undefined;
-    if (!id || id.startsWith("pending:") || id.startsWith("submission:")) return undefined;
-    return id;
+    return !id || id.startsWith("pending:") || id.startsWith("submission:") ? undefined : id;
   };
   const permalinkFor = (entryId?: string) =>
     entryId && typeof window !== "undefined"
       ? `${window.location.origin}${location.pathname}?entry=${encodeURIComponent(entryId)}`
       : undefined;
 
-  // Stable per-message keys: identity, role, and timestamp, with an occurrence
-  // counted from the end so prepending an older page leaves every existing key
-  // unchanged. Index-based keys remounted the whole transcript on "load older".
   const messageKeys = useMemo(() => {
-    const list =
-      streamingMessage && streamingMessage.role !== "toolResult"
-        ? [...messages, streamingMessage]
-        : messages;
     const seen = new Map<string, number>();
     const keys = new Map<AgentMessage, string>();
-    for (let index = list.length - 1; index >= 0; index -= 1) {
-      const message = list[index]!;
-      const base = `${message.role}:${message.timestamp ?? "none"}`;
-      const occurrence = seen.get(base) ?? 0;
-      seen.set(base, occurrence + 1);
-      keys.set(message, `${base}:${occurrence}`);
+    for (let i = renderMessages.length - 1; i >= 0; i -= 1) {
+      const m = renderMessages[i]!;
+      const base = `${m.role}:${m.timestamp ?? "none"}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      keys.set(m, `${base}:${n}`);
     }
     return keys;
-  }, [messages, streamingMessage]);
+  }, [renderMessages]);
+  const keyOf = (m: AgentMessage, i: number) =>
+    messageKeys.get(m) ?? `${m.role}:${m.timestamp ?? i}`;
 
-  const messageKey = (message: AgentMessage, index: number) =>
-    messageKeys.get(message) ?? `${message.role}:${message.timestamp ?? index}`;
-
-  const renderMessage = (
-    message: AgentMessage,
-    index: number,
-    presentation: MessagePresentation = {},
-  ) => {
+  const renderMessage = (message: AgentMessage, index: number, p: Presentation = {}) => {
     if (message.role === "artifact" || message.role === "toolResult") return null;
     const streaming = isStreaming && message === streamingMessage;
     const entryId = streaming ? undefined : entryIdAt(index);
     return (
       <MessageItem
-        key={messageKey(message, index)}
+        key={keyOf(message, index)}
         message={message}
         entryId={entryId}
         permalink={permalinkFor(entryId)}
         highlighted={Boolean(entryId && entryId === highlightedEntryId)}
-        toolResultsById={toolResultsById}
-        pendingToolCalls={pendingToolCalls}
-        nestedTools={nestedTools}
         streaming={streaming}
         hidePendingToolCalls={!streaming && isStreaming}
-        hideAnswer={presentation.hideAnswer}
-        hideRunEnding={presentation.hideRunEnding}
-        renderCompletedSecret={renderCompletedSecret}
-        onEditMessage={onEditMessage}
-        onRetryMessage={onRetryMessage}
-        onForkMessage={onForkMessage}
+        hideAnswer={p.hideAnswer}
+        hideRunEnding={p.hideRunEnding}
       />
     );
   };
 
-  const segments: MessageSegment[] = collapseRunDetails
-    ? segmentByRun(renderMessages)
+  const segments: Segment[] = collapseRunDetails
+    ? renderMessages.reduce<Segment[]>((acc, message, index) => {
+        if (message.role === "user" || message.role === "homeNotice") {
+          acc.push({ kind: "message", message, index });
+        } else {
+          const last = acc.at(-1);
+          if (last?.kind === "run") last.messages.push({ message, index });
+          else acc.push({ kind: "run", messages: [{ message, index }] });
+        }
+        return acc;
+      }, [])
     : renderMessages.map((message, index) => ({ kind: "message", message, index }));
+
   const activity = new Map<number, CollaborationSummary[]>();
   for (const row of collaborations.data ?? []) {
     if (row.sourceSessionId !== sessionId && row.targetSessionId !== sessionId) continue;
-    const originIndex = collaborationOriginIndex(renderMessages, row.id);
-    if (originIndex < 0) continue;
-    const anchor = segments.findIndex((segment) =>
-      segment.kind === "message"
-        ? segment.index === originIndex
-        : segment.messages.some((entry) => entry.index === originIndex),
+    const origin = collaborationOriginIndex(renderMessages, row.id);
+    if (origin < 0) continue;
+    const anchor = segments.findIndex((s) =>
+      s.kind === "message" ? s.index === origin : s.messages.some((e) => e.index === origin),
     );
-    if (anchor < 0) continue;
-    activity.set(anchor, [...(activity.get(anchor) ?? []), row]);
+    if (anchor >= 0) activity.set(anchor, [...(activity.get(anchor) ?? []), row]);
   }
-  const renderActivity = (index: number) =>
-    agentId && activity.has(index) ? (
+  const renderActivity = (i: number) =>
+    agentId && activity.has(i) ? (
       <CollaborationActivity
         agentId={agentId}
-        items={activity.get(index)!}
+        items={activity.get(i)!}
         onRefresh={collaborations.refresh}
       />
     ) : null;
+
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {segments.map((segment, segmentIndex) =>
-        segment.kind === "message" ? (
-          <Fragment key={`message:${messageKey(segment.message, segment.index)}`}>
-            {renderMessage(segment.message, segment.index)}
-            {renderActivity(segmentIndex)}
-          </Fragment>
-        ) : (
-          <Fragment
-            key={`run:${messageKey(segment.messages[0]!.message, segment.messages[0]!.index)}`}
-          >
-            {renderActivity(segmentIndex)}
-            <CollapsedRun
-              messages={segment.messages}
-              entryIdAt={entryIdAt}
-              permalinkFor={permalinkFor}
-              highlightedEntryId={highlightedEntryId}
-              active={isStreaming && segmentIndex === segments.length - 1}
-              renderMessage={renderMessage}
-              onEditMessage={onEditMessage}
-              onForkMessage={onForkMessage}
-            />
-          </Fragment>
-        ),
-      )}
-    </div>
+    <MsgCtx value={ctx}>
+      <div className="flex min-w-0 flex-col gap-5">
+        {segments.map((seg, segIdx) =>
+          seg.kind === "message" ? (
+            <Fragment key={`message:${keyOf(seg.message, seg.index)}`}>
+              {renderMessage(seg.message, seg.index)}
+              {renderActivity(segIdx)}
+            </Fragment>
+          ) : (
+            <Fragment key={`run:${keyOf(seg.messages[0]!.message, seg.messages[0]!.index)}`}>
+              {renderActivity(segIdx)}
+              <CollapsedRun
+                messages={seg.messages}
+                entryIdAt={entryIdAt}
+                permalinkFor={permalinkFor}
+                highlightedEntryId={highlightedEntryId}
+                active={isStreaming && segIdx === segments.length - 1}
+                renderMessage={renderMessage}
+              />
+            </Fragment>
+          ),
+        )}
+      </div>
+    </MsgCtx>
   );
 });
 
-function segmentByRun(messages: AgentMessage[]): MessageSegment[] {
-  const segments: MessageSegment[] = [];
-  messages.forEach((message, index) => {
-    if (message.role === "user" || message.role === "homeNotice") {
-      segments.push({ kind: "message", message, index });
-      return;
-    }
-    const last = segments.at(-1);
-    if (last?.kind === "run") last.messages.push({ message, index });
-    else segments.push({ kind: "run", messages: [{ message, index }] });
-  });
-  return segments;
+function EntryWrap({
+  entryId,
+  highlighted,
+  children,
+}: {
+  entryId?: string;
+  highlighted?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-scroll-anchor
+      data-entry-id={entryId}
+      className={cn(
+        "group flex min-w-0 flex-col gap-1 rounded-lg transition-colors",
+        highlighted && highlightClass,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
-/**
- * One run, folded down to the answer it ended on. The row above the answer
- * says how much work is folded away and opens it above the answer. The answer
- * stays outside the work details. A run with nothing to fold renders as it is.
- */
 function CollapsedRun({
   messages,
   entryIdAt,
@@ -263,62 +319,47 @@ function CollapsedRun({
   highlightedEntryId,
   active,
   renderMessage,
-  onEditMessage,
-  onForkMessage,
 }: {
-  messages: Array<{ message: AgentMessage; index: number }>;
-  entryIdAt: (index: number) => string | undefined;
-  permalinkFor: (entryId?: string) => string | undefined;
+  messages: MsgEntry[];
+  entryIdAt: (i: number) => string | undefined;
+  permalinkFor: (id?: string) => string | undefined;
   highlightedEntryId?: string;
-  /** The agent is still working on this run. */
   active: boolean;
-  renderMessage: (
-    message: AgentMessage,
-    index: number,
-    presentation?: MessagePresentation,
-  ) => ReactNode;
-  onEditMessage?: (message: AgentMessage) => void;
-  onForkMessage?: (message: AgentMessage) => void;
+  renderMessage: (m: AgentMessage, i: number, p?: Presentation) => ReactNode;
 }) {
   const { i18n } = useLingui();
   const [expanded, setExpanded] = useState(false);
   const workId = useId();
   const assistants = messages.filter(
-    (entry): entry is { message: AssistantMessageType; index: number } =>
-      entry.message.role === "assistant",
+    (e): e is { message: AssistantMsg; index: number } => e.message.role === "assistant",
   );
   const answer = [...assistants]
     .reverse()
     .find(
-      (entry) =>
-        hasText(entry.message) ||
-        entry.message.content.some((part) => (part as { type: string }).type === "image"),
+      (e) =>
+        hasText(e.message) ||
+        e.message.content.some((p) => (p as { type: string }).type === "image"),
     );
   const answerEntryId = answer ? entryIdAt(answer.index) : undefined;
-  const highlightedInsideWork = Boolean(
+  const hitWork = Boolean(
     highlightedEntryId &&
-    messages.some((entry) => {
-      if (entry === answer) return false;
-      return entryIdAt(entry.index) === highlightedEntryId;
-    }),
+    messages.some((e) => e !== answer && entryIdAt(e.index) === highlightedEntryId),
   );
   useEffect(() => {
-    if (highlightedInsideWork) setExpanded(true);
-  }, [highlightedInsideWork]);
+    if (hitWork) setExpanded(true);
+  }, [hitWork]);
   const last = assistants.at(-1);
   const toolCalls = assistants.reduce(
-    (count, entry) =>
-      count + entry.message.content.filter((part) => part.type === "toolCall").length,
+    (n, e) => n + e.message.content.filter((p) => p.type === "toolCall").length,
     0,
   );
-  const thought = assistants.some((entry) =>
-    entry.message.content.some((part) => part.type === "thinking" && part.thinking.trim()),
+  const thought = assistants.some((e) =>
+    e.message.content.some((p) => p.type === "thinking" && p.thinking.trim()),
   );
-  const remarks = assistants.filter((entry) => entry !== answer && hasText(entry.message)).length;
-  const folded = toolCalls > 0 || thought || remarks > 0;
-
-  if (!folded && !active)
-    return <>{messages.map((entry) => renderMessage(entry.message, entry.index))}</>;
+  const remarks = assistants.filter((e) => e !== answer && hasText(e.message)).length;
+  if (!(toolCalls > 0 || thought || remarks > 0) && !active) {
+    return <>{messages.map((e) => renderMessage(e.message, e.index))}</>;
+  }
 
   const summary = [
     toolCalls > 0
@@ -329,9 +370,11 @@ function CollapsedRun({
     .filter(Boolean)
     .join(" · ");
   const failedTools = messages.filter(
-    (entry) => entry.message.role === "toolResult" && entry.message.isError,
+    (e) => e.message.role === "toolResult" && e.message.isError,
   ).length;
-  const currentTool = active ? runningToolName(last?.message) : undefined;
+  const currentTool = active
+    ? last?.message.content.filter((p): p is ToolCall => p.type === "toolCall").at(-1)?.name
+    : undefined;
 
   return (
     <div data-scroll-anchor className="flex min-w-0 flex-col gap-3">
@@ -340,10 +383,10 @@ function CollapsedRun({
         aria-expanded={expanded}
         aria-controls={workId}
         className="mx-1 flex min-h-8 w-fit max-w-[calc(100%-0.5rem)] items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => setExpanded((v) => !v)}
       >
         {active ? (
-          <Loader2Icon className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none text-primary" />
+          <Loader2Icon className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
         ) : (
           <ChevronRightIcon
             className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-90")}
@@ -352,123 +395,72 @@ function CollapsedRun({
         <span className="truncate">
           {active
             ? currentTool
-              ? i18n._("Working · {currentTool}", { currentTool: currentTool })
+              ? i18n._("Working · {currentTool}", { currentTool })
               : i18n._("Working")
             : expanded
               ? i18n._("Hide work")
               : i18n._("Show work")}
           {summary ? ` · ${summary}` : ""}
         </span>
-        {failedTools > 0 ? (
+        {failedTools > 0 && (
           <span className="shrink-0 text-destructive">
             <Trans>{failedTools} failed</Trans>
           </span>
-        ) : null}
+        )}
       </button>
-      {expanded ? (
+      {expanded && (
         <div id={workId} className="mx-3 flex min-w-0 flex-col gap-2 border-l border-border pl-3">
-          {messages.map((entry) =>
-            renderMessage(entry.message, entry.index, {
-              hideAnswer: entry === answer,
-              hideRunEnding: entry === last,
+          {messages.map((e) =>
+            renderMessage(e.message, e.index, {
+              hideAnswer: e === answer,
+              hideRunEnding: e === last,
             }),
           )}
         </div>
-      ) : null}
-      {answer ? (
-        <AnswerOnly
-          message={answer.message}
+      )}
+      {answer && (
+        <EntryWrap
           entryId={answerEntryId}
-          permalink={permalinkFor(answerEntryId)}
           highlighted={Boolean(answerEntryId && answerEntryId === highlightedEntryId)}
-          onEditMessage={active ? undefined : onEditMessage}
-          onForkMessage={onForkMessage}
-        />
-      ) : null}
-      {last ? <RunEnding message={last.message} /> : null}
-    </div>
-  );
-}
-
-function hasText(message: AssistantMessageType) {
-  return message.content.some((part) => part.type === "text" && part.text.trim());
-}
-
-function runningToolName(message?: AssistantMessageType) {
-  return message?.content.filter((part): part is ToolCall => part.type === "toolCall").at(-1)?.name;
-}
-
-/** An assistant message's prose, with its working and its usage line left out. */
-function AnswerOnly({
-  message,
-  entryId,
-  permalink,
-  highlighted,
-  onEditMessage,
-  onForkMessage,
-}: {
-  message: AssistantMessageType;
-  entryId?: string;
-  permalink?: string;
-  highlighted?: boolean;
-  onEditMessage?: (message: AgentMessage) => void;
-  onForkMessage?: (message: AgentMessage) => void;
-}) {
-  const { i18n } = useLingui();
-  const text = message.content
-    .filter((part) => part.type === "text" && part.text.trim())
-    .map((part) => (part as { text: string }).text)
-    .join("\n\n");
-  return (
-    <div
-      data-scroll-anchor
-      data-entry-id={entryId}
-      className={cn(
-        "group flex min-w-0 flex-col gap-2 rounded-lg px-3 text-sm transition-colors",
-        highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
-      )}
-    >
-      <MarkdownContent content={text} />
-      {(message.content as DisplayAssistantContentPart[]).map((part, index) =>
-        part.type === "image" ? (
-          <ImagePreview
-            key={index}
-            data={part.data}
-            url={part.url}
-            mimeType={part.mimeType}
-            label={i18n._("Image")}
+        >
+          <AssistantMessage
+            message={answer.message}
+            permalink={permalinkFor(answerEntryId)}
+            answerOnly
+            streaming={active}
           />
-        ) : null,
+        </EntryWrap>
       )}
-      <div className="mt-1">
-        <MessageActions
-          message={message}
-          permalink={permalink}
-          onEdit={onEditMessage}
-          onFork={onForkMessage}
-        />
-      </div>
+      {last && <RunEnding message={last.message} abortedLabel={<Trans>Interrupted</Trans>} inset />}
     </div>
   );
 }
 
-/** How a run ended, when that was not an answer: an error or a stop. */
-function RunEnding({ message }: { message: AssistantMessageType }) {
+function RunEnding({
+  message,
+  abortedLabel,
+  inset,
+}: {
+  message: AssistantMsg;
+  abortedLabel: ReactNode;
+  inset?: boolean;
+}) {
   if (message.stopReason === "error" && message.errorMessage) {
     return (
-      <div className="mx-4 flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+      <div
+        className={cn(
+          "flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive",
+          inset && "mx-4",
+        )}
+      >
         <AlertCircleIcon />
         <span>{message.errorMessage}</span>
       </div>
     );
   }
-  if (message.stopReason === "aborted")
-    return (
-      <div className="px-4 text-sm italic text-destructive">
-        <Trans>Interrupted</Trans>
-      </div>
-    );
-  return null;
+  return message.stopReason === "aborted" ? (
+    <div className={cn("text-sm italic text-destructive", inset && "px-4")}>{abortedLabel}</div>
+  ) : null;
 }
 
 const MessageItem = memo(function MessageItem({
@@ -476,35 +468,24 @@ const MessageItem = memo(function MessageItem({
   entryId,
   permalink,
   highlighted,
-  toolResultsById,
-  pendingToolCalls,
-  nestedTools,
   streaming,
   hidePendingToolCalls,
   hideAnswer,
   hideRunEnding,
-  renderCompletedSecret,
-  onEditMessage,
-  onRetryMessage,
-  onForkMessage,
 }: {
   message: AgentMessage;
   entryId?: string;
   permalink?: string;
   highlighted?: boolean;
-  toolResultsById: Map<string, ToolResultMessage>;
-  pendingToolCalls: ReadonlySet<string>;
-  nestedTools?: readonly NestedToolSlot[];
   streaming: boolean;
   hidePendingToolCalls: boolean;
   hideAnswer?: boolean;
   hideRunEnding?: boolean;
-  renderCompletedSecret?: (requestId: string) => ReactNode;
-  onEditMessage?: (message: AgentMessage) => void;
-  onRetryMessage?: (message: AgentMessage) => void;
-  onForkMessage?: (message: AgentMessage) => void;
 }) {
   const { i18n } = useLingui();
+  const location = useLocation();
+  const { onEditMessage, onRetryMessage, onForkMessage } = useContext(MsgCtx);
+
   if (message.role === "homeNotice") {
     const reply = collaborationReply(message);
     if (reply)
@@ -514,13 +495,35 @@ const MessageItem = memo(function MessageItem({
         </div>
       );
     const issue = homeIssueUpdate(message);
-    if (issue)
+    if (issue) {
+      const state = describeIssue({ ...issue, running: false });
       return (
         <div data-scroll-anchor data-entry-id={entryId}>
-          <HomeTaskCard issue={issue} />
+          <Link
+            to={`/agents/${issue.agentId}/tasks/${issue.id}?from=home`}
+            aria-label={i18n._("Open task: {title}", { title: issue.title })}
+            className="group block w-full max-w-md rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-home-issue={issue.id}
+          >
+            <Card className="gap-0 py-3">
+              <CardHeader>
+                <CardTitle className="min-w-0 break-words group-hover:underline">
+                  {issue.title}
+                </CardTitle>
+                <CardDescription className="flex items-center gap-1.5">
+                  <state.Icon aria-hidden className={cn("size-3.5", state.className)} />
+                  {state.label}
+                </CardDescription>
+                <CardAction>
+                  <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+                </CardAction>
+              </CardHeader>
+            </Card>
+          </Link>
         </div>
       );
-    if (message.text === "New context")
+    }
+    if (message.text === "New context") {
       return (
         <div
           data-scroll-anchor
@@ -536,15 +539,23 @@ const MessageItem = memo(function MessageItem({
           <Separator className="min-w-0 flex-1" />
         </div>
       );
-    const legacySubtask = message.text.match(
-      /\[Open helper\]\((\/agents\/[^\s)]+\/helpers\/\d+)\)/,
-    );
-    if (legacySubtask)
+    }
+    const legacy = message.text.match(/\[Open helper\]\((\/agents\/[^\s)]+\/helpers\/\d+)\)/);
+    if (legacy) {
       return (
         <div data-scroll-anchor data-entry-id={entryId}>
-          <SubtaskResultLink href={legacySubtask[1]!} />
+          <Button asChild variant="outline">
+            <Link
+              to={subtaskLinkTarget(legacy[1]!, location) ?? legacy[1]!}
+              replace
+              preventScrollReset
+            >
+              <Trans>View subtask result</Trans>
+            </Link>
+          </Button>
         </div>
       );
+    }
     return (
       <div
         data-scroll-anchor
@@ -559,32 +570,22 @@ const MessageItem = memo(function MessageItem({
       </div>
     );
   }
+
   if (message.role === "assistant") {
     return (
-      <div
-        data-scroll-anchor
-        data-entry-id={hideAnswer ? undefined : entryId}
-        className={cn(
-          "group flex min-w-0 flex-col gap-1 rounded-lg transition-colors",
-          !hideAnswer && highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
-        )}
+      <EntryWrap
+        entryId={hideAnswer ? undefined : entryId}
+        highlighted={!hideAnswer && highlighted}
       >
         <AssistantMessage
-          messageForActions={message}
+          message={message as AssistantMsg}
           permalink={permalink}
-          message={message as AssistantMessageType}
-          toolResultsById={toolResultsById}
-          pendingToolCalls={pendingToolCalls}
-          nestedTools={nestedTools}
           streaming={streaming}
           hidePendingToolCalls={hidePendingToolCalls}
           hideAnswer={hideAnswer}
           hideRunEnding={hideRunEnding}
-          renderCompletedSecret={renderCompletedSecret}
-          onEditMessage={onEditMessage}
-          onForkMessage={onForkMessage}
         />
-      </div>
+      </EntryWrap>
     );
   }
 
@@ -593,19 +594,43 @@ const MessageItem = memo(function MessageItem({
     if (receipt)
       return (
         <div data-scroll-anchor data-entry-id={entryId}>
-          <UserRequestReceiptView receipt={receipt} renderCompletedSecret={renderCompletedSecret} />
+          <UserRequestReceiptView receipt={receipt} />
         </div>
       );
+    const text = getMessageText(message);
+    const skill = parseSkillInvocation(text);
+    const images = getMessageImages(message);
     return (
-      <div
-        data-scroll-anchor
-        data-entry-id={entryId}
-        className={cn(
-          "group flex min-w-0 flex-col gap-1 rounded-lg transition-colors",
-          highlighted && "bg-primary/10 py-2 ring-1 ring-primary/40",
-        )}
-      >
-        <UserMessage message={message} />
+      <EntryWrap entryId={entryId} highlighted={highlighted}>
+        <div className="flex min-w-0 justify-end px-3">
+          <div className="min-w-0 max-w-[92%] rounded-2xl rounded-tr-md border border-border/50 bg-secondary px-3 py-2 text-sm sm:max-w-[85%]">
+            {skill ? (
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">
+                  <Trans>Using skill: {skill.name}</Trans>
+                </summary>
+                <div className="mt-2 border-l pl-3 text-xs text-muted-foreground">
+                  <div className="truncate">{skill.location}</div>
+                  <MarkdownContent content={skill.body} />
+                </div>
+                {skill.prompt && (
+                  <div className="mt-3">
+                    <MarkdownContent content={skill.prompt} />
+                  </div>
+                )}
+              </details>
+            ) : text ? (
+              <MarkdownContent content={text} />
+            ) : null}
+            <MessageReferences message={message} />
+            <ImagePreviewList
+              images={images}
+              alt={i18n._("Image")}
+              caption={i18n._("Image")}
+              className="mt-3"
+            />
+          </div>
+        </div>
         <div className="flex justify-end px-3">
           <MessageActions
             message={message}
@@ -615,26 +640,27 @@ const MessageItem = memo(function MessageItem({
             onFork={onForkMessage}
           />
         </div>
-      </div>
+      </EntryWrap>
     );
   }
-
   return null;
 });
 
-/** How a question or credential request ended, shown where the agent received the response. */
-function UserRequestReceiptView({
-  receipt,
-  renderCompletedSecret,
-}: {
-  receipt: UserRequestReceipt;
-  renderCompletedSecret?: (requestId: string) => ReactNode;
-}) {
+function UserRequestReceiptView({ receipt }: { receipt: UserRequestReceipt }) {
   const { i18n } = useLingui();
-  const completedSecret =
-    receipt.kind === "secret" ? renderCompletedSecret?.(receipt.requestId) : null;
-  if (completedSecret) return <div className="px-3">{completedSecret}</div>;
+  const { renderCompletedSecret } = useContext(MsgCtx);
+  const completed = receipt.kind === "secret" ? renderCompletedSecret?.(receipt.requestId) : null;
+  if (completed) return <div className="px-3">{completed}</div>;
   const answered = receipt.status === "answered";
+  const statusBadge = answered
+    ? receipt.kind === "secret"
+      ? i18n._("Credential provided")
+      : i18n._("Answered")
+    : receipt.status === "cancelled"
+      ? i18n._("Declined")
+      : receipt.status === "expired"
+        ? i18n._("Expired")
+        : i18n._("Unavailable");
   return (
     <div className="px-3" data-testid="user-request-receipt">
       <Alert>
@@ -647,17 +673,7 @@ function UserRequestReceiptView({
           ) : (
             i18n._("Question response")
           )}
-          <Badge variant="secondary">
-            {answered
-              ? receipt.kind === "secret"
-                ? i18n._("Credential provided")
-                : i18n._("Answered")
-              : receipt.status === "cancelled"
-                ? i18n._("Declined")
-                : receipt.status === "expired"
-                  ? i18n._("Expired")
-                  : i18n._("Unavailable")}
-          </Badge>
+          <Badge variant="secondary">{statusBadge}</Badge>
         </AlertTitle>
         <AlertDescription>
           {receipt.kind === "secret" ? (
@@ -673,7 +689,7 @@ function UserRequestReceiptView({
           ) : (
             <>
               <span>{receipt.question}</span>
-              {answered ? <span className="whitespace-pre-wrap">{receipt.answer}</span> : null}
+              {answered && <span className="whitespace-pre-wrap">{receipt.answer}</span>}
             </>
           )}
         </AlertDescription>
@@ -682,191 +698,109 @@ function UserRequestReceiptView({
   );
 }
 
-function UserMessage({ message }: { message: AgentMessage }) {
-  const { i18n } = useLingui();
-  const text = getMessageText(message);
-  const skill = parseSkillInvocation(text);
-  const images = getMessageImages(message);
-
-  return (
-    <div className="flex min-w-0 justify-end px-3">
-      <div className="min-w-0 max-w-[92%] rounded-2xl rounded-tr-md border border-border/50 bg-secondary px-3 py-2 text-sm sm:max-w-[85%]">
-        {skill ? (
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">
-              <Trans>Using skill: {skill.name}</Trans>
-            </summary>
-            <div className="mt-2 border-l pl-3 text-xs text-muted-foreground">
-              <div className="truncate">{skill.location}</div>
-              <MarkdownContent content={skill.body} />
-            </div>
-            {skill.prompt ? (
-              <div className="mt-3">
-                <MarkdownContent content={skill.prompt} />
-              </div>
-            ) : null}
-          </details>
-        ) : text ? (
-          <MarkdownContent content={text} />
-        ) : null}
-        <MessageReferences message={message} />
-        {images.length > 0 ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {images.map((image, index) => (
-              <ImagePreview
-                key={`${image.mimeType}:${image.url ?? index}`}
-                data={image.data}
-                url={image.url}
-                mimeType={image.mimeType}
-                label={i18n._("Image")}
-              />
-            ))}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function AssistantMessage({
-  messageForActions,
-  permalink,
   message,
-  toolResultsById,
-  pendingToolCalls,
-  nestedTools,
+  permalink,
   streaming,
   hidePendingToolCalls,
-  hideAnswer = false,
-  hideRunEnding = false,
-  renderCompletedSecret,
-  onEditMessage,
-  onForkMessage,
+  hideAnswer,
+  hideRunEnding,
+  answerOnly,
 }: {
-  messageForActions: AgentMessage;
+  message: AssistantMsg;
   permalink?: string;
-  message: AssistantMessageType;
-  toolResultsById: Map<string, ToolResultMessage>;
-  pendingToolCalls: ReadonlySet<string>;
-  nestedTools?: readonly NestedToolSlot[];
   streaming: boolean;
-  hidePendingToolCalls: boolean;
+  hidePendingToolCalls?: boolean;
   hideAnswer?: boolean;
   hideRunEnding?: boolean;
-  renderCompletedSecret?: (requestId: string) => ReactNode;
-  onEditMessage?: (message: AgentMessage) => void;
-  onForkMessage?: (message: AgentMessage) => void;
+  answerOnly?: boolean;
 }) {
   const { i18n } = useLingui();
-  const usageText = !streaming ? formatUsage(message.usage) : "";
-  const assistantContent = (message.content as DisplayAssistantContentPart[]).filter(
-    (part) =>
-      part.type !== "toolCall" && (!hideAnswer || (part.type !== "text" && part.type !== "image")),
+  const { toolResultsById, pendingToolCalls, nestedTools, onEditMessage, onForkMessage } =
+    useContext(MsgCtx);
+  const usageText = !answerOnly && !streaming ? formatUsage(message.usage) : "";
+  const content = (message.content as DisplayPart[]).filter((p) =>
+    answerOnly
+      ? p.type === "text" || p.type === "image"
+      : p.type !== "toolCall" && (!hideAnswer || (p.type !== "text" && p.type !== "image")),
   );
-  const toolCalls = message.content.filter((part) => part.type === "toolCall");
-  const lastTextIndex = assistantContent.reduce(
-    (lastIndex, part, index) => (part.type === "text" && part.text.trim() ? index : lastIndex),
+  const toolCalls = answerOnly
+    ? []
+    : message.content.filter((p): p is ToolCall => p.type === "toolCall");
+  const lastTextIndex = content.reduce(
+    (last, p, i) => (p.type === "text" && p.text.trim() ? i : last),
     -1,
+  );
+  const actionsNode = (
+    <div className="mt-1">
+      <MessageActions
+        message={message}
+        permalink={permalink}
+        onEdit={streaming ? undefined : onEditMessage}
+        onFork={onForkMessage}
+      />
+    </div>
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 px-3 text-sm">
-      {assistantContent.map((part, index) => {
+    <div className={cn("flex min-w-0 flex-col px-3 text-sm", answerOnly ? "gap-2" : "gap-3")}>
+      {content.map((part, i) => {
         if (part.type === "text" && part.text.trim()) {
           return (
-            <div key={index} className="flex min-w-0 flex-col gap-1">
+            <div key={i} className="flex min-w-0 flex-col gap-1">
               <MarkdownContent content={part.text} />
-              {index === lastTextIndex ? (
-                <div className="mt-1">
-                  <MessageActions
-                    message={messageForActions}
-                    permalink={permalink}
-                    onEdit={streaming ? undefined : onEditMessage}
-                    onFork={onForkMessage}
-                  />
-                </div>
-              ) : null}
+              {i === lastTextIndex && actionsNode}
             </div>
           );
         }
-        if (part.type === "thinking" && part.thinking.trim()) {
-          return <ThinkingDetails key={index} thinking={part.thinking} streaming={streaming} />;
-        }
-        if (part.type === "image") {
-          const image = part as typeof part & { data?: string; url?: string };
+        if (part.type === "thinking" && part.thinking.trim())
+          return <ThinkingDetails key={i} thinking={part.thinking} streaming={streaming} />;
+        if (part.type === "image")
           return (
-            <div key={index}>
-              <ImagePreview
-                data={image.data}
-                url={image.url}
-                mimeType={image.mimeType}
-                label={i18n._("Image")}
-              />
+            <div key={i}>
+              <ImagePreview image={part} alt={i18n._("Image")} caption={i18n._("Image")} />
             </div>
           );
-        }
         return null;
       })}
-      {toolCalls.map((part) => {
-        const toolCall = part as ToolCall;
-        const pending = pendingToolCalls.has(toolCall.id);
-        const result = toolResultsById.get(toolCall.id);
+      {answerOnly && lastTextIndex === -1 && actionsNode}
+      {toolCalls.map((tc) => {
+        const pending = pendingToolCalls.has(tc.id);
+        const result = toolResultsById.get(tc.id);
         if (hidePendingToolCalls && pending && !result) return null;
         const receipt = result && getUserRequestReceipt(result);
-        if (receipt)
-          return (
-            <UserRequestReceiptView
-              key={toolCall.id}
-              receipt={receipt}
-              renderCompletedSecret={renderCompletedSecret}
-            />
-          );
-        // The request card at the composer stands for a call waiting on the user.
-        if (!result && userRequestTools.has(toolCall.name)) return null;
+        if (receipt) return <UserRequestReceiptView key={tc.id} receipt={receipt} />;
+        if (!result && userRequestTools.has(tc.name)) return null;
         return (
           <ToolCallView
-            key={toolCall.id}
-            toolCall={toolCall}
+            key={tc.id}
+            toolCall={tc}
             result={result}
-            nestedTools={nestedTools?.filter((slot) => slot.parentCallId === toolCall.id)}
+            nestedTools={nestedTools?.filter((s) => s.parentCallId === tc.id)}
             pending={pending}
             streaming={streaming}
             aborted={message.stopReason === "aborted" && !result}
           />
         );
       })}
-      {usageText ? (
+      {usageText && (
         <div className="text-[11px] text-muted-foreground/80 tabular-nums">{usageText}</div>
-      ) : null}
-      {!hideRunEnding && message.stopReason === "error" && message.errorMessage ? (
-        <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertCircleIcon />
-          <span>{message.errorMessage}</span>
-        </div>
-      ) : null}
-      {!hideRunEnding && message.stopReason === "aborted" ? (
-        <div className="text-sm italic text-destructive">
-          <Trans>Request aborted</Trans>
-        </div>
-      ) : null}
+      )}
+      {!answerOnly && !hideRunEnding && (
+        <RunEnding message={message} abortedLabel={<Trans>Request aborted</Trans>} />
+      )}
     </div>
   );
 }
 
-/**
- * Open while a reply is streaming, and stay closed once the reader collapses it.
- * `open={streaming}` on every delta snaps it back open, so stop never sticks.
- */
 function ThinkingDetails({ thinking, streaming }: { thinking: string; streaming: boolean }) {
   const [dismissed, setDismissed] = useState(false);
   return (
     <details
       className="thinking-details min-w-0 rounded-lg bg-muted/50 px-3 py-2 text-muted-foreground"
       open={streaming && !dismissed}
-      onToggle={(event) => {
-        if (!streaming) return;
-        const nextDismissed = !event.currentTarget.open;
-        setDismissed((current) => (current === nextDismissed ? current : nextDismissed));
+      onToggle={(e) => {
+        if (streaming) setDismissed(!e.currentTarget.open);
       }}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium">
@@ -881,30 +815,227 @@ function ThinkingDetails({ thinking, streaming }: { thinking: string; streaming:
   );
 }
 
-function ImagePreview({
-  data,
-  url,
-  mimeType,
-  label,
+function MessageActions({
+  message,
+  permalink,
+  onEdit,
+  onRetry,
+  onFork,
 }: {
-  data?: string;
-  url?: string;
-  mimeType: string;
-  label: string;
+  message: AgentMessage;
+  permalink?: string;
+  onEdit?: (m: AgentMessage) => void;
+  onRetry?: (m: AgentMessage) => void;
+  onFork?: (m: AgentMessage) => void;
 }) {
-  const src = imageSrc({ url, data, mimeType });
-  if (!src) return null;
+  const { i18n } = useLingui();
+  const msgCopy = useCopy();
+  const linkCopy = useCopy();
+  const copyVal = resolveCarmelLinks(getMessageText(message), "");
+  const isUser = isUserMessage(message);
+  const items = [
+    copyVal && [
+      "copy",
+      msgCopy.copied ? i18n._("Copied") : i18n._("Copy message"),
+      msgCopy.copied ? CheckIcon : CopyIcon,
+      () =>
+        void msgCopy
+          .copy(copyVal)
+          .then((ok) => !ok && toast.error(i18n._("Unable to copy message"))),
+    ],
+    permalink && [
+      "link",
+      linkCopy.copied ? i18n._("Link copied") : i18n._("Copy link"),
+      linkCopy.copied ? CheckIcon : LinkIcon,
+      () =>
+        void linkCopy
+          .copy(permalink)
+          .then((ok) => !ok && toast.error(i18n._("Unable to copy link"))),
+    ],
+    onFork && ["fork", i18n._("Fork from this message"), GitForkIcon, () => onFork(message)],
+    onEdit &&
+      (isUser || isEditableAssistantMessage(message)) && [
+        "edit",
+        i18n._("Edit message"),
+        PencilIcon,
+        () => onEdit(message),
+      ],
+    onRetry &&
+      isUser && ["retry", i18n._("Retry from this message"), RotateCcwIcon, () => onRetry(message)],
+  ].filter(Boolean) as Array<[string, string, typeof CopyIcon, () => void]>;
 
-  return <ZoomableImage src={src} alt={label} caption={label} />;
+  return (
+    <div className="coarse-pointer-visible flex h-6 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+      {items.map(([key, label, icon, onClick]) => (
+        <IconBtn key={key} icon={icon} size="icon-xs" label={label} onClick={onClick} />
+      ))}
+    </div>
+  );
 }
 
-function SubtaskResultLink({ href }: { href: string }) {
-  const location = useLocation();
+function MessageReferences({ message }: { message: AgentMessage }) {
+  const { i18n } = useLingui();
+  const refs = getMessageReferences(message);
+  const agentId = useContext(WorkspaceFileLinkAgentContext);
+  const { sessionId } = useParams();
+  const [params] = useSearchParams();
+  if (!refs.length) return null;
   return (
-    <Button asChild variant="outline">
-      <Link to={subtaskLinkTarget(href, location) ?? href} replace preventScrollReset>
-        <Trans>View subtask result</Trans>
-      </Link>
-    </Button>
+    <div className="mt-2 flex flex-wrap gap-1" aria-label={i18n._("Message references")}>
+      {refs.map((ref) => {
+        const label = referenceLabel(ref);
+        const href =
+          ref.kind === "agent"
+            ? `/agents/${encodeURIComponent(ref.agentId)}/home`
+            : ref.kind === "session"
+              ? `/agents/${encodeURIComponent(ref.agentId)}/sessions/${encodeURIComponent(ref.sessionId)}`
+              : agentId
+                ? workspaceChatPath(
+                    agentFilesPath(agentId, ref.path === "." ? "" : ref.path),
+                    sessionId ?? params.get("chat") ?? undefined,
+                  )
+                : undefined;
+        return (
+          <Badge
+            key={referenceKey(ref)}
+            variant="outline"
+            className="max-w-full"
+            asChild={Boolean(href)}
+          >
+            {href ? (
+              <Link to={href} title={label}>
+                <AtSignIcon />
+                <span className="truncate">{label}</span>
+              </Link>
+            ) : (
+              <span title={label}>{label}</span>
+            )}
+          </Badge>
+        );
+      })}
+    </div>
+  );
+}
+
+function CollaborationReplyCard({
+  reply,
+}: {
+  reply: NonNullable<ReturnType<typeof collaborationReply>>;
+}) {
+  const { i18n } = useLingui();
+  const [expanded, setExpanded] = useState(false);
+  const agent = useHarnessStore((s) => s.agents.find((a) => a.id === reply.agentId));
+  const long = reply.answer.length > 400 || reply.answer.split("\n").length > 4;
+  const link = reply.taskId
+    ? `/agents/${reply.agentId}/tasks/${reply.taskId}?from=home`
+    : reply.sessionId
+      ? `/agents/${reply.agentId}/sessions/${reply.sessionId}`
+      : undefined;
+  return (
+    <Card data-collaboration-reply={reply.id} className="min-w-0 gap-3">
+      <CardHeader>
+        <CardTitle className="flex min-w-0 items-center gap-2">
+          <AgentAvatar agent={agent} className="size-7" />
+          <span className="min-w-0 break-words">
+            {agent?.name ?? reply.agentName ?? i18n._("Agent")}
+          </span>
+        </CardTitle>
+        {link && (
+          <CardAction>
+            <Button asChild variant="ghost" size="sm">
+              <Link to={link}>
+                <ArrowUpRightIcon data-icon="inline-start" />
+                {reply.taskId ? i18n._("Open task") : i18n._("Open conversation")}
+              </Link>
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent>
+        <div className={cn("min-w-0", long && !expanded && "line-clamp-3")} data-reply-content>
+          <MarkdownContent content={reply.answer} />
+        </div>
+      </CardContent>
+      {long && (
+        <CardFooter>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? (
+              <ChevronUpIcon data-icon="inline-start" />
+            ) : (
+              <ChevronDownIcon data-icon="inline-start" />
+            )}
+            {expanded ? i18n._("Show less") : i18n._("Show more")}
+          </Button>
+        </CardFooter>
+      )}
+    </Card>
+  );
+}
+
+function CollaborationActivity({
+  agentId,
+  items,
+  onRefresh,
+}: {
+  agentId: string;
+  items: readonly CollaborationSummary[];
+  onRefresh: () => Promise<unknown>;
+}) {
+  const { i18n } = useLingui();
+  const agents = useHarnessStore((s) => s.agents);
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-col gap-3 py-3">
+      {items.map((row) => {
+        const peer = row.sourceAgentId === agentId ? row.targetAgentId : row.sourceAgentId;
+        const link = row.targetIssueId
+          ? `/agents/${row.targetAgentId}/tasks/${row.targetIssueId}`
+          : row.targetSessionId
+            ? `/agents/${row.targetAgentId}/sessions/${row.targetSessionId}`
+            : undefined;
+        return (
+          <details
+            key={row.id}
+            data-collaboration-activity={row.id}
+            className="rounded-lg border p-3"
+          >
+            <summary className="cursor-pointer text-sm">
+              {agents.find((a) => a.id === peer)?.name ?? i18n._("Agent")} ·{" "}
+              {i18n._(collabStatuses[row.status])}
+            </summary>
+            <div className="flex flex-col gap-3 pt-3">
+              <MarkdownContent content={row.request} />
+              {row.answer && <MarkdownContent content={row.answer} />}
+              <div className="flex gap-2">
+                {link && (
+                  <Button asChild variant="link" size="sm">
+                    <Link to={link}>{i18n._("Open")}</Link>
+                  </Button>
+                )}
+                {row.sourceAgentId === agentId && ["queued", "working"].includes(row.status) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void api
+                        .cancelCollaboration(agentId, row.id)
+                        .then(() => onRefresh())
+                        .catch((e) => showError(i18n._("Unable to stop collaboration"), e))
+                    }
+                  >
+                    {i18n._("Stop")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </details>
+        );
+      })}
+    </div>
   );
 }

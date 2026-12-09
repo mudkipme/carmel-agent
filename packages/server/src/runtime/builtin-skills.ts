@@ -13,71 +13,57 @@ import { readVisibleAgent } from "../services/agent-access.ts";
 
 const directory = fileURLToPath(new URL("../../skills/", import.meta.url));
 type AgentCapabilities = { id: string; permissions: AgentPermissions };
+export const hasBrowserSkill = (agent: AgentCapabilities) =>
+  agent.permissions.bash && agent.permissions.network;
 const registry = [
   { name: "agent-browser", available: hasBrowserSkill },
-  { name: "knowledge-search", available: hasKnowledgeSkill },
-].map((entry) => ({
-  ...entry,
-  filePath: fileURLToPath(new URL(`../../skills/${entry.name}/SKILL.md`, import.meta.url)),
+  {
+    name: "knowledge-search",
+    available: (a: AgentCapabilities) => a.permissions.read && knowledgeEnabled(a.id),
+  },
+].map((e) => ({
+  ...e,
+  filePath: fileURLToPath(new URL(`../../skills/${e.name}/SKILL.md`, import.meta.url)),
 }));
 let bundled: Promise<Skill[]> | undefined;
 
-export function hasBrowserSkill(agent: AgentCapabilities) {
-  return agent.permissions.bash && agent.permissions.network;
-}
+export const availableBuiltinSkillNames = (agent: AgentCapabilities) =>
+  registry.filter((e) => e.available(agent)).map((e) => e.name);
 
-function hasKnowledgeSkill(agent: AgentCapabilities) {
-  return agent.permissions.read && knowledgeEnabled(agent.id);
-}
-
-export function availableBuiltinSkillNames(agent: AgentCapabilities) {
-  return registry.filter((entry) => entry.available(agent)).map((entry) => entry.name);
-}
-
-/** Application-owned resources, never discovered through a user-controlled path. */
 export async function loadBuiltinSkills(agent: AgentCapabilities): Promise<Skill[]> {
   const names = new Set(availableBuiltinSkillNames(agent));
   if (!names.size) return [];
   bundled ??= (async () => {
     const env = new NodeExecutionEnv({ cwd: directory });
     try {
-      const result = await loadSkills(env, directory, BACKGROUND_CONTEXT);
+      const res = await loadSkills(env, directory, BACKGROUND_CONTEXT);
       if (
-        result.diagnostics.length ||
-        result.skills.length !== registry.length ||
+        res.diagnostics.length ||
+        res.skills.length !== registry.length ||
         registry.some(
-          (entry) =>
-            !result.skills.some(
-              (skill) => skill.name === entry.name && skill.filePath === entry.filePath,
-            ),
+          (e) => !res.skills.some((s) => s.name === e.name && s.filePath === e.filePath),
         )
-      ) {
+      )
         throw new Error("A bundled built-in skill is missing or invalid.");
-      }
-      return result.skills;
+      return res.skills;
     } finally {
       await env.cleanup(BACKGROUND_CONTEXT);
     }
   })();
-  return (await bundled)
-    .filter((skill) => names.has(skill.name))
-    .map((skill) => ({ ...skill, source: "builtin" }));
+  return (await bundled).filter((s) => names.has(s.name)).map((s) => ({ ...s, source: "builtin" }));
 }
 
-export function isBuiltinSkill(skill: Skill) {
-  return registry.some((entry) => skill.name === entry.name && skill.filePath === entry.filePath);
-}
+export const isBuiltinSkill = (skill: Skill) =>
+  registry.some((e) => skill.name === e.name && skill.filePath === e.filePath);
 
 export function formatBuiltinSkillsForSystemPrompt(skills: Skill[]) {
   const builtins = skills.filter(isBuiltinSkill);
-  if (!builtins.length) return "";
-  return (
-    "Before matching work, use load_builtin_skill to load the named built-in guide. Built-ins are app resources; do not read their server paths with bash or workspace file tools.\n" +
-    builtins.map(({ name, description }) => JSON.stringify({ name, description })).join("\n")
-  );
+  return builtins.length
+    ? "Before matching work, use load_builtin_skill to load the named built-in guide. Built-ins are app resources; do not read their server paths with bash or workspace file tools.\n" +
+        builtins.map(({ name, description }) => JSON.stringify({ name, description })).join("\n")
+    : "";
 }
 
-/** Bounded resource access also works when workspace read permission is disabled. */
 export function builtinSkillTool(agent: AgentCapabilities, userId?: string): ToolRegistration {
   const names = availableBuiltinSkillNames(agent);
   return {
@@ -93,11 +79,9 @@ export function builtinSkillTool(agent: AgentCapabilities, userId?: string): Too
     async execute(args, _api, context) {
       context.abortSignal?.throwIfAborted();
       const name = (args as { name: string }).name;
-      // Knowledge follows source visibility; browser guides also serve admin-owned tasks.
-      const currentAgent =
+      const current =
         name === "knowledge-search" && userId ? readVisibleAgent(userId, agent.id) : agent;
-      if (!currentAgent) throw new Error("Built-in skill is unavailable for this agent.");
-      const skill = (await loadBuiltinSkills(currentAgent)).find((skill) => skill.name === name);
+      const skill = current && (await loadBuiltinSkills(current)).find((s) => s.name === name);
       if (!skill) throw new Error("Built-in skill is unavailable for this agent.");
       return { output: [{ type: "text", text: formatSkillInvocation(skill) }], details: {} };
     },

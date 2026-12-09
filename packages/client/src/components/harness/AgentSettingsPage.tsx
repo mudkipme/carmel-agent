@@ -15,187 +15,238 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AgentArchivedSessionsSettings } from "@/components/harness/agent-settings/AgentArchivedSessionsSettings";
-import { AgentGeneralSettings } from "@/components/harness/agent-settings/AgentGeneralSettings";
-import { AgentKnowledgeSettings } from "@/components/harness/agent-settings/AgentKnowledgeSettings";
-import { AgentCollaborationSettings } from "./agent-settings/AgentCollaborationSettings";
-import { AgentPermissionsSettings } from "@/components/harness/agent-settings/AgentPermissionsSettings";
+import { resolveModelRef, type AgentConfig, type AgentThinkingLevel } from "@carmel-agent/shared";
 import { AgentEnvironmentSettings } from "@/components/harness/agent-settings/AgentEnvironmentSettings";
+import { AgentGeneralSettings } from "@/components/harness/agent-settings/AgentGeneralSettings";
 import { AgentIntegrationsSettings } from "@/components/harness/agent-settings/AgentIntegrationsSettings";
-import { AgentTemplatesSettings } from "@/components/harness/agent-settings/AgentTemplatesSettings";
 import { AgentMcpSettings } from "@/components/harness/agent-settings/AgentMcpSettings";
-import { AgentCodemodeSettings } from "@/components/harness/agent-settings/AgentCodemodeSettings";
+import {
+  AgentArchivedSessionsSettings,
+  AgentCodemodeSettings,
+  AgentCollaborationSettings,
+  AgentKnowledgeSettings,
+  AgentPermissionsSettings,
+  AgentTemplatesSettings,
+} from "@/components/harness/agent-settings/AgentMinorSettings";
+import { confirmRun } from "@/components/harness/settings/actions";
 import { Button } from "@/components/ui/button";
-import { confirmAction } from "@/lib/action-dialogs";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
-import { errorMessage, showError } from "@/lib/errors";
+import { errorMessage } from "@/lib/errors";
+import { setResourceData } from "@/lib/resource-cache";
+import { useHarnessStore } from "@/store/harness-store";
 import { SettingsLayout } from "./SettingsLayout";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
-import { useHarnessStore } from "@/store/harness-store";
-import { resolveModelRef, type AgentConfig, type AgentThinkingLevel } from "@carmel-agent/shared";
 
-const agentSettingsSections = [
-  { id: "general", label: /*i18n*/ "General", icon: SlidersHorizontalIcon },
-  { id: "environment", label: /*i18n*/ "Environment", icon: ContainerIcon },
-  { id: "knowledge", label: /*i18n*/ "Knowledge", icon: BookOpenIcon },
-  { id: "templates", label: /*i18n*/ "Templates", icon: FileTextIcon },
-  { id: "collaboration", label: /*i18n*/ "Collaboration", icon: HandshakeIcon },
-  { id: "permissions", label: /*i18n*/ "Permissions", icon: ShieldIcon },
-  { id: "codemode", label: /*i18n*/ "Codemode", icon: CodeIcon },
-  { id: "mcp", label: "MCP", icon: PlugIcon },
-  { id: "integrations", label: /*i18n*/ "Integrations", icon: MessageCircleIcon },
-  { id: "archived", label: /*i18n*/ "Archived", icon: ArchiveIcon },
+const allSections = [
+  ["general", /*i18n*/ "General", SlidersHorizontalIcon],
+  ["environment", /*i18n*/ "Environment", ContainerIcon],
+  ["knowledge", /*i18n*/ "Knowledge", BookOpenIcon],
+  ["templates", /*i18n*/ "Templates", FileTextIcon],
+  ["collaboration", /*i18n*/ "Collaboration", HandshakeIcon],
+  ["permissions", /*i18n*/ "Permissions", ShieldIcon],
+  ["codemode", /*i18n*/ "Codemode", CodeIcon],
+  ["mcp", "MCP", PlugIcon],
+  ["integrations", /*i18n*/ "Integrations", MessageCircleIcon],
+  ["archived", /*i18n*/ "Archived", ArchiveIcon],
 ] as const;
-type AgentSettingsSection = (typeof agentSettingsSections)[number]["id"];
+type Section = (typeof allSections)[number][0];
 
-/* A shared agent's settings belong to its owner. Everyone can manage their
-   own archived sessions and IM integrations. */
-const sharedAgentSettingsSections = agentSettingsSections.filter(
-  (item) => item.id === "archived" || item.id === "integrations",
-);
+const sharedSections = allSections.filter(([id]) => id === "archived" || id === "integrations");
+const selfSaving = new Set<Section>([
+  "archived",
+  "integrations",
+  "environment",
+  "knowledge",
+  "collaboration",
+]);
 
 export function AgentSettingsPage() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
   const { agentId = "", section } = useParams();
-  const modelRefs = useHarnessStore((state) => state.modelRefs);
-  const providerConfigs = useHarnessStore((state) => state.providerConfigs);
-  const agent = useHarnessStore((state) => state.agents.find((item) => item.id === agentId));
-  const activeUserId = useHarnessStore((state) => state.activeUserId);
+  const modelRefs = useHarnessStore((s) => s.modelRefs);
+  const providerConfigs = useHarnessStore((s) => s.providerConfigs);
+  const agent = useHarnessStore((s) => s.agents.find((a) => a.id === agentId));
+  const activeUserId = useHarnessStore((s) => s.activeUserId);
   const canConfigureHostPaths = useHarnessStore(
-    (state) => state.users.find((user) => user.id === state.activeUserId)?.role === "admin",
+    (s) => s.users.find((u) => u.id === s.activeUserId)?.role === "admin",
   );
-  const upsertAgent = useHarnessStore((state) => state.upsertAgent);
-  const deleteAgent = useHarnessStore((state) => state.deleteAgent);
+  const { upsertAgent, deleteAgent } = useHarnessStore.getState();
   const owned = agent?.ownerUserId === activeUserId;
-  const sections = owned ? agentSettingsSections : sharedAgentSettingsSections;
-  const defaultSection: AgentSettingsSection = owned ? "general" : "archived";
-  const activeSection = sections.some((item) => item.id === section)
-    ? (section as AgentSettingsSection)
-    : defaultSection;
+  const sections = owned ? allSections : sharedSections;
+  const activeSection: Section = sections.some(([id]) => id === section)
+    ? (section as Section)
+    : owned
+      ? "general"
+      : "archived";
   const callerSection = activeSection === "archived" || activeSection === "integrations";
+  const settingsKey = `agent-settings:${agentId}`;
+  const settingsRes = useRemoteResource({
+    key: settingsKey,
+    load: () => api.getAgentSettings(agentId),
+    enabled: Boolean(agentId && owned),
+  });
   const [draft, setDraft] = useState<AgentConfig | null>(null);
   const [savedDraft, setSavedDraft] = useState<AgentConfig | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const defaultModelRef = modelRefs.find((model) => model.id === draft?.defaultModelRefId);
-  const thinkingLevels = useMemo<AgentThinkingLevel[]>(() => {
-    if (!defaultModelRef) return ["off"];
-    return getSupportedThinkingLevels(resolveModelRef(defaultModelRef)) as AgentThinkingLevel[];
-  }, [defaultModelRef]);
-  const selectedThinkingLevel =
-    draft && thinkingLevels.includes(draft.defaultThinkingLevel)
-      ? draft.defaultThinkingLevel
-      : (thinkingLevels[0] ?? "off");
+  const saveAction = useAsyncAction();
 
   useEffect(() => {
-    if (agent && section !== activeSection) {
-      navigate(`/agents/${agentId}/settings/${activeSection}`, { replace: true });
+    if (!owned) {
+      setDraft(null);
+      setSavedDraft(null);
+    } else if (settingsRes.data && savedDraft?.id !== settingsRes.data.id) {
+      setDraft(settingsRes.data);
+      setSavedDraft(settingsRes.data);
     }
-  }, [activeSection, agent, agentId, navigate, section]);
+  }, [owned, settingsRes.data, savedDraft?.id]);
 
-  /* Only the owner configures an agent. Other users manage their personal
-     archived sessions and integrations; a stale link points at nothing. */
   useEffect(() => {
     if (!agent) navigate("/", { replace: true });
-  }, [agent, navigate]);
+    else if (section !== activeSection)
+      navigate(`/agents/${agentId}/settings/${activeSection}`, { replace: true });
+  }, [activeSection, agent, agentId, navigate, section]);
 
-  /* The list in the store carries only what the sidebar renders; the full
-     record — prompt, templates, permissions — comes from the settings endpoint. */
-  useEffect(() => {
-    if (!agentId || !owned) return;
-    let cancelled = false;
-    setDraft(null);
-    setSavedDraft(null);
-    setLoadError(null);
-    void api
-      .getAgentSettings(agentId)
-      .then((payload) => {
-        if (!cancelled) {
-          setDraft(payload);
-          setSavedDraft(payload);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setLoadError(errorMessage(error, i18n._("Unable to load agent settings")));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [agentId, owned, i18n]);
+  const activeDraft = owned && draft?.id === agentId ? draft : null;
+  const activeSaved = owned && savedDraft?.id === agentId ? savedDraft : null;
+  const defaultModelRef = modelRefs.find((m) => m.id === activeDraft?.defaultModelRefId);
+  const thinkingLevels = useMemo<AgentThinkingLevel[]>(
+    () =>
+      defaultModelRef
+        ? (getSupportedThinkingLevels(resolveModelRef(defaultModelRef)) as AgentThinkingLevel[])
+        : ["off"],
+    [defaultModelRef],
+  );
+  const selectedThinkingLevel =
+    activeDraft && thinkingLevels.includes(activeDraft.defaultThinkingLevel)
+      ? activeDraft.defaultThinkingLevel
+      : (thinkingLevels[0] ?? "off");
 
   const updateDraft = (patch: Partial<AgentConfig>) => {
     setSaveMessage(null);
-    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setDraft((cur) => (cur ? { ...cur, ...patch } : cur));
   };
 
   const selectModel = (defaultModelRefId: string) => {
-    const nextModelRef = modelRefs.find((model) => model.id === defaultModelRefId);
+    const next = modelRefs.find((m) => m.id === defaultModelRefId);
     updateDraft({
       defaultModelRefId,
       defaultThinkingLevel:
-        nextModelRef && draft
+        next && activeDraft
           ? (clampThinkingLevel(
-              resolveModelRef(nextModelRef),
-              draft.defaultThinkingLevel,
+              resolveModelRef(next),
+              activeDraft.defaultThinkingLevel,
             ) as AgentThinkingLevel)
           : "off",
     });
   };
 
   const saveAgent = async () => {
-    if (!draft || saving) return false;
-    setSaving(true);
-    setSaveError(null);
+    if (!activeDraft || saveAction.busy) return false;
     setSaveMessage(null);
-    try {
-      await upsertAgent({
-        ...draft,
-        defaultThinkingLevel: selectedThinkingLevel,
-        updatedAt: Date.now(),
-      });
-      setSavedDraft(draft);
-      setSaveMessage(i18n._("Agent saved."));
-      return true;
-    } catch (error) {
-      setSaveError(errorMessage(error, i18n._("Unable to save agent")));
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    return (
+      (await saveAction.run(async () => {
+        try {
+          const next: AgentConfig = {
+            ...activeDraft,
+            defaultThinkingLevel: selectedThinkingLevel,
+            updatedAt: Date.now(),
+          };
+          await upsertAgent(next);
+          setSavedDraft(activeDraft);
+          setResourceData<AgentConfig>(settingsKey, () => next);
+          setSaveMessage(i18n._("Agent saved."));
+          return true;
+        } catch (error) {
+          throw new Error(errorMessage(error, i18n._("Unable to save agent")));
+        }
+      })) === true
+    );
   };
 
-  /* Moving is saved on its own, from the last saved settings: unsaved edits in
-     other sections stay a draft rather than riding along. */
   const moveAgent = async (environmentId: string) => {
-    if (!savedDraft) return;
-    // A folder inside the old environment's mounts means nothing in the new one.
+    if (!activeSaved) return;
     const moved = { environmentId, workingDir: "" };
-    await upsertAgent({ ...savedDraft, ...moved, updatedAt: Date.now() });
-    setSavedDraft((current) => (current ? { ...current, ...moved } : current));
-    setDraft((current) => (current ? { ...current, ...moved } : current));
+    const next: AgentConfig = { ...activeSaved, ...moved, updatedAt: Date.now() };
+    await upsertAgent(next);
+    setResourceData<AgentConfig>(settingsKey, () => next);
+    setSavedDraft((cur) => (cur ? { ...cur, ...moved } : cur));
+    setDraft((cur) => (cur ? { ...cur, ...moved } : cur));
   };
 
-  const removeAgent = async () => {
-    if (!agent) return;
-    const confirmed = await confirmAction({
-      title: i18n._("Delete {name}?", { name: agent.name }),
-      description: i18n._("This permanently deletes the agent and all of its sessions."),
-      actionLabel: i18n._("Delete agent"),
-    });
-    if (!confirmed) return;
-    try {
-      await deleteAgent(agent.id);
-      navigate("/", { replace: true });
-    } catch (error) {
-      showError(i18n._("Unable to delete agent"), error);
-    }
-  };
+  const removeAgent = () =>
+    agent &&
+    confirmRun(
+      [
+        i18n._("Delete {name}?", { name: agent.name }),
+        i18n._("This permanently deletes the agent and all of its sessions."),
+        i18n._("Delete agent"),
+      ],
+      async () => {
+        await deleteAgent(agent.id);
+        navigate("/", { replace: true });
+      },
+      i18n._("Unable to delete agent"),
+    );
 
   if (!agent) return null;
+
+  const ownerContent =
+    activeDraft &&
+    {
+      general: (
+        <AgentGeneralSettings
+          draft={activeDraft}
+          modelRefs={modelRefs}
+          providerConfigs={providerConfigs}
+          thinkingLevels={thinkingLevels}
+          selectedThinkingLevel={selectedThinkingLevel}
+          onChange={updateDraft}
+          onSelectModel={selectModel}
+          onDelete={() => void removeAgent()}
+        />
+      ),
+      templates: (
+        <AgentTemplatesSettings
+          key={agent.id}
+          templates={activeDraft.promptTemplates}
+          onChange={(promptTemplates) => updateDraft({ promptTemplates })}
+        />
+      ),
+      collaboration: <AgentCollaborationSettings key={agent.id} agentId={agent.id} />,
+      permissions: (
+        <AgentPermissionsSettings
+          permissions={activeDraft.permissions}
+          onChange={(permissions) => updateDraft({ permissions })}
+        />
+      ),
+      environment: activeSaved ? (
+        <AgentEnvironmentSettings
+          key={agent.id}
+          agent={activeSaved}
+          canConfigureHostPaths={canConfigureHostPaths}
+          onMove={moveAgent}
+        />
+      ) : null,
+      knowledge: <AgentKnowledgeSettings key={agent.id} agentId={agent.id} />,
+      codemode: (
+        <AgentCodemodeSettings
+          enabled={activeDraft.codemodeEnabled ?? false}
+          onChange={(codemodeEnabled) => updateDraft({ codemodeEnabled })}
+        />
+      ),
+      mcp: (
+        <AgentMcpSettings
+          key={agent.id}
+          agentId={agent.id}
+          servers={activeDraft.mcpServers ?? []}
+          permissions={activeDraft.permissions}
+          onChange={(mcpServers) => updateDraft({ mcpServers })}
+        />
+      ),
+    }[activeSection as Exclude<Section, "archived" | "integrations">];
 
   return (
     <SettingsLayout
@@ -204,106 +255,49 @@ export function AgentSettingsPage() {
       backLabel={i18n._("Back to agent")}
       onBack={() => navigate(`/agents/${agent.id}`)}
       activeSection={activeSection}
-      sections={sections.map((item) => ({
-        ...item,
-        label: i18n._(item.label),
-        to: `/agents/${agent.id}/settings/${item.id}`,
+      sections={sections.map(([id, label, icon]) => ({
+        id,
+        label: i18n._(label),
+        icon,
+        to: `/agents/${agent.id}/settings/${id}`,
       }))}
       footer={
-        draft &&
-        !callerSection &&
-        activeSection !== "environment" &&
-        activeSection !== "knowledge" &&
-        activeSection !== "collaboration" ? (
+        activeDraft && !selfSaving.has(activeSection) ? (
           <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-muted/30 px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))] sm:px-8">
-            {saveError ? <p className="text-sm text-destructive">{saveError}</p> : null}
+            {saveAction.error ? (
+              <p className="text-sm text-destructive">{saveAction.error}</p>
+            ) : null}
             {saveMessage ? <p className="text-sm text-muted-foreground">{saveMessage}</p> : null}
-            <Button type="button" onClick={() => void saveAgent()} disabled={saving}>
-              {saving ? i18n._("Saving...") : i18n._("Save")}
+            <Button type="button" onClick={() => void saveAgent()} disabled={saveAction.busy}>
+              {saveAction.busy ? i18n._("Saving...") : i18n._("Save")}
             </Button>
           </footer>
         ) : null
       }
     >
       <UnsavedChangesDialog
-        dirty={Boolean(draft && savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft))}
-        saving={saving}
+        dirty={Boolean(
+          activeDraft && activeSaved && JSON.stringify(activeDraft) !== JSON.stringify(activeSaved),
+        )}
+        saving={saveAction.busy}
         shouldBlock={({ nextLocation }) =>
           !nextLocation.pathname.startsWith(`/agents/${agentId}/settings/`)
         }
         onSave={saveAgent}
       />
-      {/* Archived sessions are the caller's own, not part of the owner-only draft. */}
       {activeSection === "archived" ? <AgentArchivedSessionsSettings agentId={agent.id} /> : null}
       {activeSection === "integrations" ? (
         <AgentIntegrationsSettings key={`${agent.id}:${activeUserId}`} agentId={agent.id} />
       ) : null}
-      {owned && !callerSection && loadError ? (
-        <p className="text-sm text-destructive">{loadError}</p>
+      {owned && !callerSection && settingsRes.error ? (
+        <p className="text-sm text-destructive">{settingsRes.error}</p>
       ) : null}
-      {owned && !callerSection && !draft && !loadError ? (
+      {owned && !callerSection && !activeDraft && !settingsRes.error ? (
         <p className="text-sm text-muted-foreground">
           <Trans>Loading agent settings...</Trans>
         </p>
       ) : null}
-      {draft ? (
-        <>
-          {activeSection === "general" ? (
-            <AgentGeneralSettings
-              draft={draft}
-              modelRefs={modelRefs}
-              providerConfigs={providerConfigs}
-              thinkingLevels={thinkingLevels}
-              selectedThinkingLevel={selectedThinkingLevel}
-              onChange={updateDraft}
-              onSelectModel={selectModel}
-              onDelete={() => void removeAgent()}
-            />
-          ) : null}
-          {activeSection === "templates" ? (
-            <AgentTemplatesSettings
-              key={agent.id}
-              templates={draft.promptTemplates}
-              onChange={(promptTemplates) => updateDraft({ promptTemplates })}
-            />
-          ) : null}
-          {activeSection === "collaboration" ? (
-            <AgentCollaborationSettings key={agent.id} agentId={agent.id} />
-          ) : null}
-          {activeSection === "permissions" ? (
-            <AgentPermissionsSettings
-              permissions={draft.permissions}
-              onChange={(permissions) => updateDraft({ permissions })}
-            />
-          ) : null}
-          {activeSection === "environment" && savedDraft ? (
-            <AgentEnvironmentSettings
-              key={agent.id}
-              agent={savedDraft}
-              canConfigureHostPaths={canConfigureHostPaths}
-              onMove={moveAgent}
-            />
-          ) : null}
-          {activeSection === "knowledge" ? (
-            <AgentKnowledgeSettings key={agent.id} agentId={agent.id} />
-          ) : null}
-          {activeSection === "codemode" ? (
-            <AgentCodemodeSettings
-              enabled={draft.codemodeEnabled ?? false}
-              onChange={(codemodeEnabled) => updateDraft({ codemodeEnabled })}
-            />
-          ) : null}
-          {activeSection === "mcp" ? (
-            <AgentMcpSettings
-              key={agent.id}
-              agentId={agent.id}
-              servers={draft.mcpServers ?? []}
-              permissions={draft.permissions}
-              onChange={(mcpServers) => updateDraft({ mcpServers })}
-            />
-          ) : null}
-        </>
-      ) : null}
+      {ownerContent}
     </SettingsLayout>
   );
 }

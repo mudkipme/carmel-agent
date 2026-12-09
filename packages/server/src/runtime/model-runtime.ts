@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   InMemoryCredentialStore,
   isModelType,
@@ -7,17 +8,22 @@ import {
   type Model,
   type ModelsStore,
 } from "@earendil-works/pi-ai";
+import { PI_ATTRIBUTION, type ClientIdentity } from "@earendil-works/pi-ai/utils/identity";
 import { ModelRuntime, type CreateModelRuntimeOptions } from "@earendil-works/pi-coding-agent";
 import { modelCatalogStore } from "./model-store.ts";
-import { createHash } from "node:crypto";
 
 type CarmelModelRuntimeOptions = Pick<
   CreateModelRuntimeOptions,
   "allowModelNetwork" | "catalogBaseUrl" | "modelRefreshTimeoutMs"
-> & {
-  modelsStore?: ModelsStore;
-  personalizedCatalogScope?: string;
-};
+> & { modelsStore?: ModelsStore; personalizedCatalogScope?: string };
+
+export function piClientIdentity(): ClientIdentity {
+  const v = process.env.PI_TELEMETRY;
+  return {
+    attribution:
+      v === undefined || ["1", "true", "yes"].includes(v.toLowerCase()) ? PI_ATTRIBUTION : null,
+  };
+}
 
 export async function createCarmelModelRuntime(
   credentials: CredentialStore = new InMemoryCredentialStore(),
@@ -25,38 +31,23 @@ export async function createCarmelModelRuntime(
 ) {
   const store = options.modelsStore ?? modelCatalogStore;
   const credential = await credentials.read("openrouter");
-  // Pi 1.2 saves OpenRouter's per-key allowlist and prices in ModelsStore.
-  // Capture the credential now so a key rotation during refresh cannot publish
-  // the old key's catalog under the new key. Never reuse the old shared row.
   const personalizedKey = credential
     ? `openrouter:${createHash("sha256")
         .update(JSON.stringify([options.personalizedCatalogScope ?? "", credential]))
         .digest("hex")}`
     : undefined;
-  const scopedStore: ModelsStore = {
-    read: (provider, operation) =>
-      provider !== "openrouter"
-        ? store.read(provider, operation)
-        : personalizedKey
-          ? store.read(personalizedKey, operation)
-          : Promise.resolve(undefined),
-    write: (provider, entry, operation) =>
-      provider !== "openrouter"
-        ? store.write(provider, entry, operation)
-        : personalizedKey
-          ? store.write(personalizedKey, entry, operation)
-          : Promise.resolve(),
-    delete: (provider, operation) =>
-      provider !== "openrouter"
-        ? store.delete(provider, operation)
-        : personalizedKey
-          ? store.delete(personalizedKey, operation)
-          : Promise.resolve(),
+  const scoped = <T>(provider: string, fn: (key: string) => Promise<T>, empty: T) => {
+    const key = provider === "openrouter" ? personalizedKey : provider;
+    return key ? fn(key) : Promise.resolve(empty);
   };
   return ModelRuntime.create({
     credentials,
     modelsPath: null,
-    modelsStore: scopedStore,
+    modelsStore: {
+      read: (p, op) => scoped(p, (k) => store.read(k, op), undefined),
+      write: (p, entry, op) => scoped(p, (k) => store.write(k, entry, op), undefined),
+      delete: (p, op) => scoped(p, (k) => store.delete(k, op), undefined),
+    },
     allowModelNetwork: options.allowModelNetwork ?? false,
     catalogBaseUrl: options.catalogBaseUrl,
     modelRefreshTimeoutMs: options.modelRefreshTimeoutMs,
@@ -64,63 +55,35 @@ export async function createCarmelModelRuntime(
 }
 
 export function bindResolvedModel(runtime: ModelRuntime, model: Model<Api>): ModelRuntime {
-  const isBound = (provider: string, modelId: string) =>
-    provider === model.provider && modelId === model.id;
-  const substitute = (models: readonly Model<Api>[]) =>
-    models.map((candidate) => (isBound(candidate.provider, candidate.id) ? model : candidate));
-  // A provider can now have chat, image and classifier entries with the same
-  // ID. Only the chat entry belongs to this run's resolved configuration.
-  const substituteAll = <T extends AnyModel>(models: readonly T[]): T[] =>
-    models.map((candidate) =>
-      isModelType(candidate, "chat") && isBound(candidate.provider, candidate.id)
-        ? (model as unknown as T)
-        : candidate,
+  const isBound = (p: string, id: string) => p === model.provider && id === model.id;
+  const replace = <T extends AnyModel>(models: readonly T[]): T[] =>
+    models.map((c) =>
+      isModelType(c, "chat") && isBound(c.provider, c.id) ? (model as unknown as T) : c,
     );
-  const getModelOfType: ModelRuntime["getModelOfType"] = (type, provider, modelId) =>
-    type === "chat" && isBound(provider, modelId)
-      ? (model as ReturnType<typeof runtime.getModelOfType<typeof type>>)
-      : runtime.getModelOfType(type, provider, modelId);
-  const getModelsOfType: ModelRuntime["getModelsOfType"] = (type, provider) =>
-    substituteAll(runtime.getModelsOfType(type, provider));
-  const getAvailableOfType: ModelRuntime["getAvailableOfType"] = async (type, provider, options) =>
-    substituteAll(await runtime.getAvailableOfType(type, provider, options));
-
-  // A proxy rather than a subclass: ModelRuntime's own methods read private
-  // fields, so every call this does not override has to run on the instance.
+  const overrides: Partial<ModelRuntime> = {
+    getModel: (p, id) => (isBound(p, id) ? model : runtime.getModel(p, id)),
+    getPhysicalModel: (p, id) => (isBound(p, id) ? model : runtime.getPhysicalModel(p, id)),
+    getModelOfType: ((type, p, id) =>
+      type === "chat" && isBound(p, id)
+        ? model
+        : runtime.getModelOfType(type, p, id)) as ModelRuntime["getModelOfType"],
+    getModelsOfType: ((type, p) =>
+      replace(runtime.getModelsOfType(type, p))) as ModelRuntime["getModelsOfType"],
+    getAvailableOfType: (async (type, p, opts) =>
+      replace(
+        await runtime.getAvailableOfType(type, p, opts),
+      )) as ModelRuntime["getAvailableOfType"],
+    getAllModels: (p) => replace(runtime.getAllModels(p)),
+    getAllAvailable: async (p, opts) => replace(await runtime.getAllAvailable(p, opts)),
+    getModels: (p) => replace(runtime.getModels(p)),
+    getAvailable: async (p, opts) => replace(await runtime.getAvailable(p, opts)),
+    getAvailableSnapshot: () => replace(runtime.getAvailableSnapshot()),
+  };
   return new Proxy(runtime, {
-    get(target, property) {
-      switch (property) {
-        case "getModel":
-        case "getPhysicalModel":
-          return (provider: string, modelId: string) =>
-            isBound(provider, modelId) ? model : target[property](provider, modelId);
-        case "getModelOfType":
-          return getModelOfType;
-        case "getModelsOfType":
-          return getModelsOfType;
-        case "getAvailableOfType":
-          return getAvailableOfType;
-        case "getAllModels":
-          return (provider?: string) => substituteAll(target.getAllModels(provider));
-        case "getAllAvailable": {
-          const getAllAvailable: ModelRuntime["getAllAvailable"] = async (provider, options) =>
-            substituteAll(await target.getAllAvailable(provider, options));
-          return getAllAvailable;
-        }
-        case "getModels":
-          return (provider?: string) => substitute(target.getModels(provider));
-        case "getAvailable": {
-          const getAvailable: ModelRuntime["getAvailable"] = async (provider, options) =>
-            substitute(await target.getAvailable(provider, options));
-          return getAvailable;
-        }
-        case "getAvailableSnapshot":
-          return () => substitute(target.getAvailableSnapshot());
-        default: {
-          const value = Reflect.get(target, property, target) as unknown;
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-      }
+    get(target, prop) {
+      if (Object.hasOwn(overrides, prop)) return overrides[prop as keyof ModelRuntime];
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
     },
   });
 }

@@ -1,6 +1,6 @@
 import { i18n } from "@lingui/core";
-import type { AgentMessage } from "@carmel-agent/shared/pi";
 import type {
+  AgentMessage,
   AssistantMessage,
   ImageContent,
   TextContent,
@@ -9,50 +9,8 @@ import type {
 } from "@carmel-agent/shared/pi";
 import { type ChatAttachment, isUserMessage } from "@carmel-agent/shared";
 
-type DisplayImageContent = ImageContent & {
-  data?: string;
-  url?: string;
-};
+type DisplayImageContent = ImageContent & { data?: string; url?: string };
 
-// Build a displayable image source from a stored image part: an explicit URL
-// wins, otherwise fall back to an inline base64 data URL.
-export function imageSrc(image: {
-  url?: string;
-  data?: string;
-  mimeType?: string;
-}): string | undefined {
-  if (image.url) return image.url;
-  if (image.data) return `data:${image.mimeType ?? "image/png"};base64,${image.data}`;
-  return undefined;
-}
-
-export function getMessageText(message: AgentMessage | AssistantMessage) {
-  if (message.role === "assistant") {
-    return message.content
-      .filter(isTextContent)
-      .map((part) => part.text)
-      .join("\n\n")
-      .trim();
-  }
-
-  if (!isUserMessage(message as AgentMessage)) return "";
-  const content = (message as AgentMessage & { content?: unknown }).content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .filter(isTextContent)
-    .map((part) => part.text)
-    .join("\n\n")
-    .trim();
-}
-
-export function getMessageImages(message: AgentMessage): DisplayImageContent[] {
-  const content = (message as AgentMessage & { content?: unknown }).content;
-  if (!Array.isArray(content)) return [];
-  return content.filter(isImageContent);
-}
-
-// Removable inline images, addressed by their position among image content parts.
 export type EditableUserImage = {
   key: string;
   src?: string;
@@ -60,38 +18,71 @@ export type EditableUserImage = {
   removal: { kind: "content"; index: number };
 };
 
+export const imageSrc = (image: { url?: string; data?: string; mimeType?: string }) =>
+  image.url ||
+  (image.data ? `data:${image.mimeType ?? "image/png"};base64,${image.data}` : undefined);
+
+const isPart =
+  <T extends { type: string }>(type: T["type"]) =>
+  (c: unknown): c is T =>
+    typeof c === "object" && c !== null && (c as T).type === type;
+const isTextContent = isPart<TextContent>("text");
+const isImageContent = isPart<DisplayImageContent>("image");
+
+export function getMessageText(message: AgentMessage | AssistantMessage) {
+  if (message.role === "assistant")
+    return message.content
+      .filter(isTextContent)
+      .map((p) => p.text)
+      .join("\n\n")
+      .trim();
+  if (!isUserMessage(message as AgentMessage)) return "";
+  const content = (message as AgentMessage & { content?: unknown }).content;
+  if (typeof content === "string") return content;
+  return Array.isArray(content)
+    ? content
+        .filter(isTextContent)
+        .map((p) => p.text)
+        .join("\n\n")
+        .trim()
+    : "";
+}
+
+export function getMessageImages(message: AgentMessage): DisplayImageContent[] {
+  const content = (message as AgentMessage & { content?: unknown }).content;
+  return Array.isArray(content) ? content.filter(isImageContent) : [];
+}
+
 export function getEditableUserImages(message: AgentMessage): EditableUserImage[] {
   if (!isUserMessage(message)) return [];
-  const images: EditableUserImage[] = getMessageImages(message).map((image, index) => ({
+  return getMessageImages(message).map((image, index) => ({
     key: `content:${index}`,
     src: imageSrc(image),
     label: i18n._("Image"),
     removal: { kind: "content", index },
   }));
-
-  return images;
 }
 
 export function findMessageIndex(messages: AgentMessage[], target: AgentMessage) {
-  const referenceIndex = messages.indexOf(target);
-  if (referenceIndex >= 0) return referenceIndex;
-
+  const ref = messages.indexOf(target);
+  if (ref >= 0) return ref;
+  const targetJson = JSON.stringify("content" in target ? target.content : undefined);
   return messages.findIndex(
-    (message) =>
-      message.role === target.role &&
-      message.timestamp === target.timestamp &&
-      JSON.stringify(getComparableMessageContent(message)) ===
-        JSON.stringify(getComparableMessageContent(target)),
+    (m) =>
+      m.role === target.role &&
+      m.timestamp === target.timestamp &&
+      JSON.stringify("content" in m ? m.content : undefined) === targetJson,
   );
 }
 
 export function buildToolResultsById(messages: AgentMessage[]) {
   const results = new Map<string, ToolResultMessage>();
-  for (const message of messages) {
-    if (message.role === "toolResult") results.set(message.toolCallId, message);
-  }
+  for (const m of messages) if (m.role === "toolResult") results.set(m.toolCallId, m);
   return results;
 }
+
+const formatTokenCount = (n: number) =>
+  n < 1000 ? `${n}` : n < 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`;
 
 export function formatUsage(usage?: Usage) {
   if (!usage) return "";
@@ -106,15 +97,24 @@ export function formatUsage(usage?: Usage) {
   return parts.join(" ");
 }
 
+const summarize = (text: string) =>
+  text.length <= 2_000
+    ? text
+    : i18n._("{value}\n\n[Truncated {value2} characters for display]", {
+        value: text.slice(0, 2_000),
+        value2: text.length - 2_000,
+      });
+
 export function formatToolResult(result?: ToolResultMessage) {
   if (!result) return "(no result)";
   const text = result.content
-    ?.map((part) => {
-      if (part.type === "text") return part.text;
-      if (part.type === "image")
-        return i18n._("[Image output: {mimeType}]", { mimeType: part.mimeType });
-      return "";
-    })
+    ?.map((p) =>
+      p.type === "text"
+        ? p.text
+        : p.type === "image"
+          ? i18n._("[Image output: {mimeType}]", { mimeType: p.mimeType })
+          : "",
+    )
     .filter(Boolean)
     .join("\n");
   return summarize(text || "(no output)");
@@ -129,27 +129,15 @@ export function formatJson(value: unknown) {
   }
 }
 
-export async function copyText(text: string) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-
-  const textArea = document.createElement("textarea");
-  textArea.value = text;
-  textArea.setAttribute("readonly", "");
-  textArea.style.position = "fixed";
-  textArea.style.opacity = "0";
-  document.body.appendChild(textArea);
-  textArea.select();
-  document.execCommand("copy");
-  textArea.remove();
-}
-
 export async function fileToImageAttachment(file: File): Promise<ChatAttachment> {
   if (!file.type.startsWith("image/"))
     throw new Error(i18n._("{name} is not an image.", { name: file.name }));
-  const dataUrl = await readFileAsDataUrl(file);
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error(i18n._("Failed to read file.")));
+    reader.readAsDataURL(file);
+  });
   const content = dataUrl.split(",", 2)[1] ?? "";
   return {
     id: `${file.name}_${Date.now()}_${Math.random().toString(36).slice(2)}`,
@@ -165,66 +153,14 @@ export async function fileToImageAttachment(file: File): Promise<ChatAttachment>
 export function attachmentToImageContent(attachment: ChatAttachment): ImageContent {
   if (!attachment.content)
     throw new Error(i18n._("{fileName} has no image content.", { fileName: attachment.fileName }));
-  return {
-    type: "image",
-    data: attachment.content,
-    mimeType: attachment.mimeType,
-  };
+  return { type: "image", data: attachment.content, mimeType: attachment.mimeType };
 }
 
 export function parseSkillInvocation(text: string) {
-  const match = text.match(
+  const m = text.match(
     /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/,
   );
-  if (!match) return undefined;
-  return {
-    name: match[1],
-    location: match[2],
-    body: match[3],
-    prompt: match[4],
-  };
-}
-
-function isTextContent(content: unknown): content is TextContent {
-  return (
-    typeof content === "object" && content !== null && (content as TextContent).type === "text"
-  );
-}
-
-function isImageContent(content: unknown): content is DisplayImageContent {
-  return (
-    typeof content === "object" && content !== null && (content as ImageContent).type === "image"
-  );
-}
-
-function getComparableMessageContent(message: AgentMessage) {
-  return "content" in message ? message.content : undefined;
-}
-
-function formatTokenCount(count: number) {
-  if (count < 1000) return count.toString();
-  if (count < 10000) return `${(count / 1000).toFixed(1)}k`;
-  return `${Math.round(count / 1000)}k`;
-}
-
-function summarize(text: string) {
-  const max = 2_000;
-  if (text.length <= max) return text;
-  return i18n._("{value}\n\n[Truncated {value2} characters for display]", {
-    value: text.slice(0, max),
-    value2: text.length - max,
-  });
-}
-
-function readFileAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result ?? "")));
-    reader.addEventListener("error", () =>
-      reject(reader.error ?? new Error(i18n._("Failed to read file."))),
-    );
-    reader.readAsDataURL(file);
-  });
+  return m ? { name: m[1], location: m[2], body: m[3], prompt: m[4] } : undefined;
 }
 
 export function collaborationOriginIndex(
@@ -235,12 +171,12 @@ export function collaborationOriginIndex(
   for (const [index, message] of messages.entries()) {
     if (message.role === "assistant") {
       for (const part of message.content) {
-        if (part.type !== "toolCall") continue;
         if (
-          part.name === "ask_agent" ||
-          part.name === "delegate_task" ||
-          (part.name === "codemode" &&
-            /\b(ask_agent|delegate_task)\b/.test(JSON.stringify(part.arguments)))
+          part.type === "toolCall" &&
+          (part.name === "ask_agent" ||
+            part.name === "delegate_task" ||
+            (part.name === "codemode" &&
+              /\b(ask_agent|delegate_task)\b/.test(JSON.stringify(part.arguments))))
         ) {
           calls.set(part.id, index);
         }

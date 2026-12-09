@@ -21,7 +21,7 @@ initialize();
 after(() => rm(root, { recursive: true, force: true }));
 
 test("all agents use the operator's model and shared cache, ignoring legacy per-agent overrides", async () => {
-  const { knowledgeModelPlan } = await import("./models.ts");
+  const { knowledgeModelPlan } = await import("./index-runner.ts");
   const original = process.env.CARMEL_KNOWLEDGE_EMBED_MODEL;
   try {
     const a = await fixture(),

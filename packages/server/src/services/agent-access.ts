@@ -1,65 +1,44 @@
-import { clampThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentThinkingLevel, UserRole } from "@carmel-agent/shared";
+import { clampThinkingLevel } from "@earendil-works/pi-ai";
 import { asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { agentTasks, agents, modelRefs, providerConfigs, sessions, users } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
 import { resolveServerModelRef } from "../runtime/model.ts";
 import { serializeModelRef } from "../serializers.ts";
+import { byId, columnValues, findAll, updateRows } from "./db-helpers.ts";
 
 export type AgentRecord = typeof agents.$inferSelect;
 export type ModelRefRecord = typeof modelRefs.$inferSelect;
 
-// Provider configs are global infrastructure (managed by admins), so they are
-// not scoped to a user.
-export function readProviderConfigs() {
-  return db.select().from(providerConfigs).orderBy(asc(providerConfigs.createdAt)).all();
-}
+export const readProviderConfigs = () =>
+  findAll(providerConfigs, undefined, asc(providerConfigs.createdAt));
 
-export function readVisibleAgents(userId: string) {
-  return db
-    .select()
-    .from(agents)
-    .where(or(eq(agents.ownerUserId, userId), eq(agents.shared, true)))
-    .all();
-}
+export const readVisibleAgents = (userId: string) =>
+  findAll(agents, or(eq(agents.ownerUserId, userId), eq(agents.shared, true)));
 
 export function readVisibleAgent(userId: string, agentId: string) {
-  const agent = db.select().from(agents).where(eq(agents.id, agentId)).get();
-  if (!agent || (agent.ownerUserId !== userId && !agent.shared)) return undefined;
-  return agent;
+  const agent = byId(agents, agentId);
+  return agent && (agent.ownerUserId === userId || agent.shared) ? agent : undefined;
 }
 
-/**
- * The agent a user may run tasks on: any agent they can see, and every agent
- * for an admin -- the operator holding the API keys can find and run what is
- * spending them. Creating a task and firing it both go through this, so a task
- * runs exactly as long as its owner could still create it.
- */
-export function readTaskAgent(user: { id: string; role: UserRole }, agentId: string) {
-  if (user.role !== "admin") return readVisibleAgent(user.id, agentId);
-  return db.select().from(agents).where(eq(agents.id, agentId)).get();
-}
+export const readTaskAgent = (user: { id: string; role: UserRole }, agentId: string) =>
+  user.role === "admin" ? byId(agents, agentId) : readVisibleAgent(user.id, agentId);
 
-export function readVisibleModelRefs(userId: string) {
-  return db
-    .select()
-    .from(modelRefs)
-    .where(
-      or(
-        eq(modelRefs.ownerUserId, userId),
-        eq(modelRefs.shared, true),
-        isNull(modelRefs.providerConfigId),
-      ),
-    )
-    .all();
-}
+export const readVisibleModelRefs = (userId: string) =>
+  findAll(
+    modelRefs,
+    or(
+      eq(modelRefs.ownerUserId, userId),
+      eq(modelRefs.shared, true),
+      isNull(modelRefs.providerConfigId),
+    ),
+  );
 
-/** The model entry, if this user may run it: their own, a shared one, or one bound to no provider config. */
 export function readUsableModelRef(userId: string, modelRefId: string): ModelRefRecord | undefined {
-  const modelRef = db.select().from(modelRefs).where(eq(modelRefs.id, modelRefId)).get();
-  if (!modelRef) return undefined;
-  return modelRef.ownerUserId === userId || modelRef.shared || !modelRef.providerConfigId
+  const modelRef = byId(modelRefs, modelRefId);
+  return modelRef &&
+    (modelRef.ownerUserId === userId || modelRef.shared || !modelRef.providerConfigId)
     ? modelRef
     : undefined;
 }
@@ -69,11 +48,7 @@ export function resolveSupportedThinkingLevel(
   thinkingLevel: AgentThinkingLevel,
 ) {
   const providerConfig = modelRef.providerConfigId
-    ? db
-        .select()
-        .from(providerConfigs)
-        .where(eq(providerConfigs.id, modelRef.providerConfigId))
-        .get()
+    ? byId(providerConfigs, modelRef.providerConfigId)
     : undefined;
   return clampThinkingLevel(
     resolveServerModelRef(serializeModelRef(modelRef), providerConfig),
@@ -83,101 +58,64 @@ export function resolveSupportedThinkingLevel(
 
 export function reassignModelReferences(deletedModelIds: Set<string>) {
   const ids = [...deletedModelIds];
-  if (ids.length === 0) return;
-  const timestamp = now();
+  if (!ids.length) return;
+  const ts = now();
+  updateRows(
+    users,
+    { fastTaskModelRefId: null, updatedAt: ts },
+    inArray(users.fastTaskModelRefId, ids),
+  );
+  updateRows(agentTasks, { modelRefId: null, updatedAt: ts }, inArray(agentTasks.modelRefId, ids));
 
-  db.update(users)
-    .set({ fastTaskModelRefId: null, updatedAt: timestamp })
-    .where(inArray(users.fastTaskModelRefId, ids))
-    .run();
-
-  // A task without a model of its own uses its agent's default when it fires,
-  // which is where the agent reassignment below leaves it.
-  db.update(agentTasks)
-    .set({ modelRefId: null, updatedAt: timestamp })
-    .where(inArray(agentTasks.modelRefId, ids))
-    .run();
-
-  const affectedAgents = db
-    .select()
-    .from(agents)
-    .where(inArray(agents.defaultModelRefId, ids))
-    .all();
-  for (const agent of affectedAgents) {
-    const fallbackModel = readFallbackModelForUser(agent.ownerUserId, deletedModelIds);
-    if (!fallbackModel) continue;
-    db.update(agents)
-      .set({ defaultModelRefId: fallbackModel.id, updatedAt: timestamp })
-      .where(eq(agents.id, agent.id))
-      .run();
+  for (const agent of findAll(agents, inArray(agents.defaultModelRefId, ids))) {
+    const fallback = readFallbackModelForUser(agent.ownerUserId, deletedModelIds);
+    if (fallback)
+      updateRows(
+        agents,
+        { defaultModelRefId: fallback.id, updatedAt: ts },
+        eq(agents.id, agent.id),
+      );
   }
 
-  const affectedSessions = db
-    .select()
-    .from(sessions)
-    .where(inArray(sessions.modelRefId, ids))
-    .all();
-  const agentIds = [...new Set(affectedSessions.map((session) => session.agentId))];
-  const agentDefaultModelById = new Map(
-    agentIds.length === 0
-      ? []
-      : db
+  const affectedSessions = findAll(sessions, inArray(sessions.modelRefId, ids));
+  const agentIds = [...new Set(affectedSessions.map((s) => s.agentId))];
+  const agentDefault = new Map(
+    agentIds.length
+      ? db
           .select({ id: agents.id, defaultModelRefId: agents.defaultModelRefId })
           .from(agents)
           .where(inArray(agents.id, agentIds))
           .all()
-          .map((agent) => [agent.id, agent.defaultModelRefId] as const),
+          .map((a) => [a.id, a.defaultModelRefId] as const)
+      : [],
   );
-
   for (const session of affectedSessions) {
-    const agentDefaultModelId = agentDefaultModelById.get(session.agentId);
-    const fallbackModel = readFallbackModelForUser(session.userId, deletedModelIds);
-    if (!fallbackModel) continue;
-    // Keep updatedAt untouched: swapping in a fallback model is bookkeeping, not
-    // a user edit, and bumping it would float every affected session to the top
-    // of the sidebar. Matches the session PATCH route's model-switch behavior.
-    db.update(sessions)
-      .set({
-        modelRefId:
-          agentDefaultModelId && !deletedModelIds.has(agentDefaultModelId)
-            ? agentDefaultModelId
-            : fallbackModel.id,
+    const def = agentDefault.get(session.agentId);
+    const fallback = readFallbackModelForUser(session.userId, deletedModelIds);
+    if (!fallback) continue;
+    updateRows(
+      sessions,
+      {
+        modelRefId: def && !deletedModelIds.has(def) ? def : fallback.id,
         revision: sql`${sessions.revision} + 1`,
         updatedAt: session.updatedAt,
-      })
-      .where(eq(sessions.id, session.id))
-      .run();
+      },
+      eq(sessions.id, session.id),
+    );
   }
 }
 
 export function readAffectedModelUserIds(deletedModelIds: Set<string>) {
   const ids = [...deletedModelIds];
-  if (ids.length === 0) return [];
-  const userIds = new Set<string>();
-  for (const agent of db
-    .select({ ownerUserId: agents.ownerUserId })
-    .from(agents)
-    .where(inArray(agents.defaultModelRefId, ids))
-    .all()) {
-    userIds.add(agent.ownerUserId);
-  }
-  for (const user of db
-    .select({ id: users.id })
-    .from(users)
-    .where(inArray(users.fastTaskModelRefId, ids))
-    .all()) {
-    userIds.add(user.id);
-  }
-  for (const session of db
-    .select({ userId: sessions.userId })
-    .from(sessions)
-    .where(inArray(sessions.modelRefId, ids))
-    .all()) {
-    userIds.add(session.userId);
-  }
-  return [...userIds];
+  if (!ids.length) return [];
+  return [
+    ...new Set([
+      ...columnValues(agents, agents.ownerUserId, inArray(agents.defaultModelRefId, ids)),
+      ...columnValues(users, users.id, inArray(users.fastTaskModelRefId, ids)),
+      ...columnValues(sessions, sessions.userId, inArray(sessions.modelRefId, ids)),
+    ]),
+  ];
 }
 
-export function readFallbackModelForUser(userId: string, deletedModelIds: Set<string>) {
-  return readVisibleModelRefs(userId).find((model) => !deletedModelIds.has(model.id));
-}
+export const readFallbackModelForUser = (userId: string, deletedModelIds: Set<string>) =>
+  readVisibleModelRefs(userId).find((m) => !deletedModelIds.has(m.id));

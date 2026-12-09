@@ -23,8 +23,7 @@ import {
   ShellTasksView,
   ShellTerminalView,
 } from "@/components/harness/shell/ShellViews";
-import { LoginScreen } from "@/components/harness/LoginScreen";
-import { SetupScreen } from "@/components/harness/SetupScreen";
+import { AuthScreen } from "@/components/harness/AuthScreen";
 import { SettingsPage } from "@/components/harness/SettingsPage";
 import { Splash } from "@/components/harness/Splash";
 import { useHarnessStore } from "@/store/harness-store";
@@ -119,11 +118,11 @@ export default function App() {
   }
 
   if (status === "setup") {
-    return <SetupScreen />;
+    return <AuthScreen mode="setup" />;
   }
 
   if (status === "unauthenticated") {
-    return <LoginScreen />;
+    return <AuthScreen mode="login" />;
   }
 
   return <RouterProvider router={router} />;

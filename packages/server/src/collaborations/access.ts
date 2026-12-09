@@ -8,15 +8,15 @@ import {
   issues,
   sessions,
 } from "../db/schema.ts";
+import { HttpError } from "../errors.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import { abortAgentRun, getActiveAgentRunForSessionId } from "../runtime/run-stream.ts";
 
 export type Collaboration = typeof collaborations.$inferSelect;
 export type CollaborationOwner = { userId: string; agentId: string; sessionId: string };
-export class CollaborationError extends Error {}
 
 export const collaborationDenied = () =>
-  new CollaborationError("Collaboration is unavailable or not permitted.");
+  new HttpError("Collaboration is unavailable or not permitted.", 403);
 
 export function authorizeCollaboration(
   userId: string,
@@ -87,31 +87,34 @@ export function readCollaborators(userId: string, agentId: string) {
     });
 }
 
-export function receiverCollaboration(sessionId: string, issueId?: string | null) {
+function resolveReceiverScope(sessionId: string, issueId?: string | null) {
   const session = sessionId
     ? db.select().from(sessions).where(eq(sessions.id, sessionId)).get()
     : undefined;
   const issue = issueId ? db.select().from(issues).where(eq(issues.id, issueId)).get() : undefined;
   const scopeId = session?.collaborationId ?? issue?.collaborationId;
-  if (scopeId) return db.select().from(collaborations).where(eq(collaborations.id, scopeId)).get();
-  return db
-    .select()
-    .from(collaborations)
-    .where(
-      or(
-        eq(collaborations.targetSessionId, sessionId),
-        ...(issueId ? [eq(collaborations.targetIssueId, issueId)] : []),
-      ),
-    )
-    .get();
+  const row = scopeId
+    ? db.select().from(collaborations).where(eq(collaborations.id, scopeId)).get()
+    : db
+        .select()
+        .from(collaborations)
+        .where(
+          or(
+            eq(collaborations.targetSessionId, sessionId),
+            ...(issueId ? [eq(collaborations.targetIssueId, issueId)] : []),
+          ),
+        )
+        .get();
+  return { row, scoped: Boolean(scopeId) };
 }
 
+export const receiverCollaboration = (sessionId: string, issueId?: string | null) =>
+  resolveReceiverScope(sessionId, issueId).row;
+
 export function assertReceiverAccess(sessionId: string, issueId?: string | null) {
-  const row = receiverCollaboration(sessionId, issueId);
-  const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-  const issue = issueId ? db.select().from(issues).where(eq(issues.id, issueId)).get() : undefined;
+  const { row, scoped } = resolveReceiverScope(sessionId, issueId);
   if (!row) {
-    if (session?.collaborationId || issue?.collaborationId) throw collaborationDenied();
+    if (scoped) throw collaborationDenied();
     return;
   }
   if (row.status === "cancelled") throw collaborationDenied();
@@ -123,6 +126,23 @@ export function assertReceiverAccess(sessionId: string, issueId?: string | null)
     row.targetAgentId,
     row.kind === "consult" ? "consult" : "queueTask",
   );
+}
+
+export function cancelCollaborationRow(
+  row: Collaboration,
+  cancelTargetIssue?: (userId: string, agentId: string, issueId: string) => void,
+) {
+  db.update(collaborations)
+    .set({ waiting: false, status: "cancelled" })
+    .where(eq(collaborations.id, row.id))
+    .run();
+  if (row.targetIssueId && cancelTargetIssue) {
+    const target = db.select().from(issues).where(eq(issues.id, row.targetIssueId)).get();
+    if (target && !["in_review", "done", "cancelled"].includes(target.status))
+      cancelTargetIssue(row.userId, row.targetAgentId, row.targetIssueId);
+  }
+  const run = row.targetSessionId ? getActiveAgentRunForSessionId(row.targetSessionId) : undefined;
+  if (run) abortAgentRun(row.userId, run.runId);
 }
 
 export function cancelSourceCollaborations(
@@ -138,15 +158,6 @@ export function cancelSourceCollaborations(
         inArray(collaborations.status, ["queued", "working"]),
       ),
     )
-    .all()) {
-    db.update(collaborations)
-      .set({ waiting: false, status: "cancelled" })
-      .where(eq(collaborations.id, row.id))
-      .run();
-    if (row.targetIssueId) cancelTargetIssue?.(row.userId, row.targetAgentId, row.targetIssueId);
-    if (row.targetSessionId) {
-      const run = getActiveAgentRunForSessionId(row.targetSessionId);
-      if (run) abortAgentRun(row.userId, run.runId);
-    }
-  }
+    .all())
+    cancelCollaborationRow(row, cancelTargetIssue);
 }

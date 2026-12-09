@@ -6,7 +6,7 @@ import {
   inspectBranchIntegrity,
   type BranchMessage,
 } from "./branch-integrity.ts";
-import type { SessionMessage } from "./contracts/messages.ts";
+import type { AgentMessage as SessionMessage } from "@earendil-works/pi-agent-core";
 
 test("a branch with no tools is intact", () => {
   assert.deepEqual(inspectBranchIntegrity([user("e1", "hi"), assistant("e2", "hello")]), []);

@@ -1,411 +1,275 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import {
-  createRouter,
-  activeRunConflict,
-  error,
-  json,
-  jsonBody,
-  success,
-} from "../openapi/routes.ts";
-import {
-  AgentConfigSchema,
-  AgentRequestSchema,
-  AgentSlashCommandSchema,
-  McpServerSchema,
-} from "../openapi/schemas.ts";
-import { BACKGROUND_CONTEXT } from "../effectors/pi-durable/index.ts";
-import { skillCommandName, slashCommandText } from "@carmel-agent/shared";
 import { eq, inArray } from "drizzle-orm";
-import type { AuthVariables } from "../auth.ts";
+import { skillCommandName, slashCommandText } from "@carmel-agent/shared";
+import * as S from "../openapi/schemas.ts";
+import { activeRunConflict, createRouter, mount } from "../openapi/routes.ts";
 import { db } from "../db/index.ts";
-import {
-  agentHomes,
-  agents,
-  environmentSecrets,
-  homeMemorySettings,
-  sessions,
-} from "../db/schema.ts";
+import * as T from "../db/schema.ts";
 import { now } from "../db/seed.ts";
-import { AgentExecutionEnv } from "../runtime/execution-env.ts";
-import { loadAgentResources } from "../runtime/resources.ts";
-import { resolveAgentWorkspace } from "../runtime/sandbox/container-manager.ts";
-import { serializeAgentSettings, serializePublicAgent } from "../serializers.ts";
-import { deletePiSessions } from "../services/pi-session-storage.ts";
-import {
-  readUsableModelRef,
-  readVisibleAgent,
-  resolveSupportedThinkingLevel,
-} from "../services/agent-access.ts";
-import { readActiveRunLeaseForAgent } from "../services/active-run-lease.ts";
-import { activeRunConflictResponse } from "./active-run-conflict.ts";
-import {
-  EnvironmentError,
-  deleteEnvironment,
-  environmentAgents,
-  readAgentEnvironment,
-  readEnvironment,
-  readOwnedEnvironment,
-  releaseUnusedBrowserControl,
-  resolveAgentWorkingDir,
-  writeEnvironment,
-} from "../services/environments.ts";
+import { BACKGROUND_CONTEXT } from "../effectors/pi-durable/index.ts";
+import { errorMessage, HttpError } from "../errors.ts";
 import { purgeHomeMemoryIndex } from "../home-memory/index.ts";
-import { deleteAgentKnowledge } from "../knowledge/service.ts";
-import { deleteAgentTasksForAgent } from "../services/agent-tasks.ts";
 import { deleteIssuesForAgent } from "../issues/service.ts";
+import { deleteAgentKnowledge } from "../knowledge/service.ts";
+import { browserControl } from "../runtime/browser-control.ts";
+import { AgentExecutionEnv } from "../runtime/execution-env.ts";
+import { AgentMcpTools } from "../runtime/mcp-tools.ts";
+import { loadAgentResources } from "../runtime/resources.ts";
+import { closeEnvironmentBrowsers } from "../runtime/sandbox/browser-sessions.ts";
+import { resolveAgentWorkspace } from "../runtime/sandbox/container-manager.ts";
+import { isSandboxConfigured } from "../runtime/sandbox/runtime-client.ts";
+import { serializeAgentSettings, serializePublicAgent } from "../serializers.ts";
+import { readActiveRunLeaseForAgent } from "../services/active-run-lease.ts";
+import * as access from "../services/agent-access.ts";
+import { deleteAgentTasksForAgent } from "../services/agent-tasks.ts";
+import * as envs from "../services/environments.ts";
+import { deletePiSessions } from "../services/pi-session-storage.ts";
+import { assertNoActiveRun } from "./active-run-conflict.ts";
 import { createAgentFilesRoute } from "./agent-files.ts";
 import { createAgentGitRoute } from "./agent-git.ts";
-import { AgentMcpTools } from "../runtime/mcp-tools.ts";
-import { errorMessage } from "../errors.ts";
-import { browserControl } from "../runtime/browser-control.ts";
-import { closeEnvironmentBrowsers } from "../runtime/sandbox/browser-sessions.ts";
-import { isSandboxConfigured } from "../runtime/sandbox/runtime-client.ts";
 
 export function createAgentRoutes() {
-  const route = createRouter<{ Variables: AuthVariables }>();
-  route.onError((error, c) => {
-    if (error instanceof EnvironmentError) return c.json({ error: error.message }, error.status);
-    throw error;
-  });
+  const route = createRouter();
+  const on = mount(route, "Agents");
 
-  route.openapi(
-    createRoute({
-      method: "put",
-      path: "/agents/{id}",
-      operationId: "upsertAgent",
-      tags: ["Agents"],
-      request: { params: z.object({ id: z.string() }), body: jsonBody(AgentRequestSchema) },
-      responses: { 404: error, 200: json(AgentConfigSchema, "Redacted agent"), 409: error },
-    }),
+  on(
+    "PUT /agents/{id} upsertAgent",
+    { body: S.AgentRequestSchema, ok: [S.AgentConfigSchema, "Redacted agent"], errors: [404, 409] },
     async (c) => {
-      const currentUser = c.get("user");
-      const currentUserId = currentUser.id;
+      const user = c.get("user");
       const agent = c.req.valid("json");
       const agentId = c.req.param("id");
-      const current = db.select().from(agents).where(eq(agents.id, agentId)).get();
-      if (current && current.ownerUserId !== currentUserId)
-        return c.json({ error: "Agent not found." }, 404);
-      const activeRun = current ? readActiveRunLeaseForAgent(agentId) : undefined;
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
-      const chosenEnvironment = agent.environmentId
-        ? readOwnedEnvironment(currentUserId, agent.environmentId)
+      const current = readAgent(agentId);
+      if (current && current.ownerUserId !== user.id) throw new HttpError("Agent not found.", 404);
+      if (current) assertNoActiveRun(readActiveRunLeaseForAgent(agentId));
+      const chosenEnv = agent.environmentId
+        ? envs.readOwnedEnvironment(user.id, agent.environmentId)
         : undefined;
-      if (agent.environmentId && !chosenEnvironment)
-        return c.json({ error: "Environment not found." }, 404);
-      const workingDir = resolveAgentWorkingDir(
-        chosenEnvironment ?? (current ? readEnvironment(current.environmentId) : undefined),
+      if (agent.environmentId && !chosenEnv) throw new HttpError("Environment not found.", 404);
+      const workingDir = envs.resolveAgentWorkingDir(
+        chosenEnv ?? (current ? envs.readEnvironment(current.environmentId) : undefined),
         agent.workingDir,
       );
-      const defaultModelRef = readUsableModelRef(currentUserId, agent.defaultModelRefId);
-      if (!defaultModelRef) {
-        return c.json({ error: "Model not found." }, 404);
-      }
-      const defaultThinkingLevel = resolveSupportedThinkingLevel(
+      const defaultModelRef = access.readUsableModelRef(user.id, agent.defaultModelRefId);
+      if (!defaultModelRef) throw new HttpError("Model not found.", 404);
+      const defaultThinkingLevel = access.resolveSupportedThinkingLevel(
         defaultModelRef,
         agent.defaultThinkingLevel ?? "off",
       );
       const timestamp = now();
       const environmentId = db.transaction(() => {
-        // A new agent without a chosen environment gets one of its own.
-        const environmentId =
+        const envId =
           agent.environmentId ??
           current?.environmentId ??
-          writeEnvironment(currentUser, {
-            name: agent.name,
-            mounts: [],
-            network: false,
-          }).id;
-        db.insert(agents)
-          .values({
-            ...agent,
-            id: agentId,
-            ownerUserId: currentUserId,
-            environmentId,
-            workingDir,
-            defaultThinkingLevel,
-            createdAt: current?.createdAt ?? timestamp,
-            updatedAt: timestamp,
-          })
-          .onConflictDoUpdate({
-            target: agents.id,
-            set: {
-              ownerUserId: currentUserId,
-              shared: agent.shared,
-              name: agent.name,
-              icon: agent.icon ?? current?.icon ?? "bot",
-              color: agent.color ?? current?.color ?? null,
-              description: agent.description,
-              environmentId,
-              workingDir,
-              systemPrompt: agent.systemPrompt,
-              promptTemplates: agent.promptTemplates,
-              permissions: agent.permissions,
-              codemodeEnabled: agent.codemodeEnabled,
-              mcpServers: agent.mcpServers,
-              defaultModelRefId: agent.defaultModelRefId,
-              defaultThinkingLevel,
-              updatedAt: timestamp,
-            },
-          })
+          envs.writeEnvironment(user, { name: agent.name, mounts: [], network: false }).id;
+        const fields = {
+          ownerUserId: user.id,
+          shared: agent.shared,
+          name: agent.name,
+          icon: agent.icon ?? current?.icon ?? "bot",
+          color: agent.color ?? current?.color ?? null,
+          description: agent.description,
+          environmentId: envId,
+          workingDir,
+          systemPrompt: agent.systemPrompt,
+          promptTemplates: agent.promptTemplates,
+          permissions: agent.permissions,
+          codemodeEnabled: agent.codemodeEnabled,
+          mcpServers: agent.mcpServers,
+          defaultModelRefId: agent.defaultModelRefId,
+          defaultThinkingLevel,
+          updatedAt: timestamp,
+        };
+        db.insert(T.agents)
+          .values({ ...agent, ...fields, id: agentId, createdAt: current?.createdAt ?? timestamp })
+          .onConflictDoUpdate({ target: T.agents.id, set: fields })
           .run();
-        // Session credentials follow their session into the new environment.
-        if (current && current.environmentId !== environmentId) {
+        if (current && current.environmentId !== envId) {
           const agentSessions = db
-            .select({ id: sessions.id })
-            .from(sessions)
-            .where(eq(sessions.agentId, agentId));
-          db.update(environmentSecrets)
-            .set({ environmentId })
-            .where(inArray(environmentSecrets.sessionId, agentSessions))
+            .select({ id: T.sessions.id })
+            .from(T.sessions)
+            .where(eq(T.sessions.agentId, agentId));
+          db.update(T.environmentSecrets)
+            .set({ environmentId: envId })
+            .where(inArray(T.environmentSecrets.sessionId, agentSessions))
             .run();
         }
-        return environmentId;
+        return envId;
       });
-      // Browser viewers reach the shared browser through this agent's bash
-      // permission. When that or the environment changes, drop them so the next
-      // attach is checked against the saved agent.
       if (
         current &&
         (current.environmentId !== environmentId ||
           current.permissions.bash !== agent.permissions.bash)
-      ) {
-        closeEnvironmentBrowsers(current.environmentId);
-        releaseUnusedBrowserControl(current.environmentId);
-      }
-      // An environment exists for the agents in it: the last one leaving takes it along.
+      )
+        dropBrowsers(current.environmentId);
       if (current && current.environmentId !== environmentId) {
-        const previous = readEnvironment(current.environmentId);
-        if (previous && environmentAgents(previous.id).length === 0)
-          await deleteEnvironment(previous);
+        const prev = envs.readEnvironment(current.environmentId);
+        if (prev && envs.environmentAgents(prev.id).length === 0)
+          await envs.deleteEnvironment(prev);
       }
-      return c.json(
-        serializePublicAgent(db.select().from(agents).where(eq(agents.id, agentId)).get()!),
-        200,
+      return serializePublicAgent(readAgent(agentId)!);
+    },
+  );
+
+  on("DELETE /agents/{id} deleteAgent", { ok: true, errors: [404, 409] }, async (c) => {
+    const agentId = c.req.param("id");
+    const agent = requireOwnedAgent(agentId, c.get("user").id);
+    assertNoActiveRun(readActiveRunLeaseForAgent(agentId));
+    deleteAgentTasksForAgent(agentId);
+    deleteIssuesForAgent(agentId);
+    await deleteAgentKnowledge(agentId);
+    for (const home of db
+      .select()
+      .from(T.homeMemorySettings)
+      .where(eq(T.homeMemorySettings.agentId, agentId))
+      .all())
+      await purgeHomeMemoryIndex(home.userId, agentId);
+    await deletePiSessions(
+      db.select().from(T.sessions).where(eq(T.sessions.agentId, agentId)).all(),
+    );
+    db.delete(T.agentHomes).where(eq(T.agentHomes.agentId, agentId)).run();
+    db.delete(T.sessions).where(eq(T.sessions.agentId, agentId)).run();
+    db.delete(T.agents).where(eq(T.agents.id, agentId)).run();
+    const env = envs.readAgentEnvironment(agent);
+    if (envs.environmentAgents(env.id).length === 0) await envs.deleteEnvironment(env);
+    else dropBrowsers(env.id);
+  });
+
+  on(
+    "GET /agents/{id}/settings getAgentSettings",
+    { ok: [S.AgentConfigSchema, "Owner settings"], errors: [403, 404] },
+    (c) =>
+      serializeAgentSettings(
+        requireOwnedAgent(c.req.param("id"), c.get("user").id, "Agent settings are owner-only."),
+      ),
+  );
+
+  on(
+    "POST /agents/{id}/mcp/test testAgentMcpServer",
+    {
+      body: S.McpServerSchema,
+      ok: [
+        z.object({ tools: z.array(z.object({ name: z.string(), label: z.string() })) }),
+        "Discovered MCP tools",
+      ],
+      errors: [400, 403, 404],
+      responses: { 409: activeRunConflict },
+    },
+    async (c) => {
+      const agent = requireOwnedAgent(
+        c.req.param("id"),
+        c.get("user").id,
+        "MCP settings are owner-only.",
       );
-    },
-  );
-
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/agents/{id}",
-      operationId: "deleteAgent",
-      tags: ["Agents"],
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 404: error, 200: success, 409: error },
-    }),
-    async (c) => {
-      const currentUserId = c.get("user").id;
-      const agentId = c.req.param("id");
-      const agent = db.select().from(agents).where(eq(agents.id, agentId)).get();
-      if (!agent || agent.ownerUserId !== currentUserId)
-        return c.json({ error: "Agent not found." }, 404);
-      const activeRun = readActiveRunLeaseForAgent(agentId);
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
-      // Tasks first: they reference sessions, and a task left behind would fire
-      // against an agent that no longer exists.
-      deleteAgentTasksForAgent(agentId);
-      deleteIssuesForAgent(agentId);
-      await deleteAgentKnowledge(agentId);
-      for (const home of db
-        .select()
-        .from(homeMemorySettings)
-        .where(eq(homeMemorySettings.agentId, agentId))
-        .all())
-        await purgeHomeMemoryIndex(home.userId, agentId);
-      const deletedSessions = db.select().from(sessions).where(eq(sessions.agentId, agentId)).all();
-      await deletePiSessions(deletedSessions);
-      db.delete(agentHomes).where(eq(agentHomes.agentId, agentId)).run();
-      db.delete(sessions).where(eq(sessions.agentId, agentId)).run();
-      db.delete(agents).where(eq(agents.id, agentId)).run();
-      // An environment nobody else uses goes with its agent, as it always has.
-      const environment = readAgentEnvironment(agent);
-      if (environmentAgents(environment.id).length === 0) await deleteEnvironment(environment);
-      else {
-        closeEnvironmentBrowsers(environment.id);
-        releaseUnusedBrowserControl(environment.id);
-      }
-      return c.json({ ok: true }, 200);
-    },
-  );
-
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{id}/settings",
-      operationId: "getAgentSettings",
-      tags: ["Agents"],
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 403: error, 404: error, 200: json(AgentConfigSchema, "Owner settings") },
-    }),
-    (c) => {
-      const agent = db
-        .select()
-        .from(agents)
-        .where(eq(agents.id, c.req.param("id")))
-        .get();
-      if (!agent) return c.json({ error: "Agent not found." }, 404);
-      if (agent.ownerUserId !== c.get("user").id)
-        return c.json({ error: "Agent settings are owner-only." }, 403);
-      return c.json(serializeAgentSettings(agent), 200);
-    },
-  );
-
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/agents/{id}/mcp/test",
-      operationId: "testAgentMcpServer",
-      tags: ["Agents"],
-      request: {
-        params: z.object({ id: z.string() }),
-        body: jsonBody(McpServerSchema),
-      },
-      responses: {
-        404: error,
-        200: json(
-          z.object({ tools: z.array(z.object({ name: z.string(), label: z.string() })) }),
-          "Discovered MCP tools",
-        ),
-        400: error,
-        403: error,
-        409: activeRunConflict,
-      },
-    }),
-    async (c) => {
-      const agent = db
-        .select()
-        .from(agents)
-        .where(eq(agents.id, c.req.param("id")))
-        .get();
-      if (!agent) return c.json({ error: "Agent not found." }, 404);
-      if (agent.ownerUserId !== c.get("user").id)
-        return c.json({ error: "MCP settings are owner-only." }, 403);
-      const activeRun = readActiveRunLeaseForAgent(agent.id);
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
+      assertNoActiveRun(readActiveRunLeaseForAgent(agent.id));
       const server = c.req.valid("json");
-      if (!agent.permissions[server.transport === "http" ? "network" : "bash"]) {
-        return c.json(
-          {
-            error: `Enable and save ${server.transport === "http" ? "network" : "bash"} permission before testing this server.`,
-          },
-          403,
-        );
-      }
-      const environment = readAgentEnvironment(agent);
+      const perm = server.transport === "http" ? "network" : "bash";
+      if (!agent.permissions[perm])
+        throw new HttpError(`Enable and save ${perm} permission before testing this server.`, 403);
+      const env = envs.readAgentEnvironment(agent);
       const mcp = new AgentMcpTools(
         { ...agent, mcpServers: [{ ...server, enabled: true, tools: undefined }] },
-        environment,
-        resolveAgentWorkspace(agent, environment).hostPath,
+        env,
+        resolveAgentWorkspace(agent, env).hostPath,
       );
       try {
         await mcp.connect({ signal: c.req.raw.signal });
-        return c.json({ tools: mcp.discoveredTools }, 200);
-      } catch (error) {
-        return c.json({ error: errorMessage(error) }, 400);
+        return { tools: mcp.discoveredTools };
+      } catch (err) {
+        throw new HttpError(errorMessage(err), 400);
       } finally {
         await mcp.close();
       }
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{id}/commands",
-      operationId: "getAgentCommands",
-      tags: ["Agents"],
-      request: { params: z.object({ id: z.string() }) },
-      responses: {
-        404: error,
-        200: json(z.object({ commands: z.array(AgentSlashCommandSchema) }), "Commands"),
-      },
-    }),
+  on(
+    "GET /agents/{id}/commands getAgentCommands",
+    { ok: [z.object({ commands: z.array(S.AgentSlashCommandSchema) }), "Commands"], errors: [404] },
     async (c) => {
-      const userId = c.get("user").id;
-      const agent = readVisibleAgent(userId, c.req.param("id"));
-      if (!agent) return c.json({ error: "Agent not found." }, 404);
+      const agent = requireVisibleAgent(c.get("user").id, c.req.param("id"));
       const env = new AgentExecutionEnv(agent);
-      let resources: Awaited<ReturnType<typeof loadAgentResources>>;
-      try {
-        resources = await loadAgentResources(agent, env);
-      } finally {
-        await env.cleanup(BACKGROUND_CONTEXT);
-      }
-      const promptCommands = resources.promptTemplates.map((prompt) => ({
-        name: prompt.name,
-        description: prompt.description,
-        source: "prompt" as const,
-        commandText: slashCommandText(prompt.name),
-      }));
-      const skillCommands = resources.skills.map((skill) => ({
-        name: skillCommandName(skill.name),
-        description: skill.description,
-        source: "skill" as const,
-        commandText: slashCommandText(skillCommandName(skill.name)),
-        sourcePath: skill.filePath,
-      }));
-      const agentTemplateCommands = agent.promptTemplates.map((template) => ({
-        name: template.name,
-        description: template.body,
-        source: "prompt" as const,
-        commandText: template.body,
-      }));
-      return c.json(
-        {
-          commands: [...promptCommands, ...agentTemplateCommands, ...skillCommands].sort((a, b) =>
-            a.name.localeCompare(b.name),
-          ),
-        },
-        200,
+      const resources = await loadAgentResources(agent, env).finally(() =>
+        env.cleanup(BACKGROUND_CONTEXT),
       );
+      return {
+        commands: [
+          ...resources.promptTemplates.map((p) => ({
+            name: p.name,
+            description: p.description,
+            source: "prompt" as const,
+            commandText: slashCommandText(p.name),
+          })),
+          ...agent.promptTemplates.map((t) => ({
+            name: t.name,
+            description: t.body,
+            source: "prompt" as const,
+            commandText: t.body,
+          })),
+          ...resources.skills.map((s) => ({
+            name: skillCommandName(s.name),
+            description: s.description,
+            source: "skill" as const,
+            commandText: slashCommandText(skillCommandName(s.name)),
+            sourcePath: s.filePath,
+          })),
+        ].sort((a, b) => a.name.localeCompare(b.name)),
+      };
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/agents/{id}/browser",
-      operationId: "getAgentBrowserStatus",
-      tags: ["Agents"],
+  on(
+    "GET /agents/{id}/browser getAgentBrowserStatus",
+    {
       description:
         "Shared browser control state. Requires visibility of the agent and bash permission. Does not launch a browser.",
-      request: { params: z.object({ id: z.string() }) },
-      responses: {
-        200: json(
-          z.object({
-            available: z.boolean(),
-            control: z.object({
-              phase: z.enum(["agent", "pausing", "waiting", "human"]),
-              reason: z.string().optional(),
-              controllerName: z.string().optional(),
-              revision: z.number().int(),
-            }),
+      ok: [
+        z.object({
+          available: z.boolean(),
+          control: z.object({
+            phase: z.enum(["agent", "pausing", "waiting", "human"]),
+            reason: z.string().optional(),
+            controllerName: z.string().optional(),
+            revision: z.number().int(),
           }),
-          "Browser availability and handoff state",
-        ),
-        403: error,
-        404: error,
-      },
-    }),
+        }),
+        "Browser availability and handoff state",
+      ],
+      errors: [403, 404],
+    },
     (c) => {
-      const agent = readVisibleAgent(c.get("user").id, c.req.param("id"));
-      if (!agent) return c.json({ error: "Agent not found." }, 404);
+      const agent = requireVisibleAgent(c.get("user").id, c.req.param("id"));
       if (!agent.permissions.bash)
-        return c.json({ error: "Browser access requires bash permission." }, 403);
-      return c.json(
-        {
-          control: browserControl(agent.environmentId).state,
-          available: isSandboxConfigured(),
-        },
-        200,
-      );
+        throw new HttpError("Browser access requires bash permission.", 403);
+      return {
+        control: browserControl(agent.environmentId).state,
+        available: isSandboxConfigured(),
+      };
     },
   );
 
-  route.route("/agents", createAgentFilesRoute(readVisibleAgent));
-  route.route("/agents", createAgentGitRoute(readVisibleAgent));
-
+  route.route("/agents", createAgentFilesRoute(access.readVisibleAgent));
+  route.route("/agents", createAgentGitRoute(access.readVisibleAgent));
   return route;
+}
+
+const readAgent = (id: string) => db.select().from(T.agents).where(eq(T.agents.id, id)).get();
+
+function requireOwnedAgent(id: string, userId: string, forbiddenMsg?: string) {
+  const agent = readAgent(id);
+  if (!agent || (!forbiddenMsg && agent.ownerUserId !== userId))
+    throw new HttpError("Agent not found.", 404);
+  if (agent.ownerUserId !== userId) throw new HttpError(forbiddenMsg!, 403);
+  return agent;
+}
+
+function requireVisibleAgent(userId: string, id: string) {
+  const agent = access.readVisibleAgent(userId, id);
+  if (!agent) throw new HttpError("Agent not found.", 404);
+  return agent;
+}
+
+function dropBrowsers(envId: string) {
+  closeEnvironmentBrowsers(envId);
+  envs.releaseUnusedBrowserControl(envId);
 }

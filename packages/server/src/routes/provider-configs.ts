@@ -1,320 +1,190 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { createRouter, error, json, jsonBody } from "../openapi/routes.ts";
-import {
-  BootstrapPayloadSchema,
-  OAuthFlowSchema,
-  OAuthProviderSchema,
-  ProviderConfigSchema,
-  ProviderModelSchema,
-  ProviderRequestSchema,
-} from "../openapi/schemas.ts";
-import {
-  DEFAULT_MODEL_API,
-  DEFAULT_OLLAMA_BASE_URL,
-  oauthInputRequestSchema,
-  OLLAMA_PROVIDER,
-  OPENAI_COMPATIBLE_PROVIDER,
-  type OpenAICompatibleApi,
-} from "@carmel-agent/shared";
 import { eq } from "drizzle-orm";
-import { requireAdmin, type AuthVariables } from "../auth.ts";
+import * as Shared from "@carmel-agent/shared";
+import * as S from "../openapi/schemas.ts";
+import { createRouter, mount, queryParam } from "../openapi/routes.ts";
+import { requireAdmin } from "../auth.ts";
 import { db } from "../db/index.ts";
 import { modelRefs, providerConfigs } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
-import {
-  listOAuthProviders,
-  readOAuthLoginFlow,
-  startOAuthLoginFlow,
-  submitOAuthLoginFlowInput,
-} from "../runtime/oauth-flows.ts";
-import { serializeProviderConfig } from "../serializers.ts";
+import { errorMessage, HttpError } from "../errors.ts";
+import * as oauth from "../runtime/oauth-flows.ts";
 import { protectJsonSecret, protectSecret, revealSecret } from "../security.ts";
-import {
-  readAffectedModelUserIds,
-  readFallbackModelForUser,
-  reassignModelReferences,
-} from "../services/agent-access.ts";
-import { readBootstrapPayload } from "../services/bootstrap.ts";
-import { listOllamaModels, listOpenAICompatibleModels } from "../services/provider-auth.ts";
-import { readProviderModels } from "../services/model-catalog.ts";
+import { serializeProviderConfig } from "../serializers.ts";
 import { readActiveRunLeaseForProviderConfig } from "../services/active-run-lease.ts";
-import { activeRunConflictResponse } from "./active-run-conflict.ts";
-import { errorMessage } from "../errors.ts";
+import * as access from "../services/agent-access.ts";
+import { readBootstrapPayload } from "../services/bootstrap.ts";
+import { readProviderModels } from "../services/model-catalog.ts";
+import { listOllamaModels, listOpenAICompatibleModels } from "../services/provider-auth.ts";
+import { assertNoActiveRun } from "./active-run-conflict.ts";
 
 export function createProviderConfigRoutes() {
-  const route = createRouter<{ Variables: AuthVariables }>();
+  const route = createRouter();
+  const on = mount(route, "Providers");
+  const onAdmin = mount(route, "Providers", { middleware: requireAdmin });
 
-  route.openapi(
-    createRoute({
-      method: "put",
-      path: "/provider-configs/{id}",
-      operationId: "upsertProviderConfig",
-      tags: ["Providers"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }), body: jsonBody(ProviderRequestSchema) },
-      responses: { 200: json(ProviderConfigSchema, "Provider"), 400: error, 409: error },
-    }),
-    async (c) => {
-      const currentUserId = c.get("user").id;
-      const providerConfig = c.req.valid("json");
-      const openAICompatible = providerConfig.provider === OPENAI_COMPATIBLE_PROVIDER;
-      if (openAICompatible && !providerConfig.baseUrl?.trim()) {
-        return c.json({ error: "An OpenAI-compatible provider needs a base URL." }, 400);
-      }
-      const api: OpenAICompatibleApi | null = openAICompatible
-        ? (providerConfig.api ?? (DEFAULT_MODEL_API as OpenAICompatibleApi))
+  onAdmin(
+    "PUT /provider-configs/{id} upsertProviderConfig",
+    { body: S.ProviderRequestSchema, ok: [S.ProviderConfigSchema, "Provider"], errors: [400, 409] },
+    (c) => {
+      const userId = c.get("user").id;
+      const id = c.req.param("id");
+      const cfg = c.req.valid("json");
+      const openAICompat = cfg.provider === Shared.OPENAI_COMPATIBLE_PROVIDER;
+      if (openAICompat && !cfg.baseUrl?.trim())
+        throw new HttpError("An OpenAI-compatible provider needs a base URL.", 400);
+      const api: Shared.OpenAICompatibleApi | null = openAICompat
+        ? (cfg.api ?? (Shared.DEFAULT_MODEL_API as Shared.OpenAICompatibleApi))
         : null;
       const timestamp = now();
-      const current = db
-        .select()
-        .from(providerConfigs)
-        .where(eq(providerConfigs.id, c.req.param("id")))
-        .get();
-      const activeRun = current ? readActiveRunLeaseForProviderConfig(current.id) : undefined;
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
+      const current = readProviderConfig(id);
+      if (current) assertNoActiveRun(readActiveRunLeaseForProviderConfig(current.id));
 
-      const authType = providerConfig.authType ?? current?.authType ?? "api_key";
-      const apiKey =
-        authType === "api_key"
-          ? protectSecret(providerConfig.apiKey ?? current?.apiKey ?? null)
-          : null;
-      const oauthCredential =
-        authType === "oauth" ? protectJsonSecret(current?.oauthCredential ?? null) : null;
+      const authType = cfg.authType ?? current?.authType ?? "api_key";
+      const fields = {
+        userId,
+        label: cfg.label,
+        provider: cfg.provider,
+        authType,
+        apiKey:
+          authType === "api_key" ? protectSecret(cfg.apiKey ?? current?.apiKey ?? null) : null,
+        oauthCredential:
+          authType === "oauth" ? protectJsonSecret(current?.oauthCredential ?? null) : null,
+        baseUrl: cfg.baseUrl,
+        api,
+        updatedAt: timestamp,
+      };
       db.insert(providerConfigs)
-        .values({
-          ...providerConfig,
-          id: c.req.param("id"),
-          userId: currentUserId,
-          api,
-          authType,
-          apiKey,
-          oauthCredential,
-          createdAt: current?.createdAt ?? timestamp,
-          updatedAt: timestamp,
-        })
-        .onConflictDoUpdate({
-          target: providerConfigs.id,
-          set: {
-            userId: currentUserId,
-            label: providerConfig.label,
-            provider: providerConfig.provider,
-            authType,
-            apiKey,
-            oauthCredential,
-            baseUrl: providerConfig.baseUrl,
-            api,
-            updatedAt: timestamp,
-          },
-        })
+        .values({ ...cfg, ...fields, id, createdAt: current?.createdAt ?? timestamp })
+        .onConflictDoUpdate({ target: providerConfigs.id, set: fields })
         .run();
-      return c.json(
-        serializeProviderConfig(
-          db
-            .select()
-            .from(providerConfigs)
-            .where(eq(providerConfigs.id, c.req.param("id")))
-            .get()!,
-        ),
-        200,
-      );
+      return serializeProviderConfig(readProviderConfig(id)!);
     },
   );
 
-  // Any signed-in user may add model entries, so listing a provider's models
-  // is not admin-only. This response contains no credentials.
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/provider-configs/{id}/models",
-      operationId: "listProviderModels",
-      tags: ["Providers"],
-      parameters: [{ name: "refresh", in: "query", schema: { type: "boolean" } }],
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 404: error, 502: error, 200: json(z.array(ProviderModelSchema), "Models") },
-    }),
+  on(
+    "GET /provider-configs/{id}/models listProviderModels",
+    {
+      q: [queryParam("refresh", { type: "boolean" })],
+      ok: [z.array(S.ProviderModelSchema), "Models"],
+      errors: [404, 502],
+    },
     async (c) => {
-      const providerConfig = db
-        .select()
-        .from(providerConfigs)
-        .where(eq(providerConfigs.id, c.req.param("id")))
-        .get();
-      if (!providerConfig) {
-        return c.json({ error: "Provider config not found." }, 404);
-      }
+      const cfg = requireProviderConfig(c.req.param("id"));
       if (
-        providerConfig.provider !== OLLAMA_PROVIDER &&
-        providerConfig.provider !== OPENAI_COMPATIBLE_PROVIDER
-      ) {
-        const refresh = c.req.query("refresh") === "true";
-        return c.json(
-          await readProviderModels(
-            providerConfig,
-            refresh ? { allowNetwork: true, force: true } : {},
-          ),
-          200,
+        cfg.provider !== Shared.OLLAMA_PROVIDER &&
+        cfg.provider !== Shared.OPENAI_COMPATIBLE_PROVIDER
+      )
+        return readProviderModels(
+          cfg,
+          c.req.query("refresh") === "true" ? { allowNetwork: true, force: true } : {},
         );
-      }
-
       try {
-        return c.json(
-          providerConfig.provider === OLLAMA_PROVIDER
-            ? await listOllamaModels(providerConfig.baseUrl ?? DEFAULT_OLLAMA_BASE_URL)
-            : await listOpenAICompatibleModels(
-                providerConfig.baseUrl ?? "",
-                revealSecret(providerConfig.apiKey),
-              ),
-          200,
-        );
-      } catch (error) {
-        return c.json({ error: errorMessage(error, "Unable to discover provider models.") }, 502);
+        return cfg.provider === Shared.OLLAMA_PROVIDER
+          ? await listOllamaModels(cfg.baseUrl ?? Shared.DEFAULT_OLLAMA_BASE_URL)
+          : await listOpenAICompatibleModels(cfg.baseUrl ?? "", revealSecret(cfg.apiKey));
+      } catch (err) {
+        throw new HttpError(errorMessage(err, "Unable to discover provider models."), 502);
       }
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/oauth/providers",
-      operationId: "listOAuthProviders",
-      tags: ["Providers"],
-      responses: { 200: json(z.array(OAuthProviderSchema), "OAuth providers") },
-    }),
-    (c) => {
-      return c.json(listOAuthProviders(), 200);
-    },
+  on(
+    "GET /oauth/providers listOAuthProviders",
+    { ok: [z.array(S.OAuthProviderSchema), "OAuth providers"] },
+    () => oauth.listOAuthProviders(),
   );
 
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/provider-configs/{id}/oauth/login",
-      operationId: "startProviderOAuth",
-      tags: ["Providers"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 400: error, 404: error, 200: json(OAuthFlowSchema, "OAuth flow") },
-    }),
+  onAdmin(
+    "POST /provider-configs/{id}/oauth/login startProviderOAuth",
+    { ok: [S.OAuthFlowSchema, "OAuth flow"], errors: [400, 404] },
     async (c) => {
-      const currentUserId = c.get("user").id;
-      const providerConfig = db
-        .select()
-        .from(providerConfigs)
-        .where(eq(providerConfigs.id, c.req.param("id")))
-        .get();
-      if (!providerConfig) {
-        return c.json({ error: "Provider config not found." }, 404);
-      }
+      const cfg = requireProviderConfig(c.req.param("id"));
       try {
-        return c.json(await startOAuthLoginFlow(currentUserId, providerConfig), 200);
-      } catch (error) {
-        return c.json({ error: errorMessage(error) }, 400);
+        return await oauth.startOAuthLoginFlow(c.get("user").id, cfg);
+      } catch (err) {
+        throw new HttpError(errorMessage(err), 400);
       }
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "get",
-      path: "/oauth/flows/{id}",
-      operationId: "getOAuthFlow",
-      tags: ["Providers"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }) },
-      responses: { 404: error, 200: json(OAuthFlowSchema, "OAuth flow") },
-    }),
+  onAdmin(
+    "GET /oauth/flows/{id} getOAuthFlow",
+    { ok: [S.OAuthFlowSchema, "OAuth flow"], errors: [404] },
     (c) => {
-      const flow = readOAuthLoginFlow(c.get("user").id, c.req.param("id"));
-      if (!flow) return c.json({ error: "OAuth flow not found." }, 404);
-      return c.json(flow, 200);
+      const flow = oauth.readOAuthLoginFlow(c.get("user").id, c.req.param("id"));
+      if (!flow) throw new HttpError("OAuth flow not found.", 404);
+      return flow;
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "post",
-      path: "/oauth/flows/{id}/input",
-      operationId: "submitOAuthInput",
-      tags: ["Providers"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }), body: jsonBody(oauthInputRequestSchema) },
-      responses: { 400: error, 404: error, 200: json(OAuthFlowSchema, "OAuth flow") },
-    }),
-    async (c) => {
-      const body = c.req.valid("json");
+  onAdmin(
+    "POST /oauth/flows/{id}/input submitOAuthInput",
+    {
+      body: Shared.oauthInputRequestSchema,
+      ok: [S.OAuthFlowSchema, "OAuth flow"],
+      errors: [400, 404],
+    },
+    (c) => {
+      let flow: ReturnType<typeof oauth.submitOAuthLoginFlowInput>;
       try {
-        const flow = submitOAuthLoginFlowInput(
+        flow = oauth.submitOAuthLoginFlowInput(
           c.get("user").id,
           c.req.param("id"),
-          body.value ?? "",
+          c.req.valid("json").value ?? "",
         );
-        if (!flow) return c.json({ error: "OAuth flow not found." }, 404);
-        return c.json(flow, 200);
-      } catch (error) {
-        return c.json({ error: errorMessage(error) }, 400);
+      } catch (err) {
+        throw new HttpError(errorMessage(err), 400);
       }
+      if (!flow) throw new HttpError("OAuth flow not found.", 404);
+      return flow;
     },
   );
 
-  route.openapi(
-    createRoute({
-      method: "delete",
-      path: "/provider-configs/{id}",
-      operationId: "deleteProviderConfig",
-      tags: ["Providers"],
-      middleware: [requireAdmin] as const,
-      request: { params: z.object({ id: z.string() }) },
-      responses: {
-        404: error,
-        200: json(BootstrapPayloadSchema, "Replacement bootstrap"),
-        409: error,
-      },
-    }),
-    async (c) => {
-      const currentUserId = c.get("user").id;
-      const providerConfigId = c.req.param("id");
+  onAdmin(
+    "DELETE /provider-configs/{id} deleteProviderConfig",
+    { ok: [S.BootstrapPayloadSchema, "Replacement bootstrap"], errors: [404, 409] },
+    (c) => {
+      const userId = c.get("user").id;
+      const id = c.req.param("id");
+      requireProviderConfig(id);
+      assertNoActiveRun(readActiveRunLeaseForProviderConfig(id));
+      const deletedModelIds = new Set(
+        db
+          .select({ id: modelRefs.id })
+          .from(modelRefs)
+          .where(eq(modelRefs.providerConfigId, id))
+          .all()
+          .map((m) => m.id),
+      );
       if (
-        !db
-          .select({ id: providerConfigs.id })
-          .from(providerConfigs)
-          .where(eq(providerConfigs.id, providerConfigId))
-          .get()
-      ) {
-        return c.json({ error: "Provider config not found." }, 404);
-      }
-      const activeRun = readActiveRunLeaseForProviderConfig(providerConfigId);
-      if (activeRun) return activeRunConflictResponse(c, activeRun);
-      const relatedModels = db
-        .select()
-        .from(modelRefs)
-        .where(eq(modelRefs.providerConfigId, providerConfigId))
-        .all();
-      const deletedModelIds = new Set(relatedModels.map((model) => model.id));
-      if (deletedModelIds.size > 0) {
-        const missingFallbackUserIds = readAffectedModelUserIds(deletedModelIds).filter(
-          (userId) => !readFallbackModelForUser(userId, deletedModelIds),
+        deletedModelIds.size > 0 &&
+        access
+          .readAffectedModelUserIds(deletedModelIds)
+          .some((uid) => !access.readFallbackModelForUser(uid, deletedModelIds))
+      )
+        throw new HttpError(
+          "Every affected user needs another visible model before deleting this provider.",
+          409,
         );
-        if (missingFallbackUserIds.length > 0) {
-          return c.json(
-            {
-              error:
-                "Every affected user needs another visible model before deleting this provider.",
-            },
-            409,
-          );
-        }
-      }
 
-      // Reassign references then delete the provider's models and the provider
-      // itself atomically, so a failure can't leave dangling references.
       db.transaction(() => {
-        if (deletedModelIds.size > 0) reassignModelReferences(deletedModelIds);
-        db.delete(modelRefs).where(eq(modelRefs.providerConfigId, providerConfigId)).run();
-        db.delete(providerConfigs).where(eq(providerConfigs.id, providerConfigId)).run();
+        if (deletedModelIds.size > 0) access.reassignModelReferences(deletedModelIds);
+        db.delete(modelRefs).where(eq(modelRefs.providerConfigId, id)).run();
+        db.delete(providerConfigs).where(eq(providerConfigs.id, id)).run();
       });
-      return c.json(readBootstrapPayload(currentUserId), 200);
+      return readBootstrapPayload(userId);
     },
   );
 
   return route;
+}
+
+const readProviderConfig = (id: string) =>
+  db.select().from(providerConfigs).where(eq(providerConfigs.id, id)).get();
+
+function requireProviderConfig(id: string) {
+  const cfg = readProviderConfig(id);
+  if (!cfg) throw new HttpError("Provider config not found.", 404);
+  return cfg;
 }

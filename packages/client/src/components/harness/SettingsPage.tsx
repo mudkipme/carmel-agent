@@ -1,166 +1,110 @@
 import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
 import {
   DatabaseIcon,
-  KeySquareIcon,
   KeyRoundIcon,
+  KeySquareIcon,
   MonitorIcon,
   UserIcon,
   UsersIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { SelectField } from "@/components/harness/form-primitives";
 import { AccountSettings } from "@/components/harness/settings/AccountSettings";
 import { ApiKeySettings } from "@/components/harness/settings/ApiKeySettings";
-import { AppearanceSettings } from "@/components/harness/settings/AppearanceSettings";
+import { LanguagePicker } from "@/components/harness/settings/LanguagePicker";
 import { ModelSettings } from "@/components/harness/settings/ModelSettings";
 import { ProviderSettings } from "@/components/harness/settings/ProviderSettings";
 import { UserSettings } from "@/components/harness/settings/UserSettings";
-import { SettingsLayout } from "./SettingsLayout";
-import { api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import { setThemePreference, useThemePreference, type ThemePreference } from "@/lib/theme";
 import { useHarnessStore } from "@/store/harness-store";
-import { type ModelRef, type OAuthProviderSummary } from "@carmel-agent/shared";
-import { errorMessage } from "@/lib/errors";
+import { SettingsLayout } from "./SettingsLayout";
 
-const allSettingsSections = [
-  { id: "models", label: /*i18n*/ "Models", icon: DatabaseIcon, adminOnly: false },
-  { id: "providers", label: /*i18n*/ "Providers", icon: KeyRoundIcon, adminOnly: true },
-  { id: "api-keys", label: /*i18n*/ "API Keys", icon: KeySquareIcon, adminOnly: false },
-  { id: "appearance", label: /*i18n*/ "Appearance", icon: MonitorIcon, adminOnly: false },
-  { id: "users", label: /*i18n*/ "Users", icon: UsersIcon, adminOnly: true },
-  { id: "account", label: /*i18n*/ "Account", icon: UserIcon, adminOnly: false },
+function AppearanceSettings() {
+  const { i18n } = useLingui();
+  const [value, setValue] = useState<ThemePreference>(useThemePreference());
+  const [saved, setSaved] = useState<string | null>(null);
+  return (
+    <div className="grid gap-4">
+      <LanguagePicker />
+      <SelectField
+        id="appearance-theme"
+        label={<Trans>Theme</Trans>}
+        value={value}
+        triggerClassName="w-full sm:max-w-sm"
+        onValueChange={(next) => {
+          setValue(next as ThemePreference);
+          setSaved(null);
+        }}
+        options={[
+          { value: "system", label: <Trans>System</Trans> },
+          { value: "light", label: <Trans>Light</Trans> },
+          { value: "dark", label: <Trans>Dark</Trans> },
+        ]}
+      />
+      {saved ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {saved}
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        className="justify-self-start"
+        onClick={() => {
+          setThemePreference(value);
+          setSaved(i18n._("Appearance saved."));
+        }}
+      >
+        <Trans>Save appearance</Trans>
+      </Button>
+    </div>
+  );
+}
+
+const allSections = [
+  ["models", /*i18n*/ "Models", DatabaseIcon, false, ModelSettings],
+  ["providers", /*i18n*/ "Providers", KeyRoundIcon, true, ProviderSettings],
+  ["api-keys", /*i18n*/ "API Keys", KeySquareIcon, false, ApiKeySettings],
+  ["appearance", /*i18n*/ "Appearance", MonitorIcon, false, AppearanceSettings],
+  ["users", /*i18n*/ "Users", UsersIcon, true, UserSettings],
+  ["account", /*i18n*/ "Account", UserIcon, false, AccountSettings],
 ] as const;
-type SettingsSection = (typeof allSettingsSections)[number]["id"];
 
 export function SettingsPage() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
   const { section } = useParams();
-  const modelRefs = useHarnessStore((state) => state.modelRefs);
-  const providerConfigs = useHarnessStore((state) => state.providerConfigs);
-  const activeUser = useHarnessStore((state) =>
-    state.users.find((item) => item.id === state.activeUserId),
+  const isAdmin = useHarnessStore(
+    (s) => s.users.find((u) => u.id === s.activeUserId)?.role === "admin",
   );
-  const isAdmin = activeUser?.role === "admin";
-  const settingsSections = allSettingsSections.filter((item) => !item.adminOnly || isAdmin);
-  const activeSection = settingsSections.some((item) => item.id === section)
-    ? (section as SettingsSection)
-    : "models";
-  const upsertUser = useHarnessStore((state) => state.upsertUser);
-  const upsertModelRef = useHarnessStore((state) => state.upsertModelRef);
-  const themePreference = useThemePreference();
-  const [draftThemePreference, setDraftThemePreference] = useState<ThemePreference>(
-    () => themePreference,
-  );
-  const [oauthProviders, setOAuthProviders] = useState<OAuthProviderSummary[]>([]);
-  const [modelStatus, setModelStatus] = useState<{
-    tone: "muted" | "destructive";
-    message: string;
-  } | null>(null);
-  const [updatingModelSettings, setUpdatingModelSettings] = useState(false);
-  const [appearanceSaveMessage, setAppearanceSaveMessage] = useState<string | null>(null);
+  const sections = allSections.filter(([, , , adminOnly]) => !adminOnly || isAdmin);
+  const current = sections.find(([id]) => id === section) ?? sections[0]!;
+  const Active = current[4];
 
   useEffect(() => {
-    const valid = allSettingsSections.some(
-      (item) => item.id === section && (!item.adminOnly || isAdmin),
-    );
-    if (section && !valid) {
+    if (
+      section &&
+      !allSections.some(([id, , , adminOnly]) => id === section && (!adminOnly || isAdmin))
+    )
       navigate("/settings/models", { replace: true });
-    }
   }, [navigate, section, isAdmin]);
-
-  useEffect(() => {
-    void api
-      .getOAuthProviders()
-      .then(setOAuthProviders)
-      .catch(() => setOAuthProviders([]));
-  }, []);
-
-  const updateFastTaskModel = async (modelRefId: string) => {
-    if (!activeUser) return;
-    setUpdatingModelSettings(true);
-    setModelStatus({ tone: "muted", message: i18n._("Saving fast task model...") });
-    try {
-      await upsertUser({
-        ...activeUser,
-        fastTaskModelRefId: modelRefId || undefined,
-      });
-      setModelStatus({ tone: "muted", message: i18n._("Fast task model saved.") });
-    } catch (error) {
-      setModelStatus({
-        tone: "destructive",
-        message: errorMessage(error, i18n._("Unable to save fast task model")),
-      });
-    } finally {
-      setUpdatingModelSettings(false);
-    }
-  };
-
-  const updateModelSharing = async (model: ModelRef) => {
-    setUpdatingModelSettings(true);
-    setModelStatus({ tone: "muted", message: i18n._("Saving model sharing...") });
-    try {
-      await upsertModelRef(model);
-      setModelStatus({ tone: "muted", message: i18n._("Model sharing saved.") });
-    } catch (error) {
-      setModelStatus({
-        tone: "destructive",
-        message: errorMessage(error, i18n._("Unable to save model sharing")),
-      });
-    } finally {
-      setUpdatingModelSettings(false);
-    }
-  };
-
-  const saveAppearanceSettings = () => {
-    setThemePreference(draftThemePreference);
-    setAppearanceSaveMessage(i18n._("Appearance saved."));
-  };
 
   return (
     <SettingsLayout
       title={i18n._("Settings")}
       backLabel={i18n._("Back to harness")}
       onBack={() => navigate("/")}
-      activeSection={activeSection}
-      sections={settingsSections.map((item) => ({
-        ...item,
-        label: i18n._(item.label),
-        to: `/settings/${item.id}`,
+      activeSection={current[0]}
+      sections={sections.map(([id, label, icon]) => ({
+        id,
+        label: i18n._(label),
+        icon,
+        to: `/settings/${id}`,
       }))}
     >
-      {activeSection === "models" ? (
-        <ModelSettings
-          modelRefs={modelRefs}
-          providerConfigs={providerConfigs}
-          fastTaskModelRefId={activeUser?.fastTaskModelRefId ?? ""}
-          onFastTaskModelChange={(modelRefId) => void updateFastTaskModel(modelRefId)}
-          onModelChange={(model) => void updateModelSharing(model)}
-          updating={updatingModelSettings}
-          status={modelStatus}
-        />
-      ) : null}
-      {activeSection === "providers" ? (
-        <ProviderSettings
-          providerConfigs={providerConfigs}
-          modelRefs={modelRefs}
-          oauthProviders={oauthProviders}
-        />
-      ) : null}
-      {activeSection === "appearance" ? (
-        <AppearanceSettings
-          value={draftThemePreference}
-          onChange={(nextValue) => {
-            setDraftThemePreference(nextValue);
-            setAppearanceSaveMessage(null);
-          }}
-          onSave={saveAppearanceSettings}
-          saveMessage={appearanceSaveMessage}
-        />
-      ) : null}
-      {activeSection === "api-keys" ? <ApiKeySettings /> : null}
-      {activeSection === "users" ? <UserSettings /> : null}
-      {activeSection === "account" ? <AccountSettings /> : null}
+      <Active />
     </SettingsLayout>
   );
 }

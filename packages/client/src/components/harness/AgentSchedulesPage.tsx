@@ -1,101 +1,121 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
   CalendarClockIcon,
   ClockIcon,
   HistoryIcon,
+  MessageSquareIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import type { AgentConfig, AgentTaskCreateCommand } from "@carmel-agent/shared";
-import { PageHeader } from "./form-primitives";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  agentTaskCreateSchema,
+  type AgentConfig,
+  type AgentTask,
+  type AgentTaskCreateCommand,
+} from "@carmel-agent/shared";
+import { ActionBtn, IconBtn } from "@/components/chat/ui-kit";
+import { EmptyState, PageHeader } from "./form-primitives";
+import { ResourceError, ResourceLoading } from "./ResourceFeedback";
+import { confirmRun } from "./settings/actions";
+import { FieldList, FormActions } from "./settings/FieldList";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { confirmAction } from "@/lib/action-dialogs";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useSessionDraft } from "@/hooks/use-session-draft";
+import { useAsyncAction, useSearchParamPatch } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { showError } from "@/lib/errors";
+import { platformLabel, statusLabel } from "@/lib/labels";
 import { clearSessionDraft, draftStorageKey } from "@/lib/session-draft";
+import { sessionPath } from "@/lib/shell-route";
 import {
+  describeTaskOutcome,
   describeTaskSchedule,
   describeTaskState,
   emptyTaskDraft,
+  formatTaskTime,
+  localTimezone,
   taskDraft,
 } from "@/lib/task-schedule";
-import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
-import { ResourceError, ResourceLoading } from "./ResourceFeedback";
-import { TaskForm } from "./schedules/TaskForm";
-import { TaskRunHistory } from "./schedules/TaskRunHistory";
+
+const statusLabels: Record<AgentTask["status"], string> = {
+  active: /*i18n*/ "Scheduled",
+  paused: /*i18n*/ "Paused",
+  completed: /*i18n*/ "Completed",
+  disabled: /*i18n*/ "Disabled",
+};
+
+const isTaskDraft = (v: unknown): v is AgentTaskCreateCommand =>
+  Boolean(
+    v &&
+    typeof v === "object" &&
+    "name" in v &&
+    typeof v.name === "string" &&
+    "prompt" in v &&
+    typeof v.prompt === "string" &&
+    "scheduleValue" in v &&
+    typeof v.scheduleValue === "string" &&
+    agentTaskCreateSchema.safeParse({
+      ...v,
+      name: "Draft",
+      prompt: "Draft",
+      scheduleValue: "Pending",
+    }).success,
+  );
 
 export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
   const { i18n } = useLingui();
-  const userId = useHarnessStore((state) => state.activeUserId);
+  const userId = useHarnessStore((s) => s.activeUserId);
   const tasks = useRemoteResource({
     key: `tasks:${agent.id}`,
-    load: (signal) => api.listAgentTasks(agent.id, signal),
+    load: (s) => api.listAgentTasks(agent.id, s),
     topics: ["tasks"],
   });
-  const [editor, setEditor] = useState<{
-    id?: string;
-    initial: AgentTaskCreateCommand;
-  }>();
-  const [busy, setBusy] = useState(false);
-  const [params, setParams] = useSearchParams();
+  const [editor, setEditor] = useState<{ id?: string; initial: AgentTaskCreateCommand }>();
+  const action = useAsyncAction();
+  const [params, patchParams] = useSearchParamPatch();
   const historyTaskId = params.get("task") ?? undefined;
-  const setHistoryTaskId = (id?: string) =>
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        if (id) next.set("task", id);
-        else next.delete("task");
-        return next;
-      },
-      { replace: true },
-    );
+  const setHistoryTaskId = (id?: string) => patchParams({ task: id ?? null }, true);
   const [historyRevision, setHistoryRevision] = useState(0);
   const draftKey = draftStorageKey(userId, agent.id, "task", editor?.id ?? "new");
-  const act = async (action: () => Promise<unknown>, title: string) => {
-    setBusy(true);
-    try {
-      await action();
-      await tasks.refresh();
-    } catch (error) {
-      showError(title, error);
-    } finally {
-      setBusy(false);
-    }
-  };
+
+  const act = (op: () => Promise<unknown>, title: string) =>
+    action.run(async () => {
+      try {
+        await op();
+        await tasks.refresh();
+      } catch (error) {
+        showError(title, error);
+      }
+    });
   const closeEditor = () => {
     clearSessionDraft(draftKey);
     setEditor(undefined);
   };
+
   return (
     <div className="h-full min-w-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-4">
         <PageHeader
           title={i18n._("Schedules")}
-
           icon={CalendarClockIcon}
           actions={
-            <Button
-              disabled={busy || Boolean(editor)}
+            <ActionBtn
+              variant="default"
+              size="default"
+              icon={PlusIcon}
+              disabled={action.busy || Boolean(editor)}
+              label={<Trans>New schedule</Trans>}
               onClick={() => setEditor({ initial: emptyTaskDraft() })}
-            >
-              <PlusIcon data-icon="inline-start" />
-              <Trans>New schedule</Trans>
-            </Button>
+            />
           }
         />
         {tasks.error ? (
@@ -111,7 +131,7 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
             initial={editor.initial}
             editing={Boolean(editor.id)}
             draftKey={draftKey}
-            busy={busy}
+            busy={action.busy}
             onCancel={closeEditor}
             onSave={(draft) =>
               act(
@@ -132,21 +152,16 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
         {tasks.loading ? (
           <ResourceLoading label={i18n._("Loading tasks")} />
         ) : tasks.data?.length === 0 && !tasks.error ? (
-          <Empty className="min-h-48 border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <CalendarClockIcon />
-              </EmptyMedia>
-              <EmptyTitle>
-                <Trans>No schedules</Trans>
-              </EmptyTitle>
-              <EmptyDescription>
-                <Trans>
-                  Create a task to run this agent on a schedule, even while the app is closed.
-                </Trans>
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            className="min-h-48 border"
+            icon={<CalendarClockIcon />}
+            title={<Trans>No schedules</Trans>}
+            description={
+              <Trans>
+                Create a task to run this agent on a schedule, even while the app is closed.
+              </Trans>
+            }
+          />
         ) : (
           <ul className="flex min-w-0 flex-col gap-3">
             {tasks.data?.map((task) => (
@@ -159,13 +174,7 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                     <div className="mb-2">
                       <Badge variant={task.status === "disabled" ? "destructive" : "secondary"}>
                         {task.status === "paused" ? <PauseIcon /> : <ClockIcon />}
-                        {task.status === "active"
-                          ? i18n._("Scheduled")
-                          : task.status === "paused"
-                            ? i18n._("Paused")
-                            : task.status === "completed"
-                              ? i18n._("Completed")
-                              : i18n._("Disabled")}
+                        {i18n._(statusLabels[task.status])}
                       </Badge>
                     </div>
                     <h2 className="text-sm font-medium break-words">{task.name}</h2>
@@ -179,40 +188,35 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-border/60 pt-2">
-                    <Button
+                    <ActionBtn
                       variant="outline"
-                      size="sm"
+                      icon={PlayIcon}
+                      label={<Trans>Run now</Trans>}
                       aria-label={i18n._("Run {name} now", { name: task.name })}
-                      disabled={busy}
+                      disabled={action.busy}
                       onClick={() =>
                         void act(async () => {
-                          const result = await api.runAgentTaskNow(agent.id, task.id);
-                          if (result.outcome !== "running")
-                            throw new Error(result.detail ?? i18n._("The task did not run."));
+                          const res = await api.runAgentTaskNow(agent.id, task.id);
+                          if (res.outcome !== "running")
+                            throw new Error(res.detail ?? i18n._("The task did not run."));
                           setHistoryTaskId(task.id);
-                          setHistoryRevision((revision) => revision + 1);
+                          setHistoryRevision((r) => r + 1);
                         }, i18n._("Unable to run task"))
                       }
-                    >
-                      <PlayIcon data-icon="inline-start" />
-                      <Trans>Run now</Trans>
-                    </Button>
-                    <Button
+                    />
+                    <ActionBtn
                       variant={historyTaskId === task.id ? "secondary" : "ghost"}
-                      size="sm"
+                      icon={HistoryIcon}
+                      label={<Trans>History</Trans>}
                       aria-label={i18n._("Run history for {name}", { name: task.name })}
                       aria-expanded={historyTaskId === task.id}
                       onClick={() =>
                         setHistoryTaskId(historyTaskId === task.id ? undefined : task.id)
                       }
-                    >
-                      <HistoryIcon data-icon="inline-start" />
-                      <Trans>History</Trans>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy}
+                    />
+                    <ActionBtn
+                      label={task.status === "active" ? i18n._("Pause") : i18n._("Resume")}
+                      disabled={action.busy}
                       onClick={() =>
                         void act(
                           () =>
@@ -222,46 +226,38 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                           i18n._("Unable to update task"),
                         )
                       }
-                    >
-                      {task.status === "active" ? i18n._("Pause") : i18n._("Resume")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    />
+                    <ActionBtn
+                      icon={PencilIcon}
+                      label={<Trans>Edit</Trans>}
                       aria-label={i18n._("Edit {name}", { name: task.name })}
-                      disabled={busy || Boolean(editor)}
+                      disabled={action.busy || Boolean(editor)}
                       onClick={() => setEditor({ id: task.id, initial: taskDraft(task) })}
-                    >
-                      <PencilIcon data-icon="inline-start" />
-                      <Trans>Edit</Trans>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
+                    />
+                    <IconBtn
+                      icon={Trash2Icon}
                       className="ml-auto"
-                      aria-label={i18n._("Delete {name}", { name: task.name })}
-                      disabled={busy}
-                      onClick={async () => {
-                        if (
-                          await confirmAction({
-                            title: i18n._("Delete “{name}”?", { name: task.name }),
-                            description: i18n._(
+                      label={i18n._("Delete {name}", { name: task.name })}
+                      disabled={action.busy}
+                      onClick={() =>
+                        void confirmRun(
+                          [
+                            i18n._("Delete “{name}”?", { name: task.name }),
+                            i18n._(
                               "This deletes the task and its run conversations. Runs moved to your session list are kept.",
                             ),
-                            actionLabel: i18n._("Delete schedule"),
-                          })
-                        ) {
-                          void act(async () => {
-                            await api.deleteAgentTask(agent.id, task.id);
-                            clearSessionDraft(draftStorageKey(userId, agent.id, "task", task.id));
-                            if (historyTaskId === task.id) setHistoryTaskId(undefined);
-                            if (editor?.id === task.id) setEditor(undefined);
-                          }, i18n._("Unable to delete task"));
-                        }
-                      }}
-                    >
-                      <Trash2Icon />
-                    </Button>
+                            i18n._("Delete schedule"),
+                          ],
+                          () =>
+                            act(async () => {
+                              await api.deleteAgentTask(agent.id, task.id);
+                              clearSessionDraft(draftStorageKey(userId, agent.id, "task", task.id));
+                              if (historyTaskId === task.id) setHistoryTaskId(undefined);
+                              if (editor?.id === task.id) setEditor(undefined);
+                            }, i18n._("Unable to delete task")),
+                        )
+                      }
+                    />
                   </div>
                 </div>
                 {historyTaskId === task.id ? (
@@ -276,6 +272,261 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+function TaskForm({
+  initial,
+  draftKey,
+  editing,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  initial: AgentTaskCreateCommand;
+  draftKey: string;
+  editing: boolean;
+  busy: boolean;
+  onSave: (draft: AgentTaskCreateCommand) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { i18n } = useLingui();
+  const [draft, setDraft] = useSessionDraft(draftKey, initial, isTaskDraft);
+  const update = (patch: Partial<AgentTaskCreateCommand>) => setDraft({ ...draft, ...patch });
+  const isInterval = draft.scheduleKind === "interval";
+  const intervalMinutes = isInterval ? Number(draft.scheduleValue) / 60_000 : 0;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !draft.name.trim() || !draft.prompt.trim()) return;
+    void onSave({
+      ...draft,
+      name: draft.name.trim(),
+      prompt: draft.prompt.trim(),
+      timezone: draft.timezone || localTimezone(),
+    });
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-3 sm:p-4"
+    >
+      <h2 className="text-sm font-semibold">
+        {editing ? i18n._("Edit schedule") : i18n._("New schedule")}
+      </h2>
+      <FieldList
+        state={[draft, update]}
+        fields={[
+          {
+            id: "task-name",
+            name: "name",
+            label: <Trans>Name</Trans>,
+            autoFocus: true,
+            required: true,
+          },
+          {
+            as: "textarea",
+            id: "task-prompt",
+            name: "prompt",
+            label: <Trans>Prompt</Trans>,
+            required: true,
+            rows: 4,
+          },
+          <FieldList
+            key="schedule-row"
+            className="grid min-w-0 gap-4 sm:grid-cols-2"
+            state={[draft, update]}
+            fields={[
+              {
+                as: "select",
+                id: "task-repeats",
+                name: "scheduleKind",
+                label: <Trans>Repeats</Trans>,
+                triggerClassName: "w-full",
+                options: [
+                  { value: "cron", label: <Trans>On a cron schedule</Trans> },
+                  { value: "interval", label: <Trans>Every N minutes</Trans> },
+                  { value: "once", label: <Trans>Once, at a time</Trans> },
+                ],
+                onChange: ((v: string) =>
+                  update({
+                    scheduleKind: v as AgentTaskCreateCommand["scheduleKind"],
+                    scheduleValue:
+                      v === "interval"
+                        ? "3600000"
+                        : v === "once"
+                          ? new Date(Date.now() + 3_600_000).toISOString()
+                          : "0 9 * * *",
+                  })) as (v: never) => void,
+              },
+              {
+                id: "task-schedule",
+                required: true,
+                type: isInterval ? "number" : "text",
+                min: isInterval ? 1 : undefined,
+                label: isInterval
+                  ? i18n._("Minutes")
+                  : draft.scheduleKind === "once"
+                    ? i18n._("When (ISO date and time)")
+                    : i18n._("Cron expression"),
+                desc: isInterval
+                  ? undefined
+                  : draft.scheduleKind === "cron"
+                    ? i18n._("Minute, hour, day of month, month, weekday.")
+                    : i18n._("Include a time zone, for example 2026-10-01T09:00:00+08:00."),
+                value: isInterval
+                  ? intervalMinutes > 0
+                    ? intervalMinutes
+                    : ""
+                  : draft.scheduleValue,
+                onChange: ((v: string) =>
+                  update({ scheduleValue: isInterval ? String(Number(v) * 60_000) : v })) as (
+                  v: never,
+                ) => void,
+              },
+            ]}
+          />,
+          draft.scheduleKind === "cron" && {
+            id: "task-timezone",
+            name: "timezone",
+            label: <Trans>Time zone</Trans>,
+            placeholder: localTimezone(),
+          },
+          {
+            as: "select",
+            id: "task-notifications",
+            label: <Trans>Notification destination</Trans>,
+            value: draft.notifyPlatform ?? "none",
+            onChange: ((v: string) =>
+              update({
+                notifyPlatform:
+                  v === "none" ? undefined : (v as AgentTaskCreateCommand["notifyPlatform"]),
+              })) as (v: never) => void,
+            options: [
+              { value: "none", label: <Trans>Task history only</Trans> },
+              { value: "telegram", label: "Telegram" },
+              { value: "feishu", label: <Trans>Feishu</Trans> },
+              { value: "lark", label: "Lark" },
+            ],
+            desc: (
+              <Trans>
+                Connect your bot in this agent's Integrations settings first. Describe when to
+                notify you in the prompt, including any conditions.
+              </Trans>
+            ),
+          },
+        ]}
+      />
+      <p className="text-sm text-muted-foreground">{describeTaskSchedule(draft)}</p>
+      <FormActions
+        className="flex flex-wrap justify-end gap-2"
+        size="default"
+        busy={busy}
+        disabled={!draft.name.trim() || !draft.prompt.trim()}
+        onCancel={onCancel}
+        submitType="submit"
+        submitLabel={
+          busy ? i18n._("Saving…") : editing ? i18n._("Save schedule") : i18n._("Create schedule")
+        }
+      />
+    </form>
+  );
+}
+
+function TaskRunHistory({
+  task,
+  revision,
+  onRunFinished,
+}: {
+  task: AgentTask;
+  revision: number;
+  onRunFinished: () => Promise<unknown>;
+}) {
+  const { i18n } = useLingui();
+  const canOpen = useHarnessStore((s) => s.activeUserId === task.userId);
+  const {
+    data: runs,
+    error,
+    loading,
+    refresh,
+  } = useRemoteResource({
+    key: `task-runs:${task.id}`,
+    load: (s) => api.listAgentTaskRuns(task.agentId, task.id, s),
+    refreshKey: revision,
+    topics: ["tasks"],
+  });
+  const running = runs?.some((r) => r.outcome === "running") ?? false;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) void onRunFinished();
+    wasRunning.current = running;
+  }, [running, onRunFinished]);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-muted/50 p-3">
+      <h3 className="text-sm font-medium">
+        <Trans>Run history</Trans>
+      </h3>
+      {error ? (
+        <ResourceError
+          error={error}
+          title={i18n._("Unable to load run history")}
+          onRetry={refresh}
+        />
+      ) : null}
+      {loading ? (
+        <ResourceLoading label={i18n._("Loading run history")} />
+      ) : runs?.length === 0 && !error ? (
+        <p className="text-sm text-muted-foreground">
+          <Trans>No runs yet.</Trans>
+        </p>
+      ) : (
+        <ul className="flex min-w-0 flex-col gap-2">
+          {runs?.map((run) => (
+            <li
+              key={run.id}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background p-3 text-sm"
+            >
+              <div className="min-w-0 flex-1">
+                <p>
+                  {formatTaskTime(run.startedAt)} ·{" "}
+                  <span
+                    className={cn(
+                      "text-muted-foreground",
+                      ["failed", "interrupted"].includes(run.outcome) && "text-destructive",
+                    )}
+                  >
+                    {describeTaskOutcome(run.outcome)}
+                  </span>
+                </p>
+                {run.detail ? (
+                  <p className="break-words text-muted-foreground">{run.detail}</p>
+                ) : null}
+                {canOpen
+                  ? run.deliveries?.map((d) => (
+                      <p key={d.id} className="break-words text-muted-foreground">
+                        <Trans>
+                          {platformLabel(d.platform)} notification: {statusLabel(d.status)}
+                          {d.error ? ` · ${d.error}` : ""}
+                        </Trans>
+                      </p>
+                    ))
+                  : null}
+              </div>
+              {run.sessionId && canOpen ? (
+                <Button asChild variant="ghost" size="sm">
+                  <Link to={sessionPath({ agentId: task.agentId, id: run.sessionId })}>
+                    <MessageSquareIcon data-icon="inline-start" />
+                    <Trans>Open conversation</Trans>
+                  </Link>
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

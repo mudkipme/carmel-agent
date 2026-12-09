@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiSchemas } from "./api.ts";
 
 export const imPlatformSchema = z.enum(["telegram", "feishu", "lark"]);
 export type ImPlatform = z.infer<typeof imPlatformSchema>;
@@ -23,37 +24,6 @@ export const imSettingsSchema = z
   .strict();
 export const imQrBeginSchema = z.object({ platform: z.enum(["feishu", "lark"]) }).strict();
 
-export type ImIntegration = {
-  id: string;
-  agentId: string;
-  platform: ImPlatform;
-  botId: string;
-  botName: string;
-  enabled: boolean;
-  proactive: boolean;
-  notificationDefault: boolean;
-  status: "connecting" | "connected" | "disabled" | "error";
-  error?: string;
-  senderId: string;
-  sessionId?: string;
-  updatedAt: number;
-};
-export type ImSetup = {
-  id: string;
-  platform: ImPlatform;
-  status: "authorizing" | "pairing" | "completed" | "expired" | "denied" | "error" | "cancelled";
-  expiresAt: number;
-  verificationUrl?: string;
-  qrDataUrl?: string;
-  pairCommand?: string;
-  botUrl?: string;
-  botName?: string;
-  error?: string;
-};
-export type ImDelivery = {
-  id: string;
-  platform: ImPlatform;
-  status: "pending" | "sending" | "sent" | "failed" | "cancelled" | "uncertain";
-  error?: string;
-  createdAt: number;
-};
+export type ImIntegration = ApiSchemas["ImIntegration"];
+export type ImSetup = ApiSchemas["ImSetup"];
+export type ImDelivery = ApiSchemas["ImDelivery"];

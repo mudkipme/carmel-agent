@@ -1,44 +1,54 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-// Podman exposes a Docker-compatible REST API on its socket. We talk to it over
-// a raw unix socket with node:http so we do not depend on the podman/docker CLI
-// being present inside the carmel-agent container.
 const apiVersion = "v1.41";
+const defaultMaxJsonLineBytes = 16 * 1024 * 1024;
+
+export type CreateContainerSpec = Record<string, unknown>;
+export type ManagedContainer = { Id: string; Created: number; Labels?: Record<string, string> };
+export type ExecSpec = { cmd: string[]; workingDir: string; env: string[] };
+export type ContainerExecResult = { exitCode: number | null };
+export type JsonLineHandlers = {
+  onMessage: (message: unknown) => void;
+  onError?: (error: Error) => void;
+  onClose?: () => void;
+  onDispose?: () => void;
+  maxBytes?: number;
+};
+export type JsonLineChannel = {
+  send: (message: unknown) => Promise<void>;
+  trySend: (message: unknown, maxBufferedBytes?: number) => boolean;
+  close: () => Promise<void>;
+};
 
 export function resolveRuntimeSocketPath(): string | undefined {
   const explicit = process.env.CARMEL_PODMAN_SOCKET?.trim();
   if (explicit) return explicit;
-
   const dockerHost = process.env.DOCKER_HOST?.trim();
-  if (dockerHost?.startsWith("unix://")) return dockerHost.slice("unix://".length);
-
-  const candidates = [
+  if (dockerHost?.startsWith("unix://")) return dockerHost.slice(7);
+  return [
     process.env.XDG_RUNTIME_DIR
       ? join(process.env.XDG_RUNTIME_DIR, "podman", "podman.sock")
       : undefined,
     "/run/podman/podman.sock",
     "/var/run/docker.sock",
-  ].filter((path): path is string => Boolean(path));
-  return candidates.find((path) => existsSync(path));
+  ].find((p): p is string => Boolean(p && existsSync(p)));
 }
 
-export function isSandboxConfigured() {
-  const socketPath = resolveRuntimeSocketPath();
-  return Boolean(socketPath && existsSync(socketPath));
-}
+export const isSandboxConfigured = () => {
+  const p = resolveRuntimeSocketPath();
+  return Boolean(p && existsSync(p));
+};
 
-export function sandboxUnavailableMessage() {
-  return (
-    "The bash sandbox is unavailable: no reachable Podman (or Docker) socket was found. " +
-    "Start the rootless Podman socket (`systemctl --user enable --now podman.socket`) or set " +
-    "CARMEL_PODMAN_SOCKET to its path. Bash is disabled until a socket is reachable."
-  );
-}
+export const sandboxUnavailableMessage = () =>
+  "The bash sandbox is unavailable: no reachable Podman (or Docker) socket was found. " +
+  "Start the rootless Podman socket (`systemctl --user enable --now podman.socket`) or set " +
+  "CARMEL_PODMAN_SOCKET to its path. Bash is disabled until a socket is reachable.";
 
-type RequestOptions = {
+type ReqOpts = {
   method: string;
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
@@ -47,31 +57,35 @@ type RequestOptions = {
   apiVersion?: string;
 };
 
-function runtimeRequest(options: RequestOptions): Promise<IncomingMessage> {
+function runtimeRequest(opts: ReqOpts): Promise<IncomingMessage> {
   const socketPath = resolveRuntimeSocketPath();
   if (!socketPath) return Promise.reject(new Error(sandboxUnavailableMessage()));
-
-  const payload =
-    options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body));
+  const qs = opts.query
+    ? new URLSearchParams(
+        Object.entries(opts.query)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, String(v)]),
+      ).toString()
+    : "";
+  const payload = opts.body === undefined ? undefined : Buffer.from(JSON.stringify(opts.body));
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       {
         socketPath,
-        method: options.method,
-        path: `/${options.apiVersion ?? apiVersion}${buildPath(options.path, options.query)}`,
+        method: opts.method,
+        path: `/${opts.apiVersion ?? apiVersion}${opts.path}${qs ? `?${qs}` : ""}`,
         headers: {
           host: "localhost",
           ...(payload
             ? { "content-type": "application/json", "content-length": String(payload.length) }
             : {}),
         },
-        signal: options.signal,
+        signal: opts.signal,
       },
       resolve,
     );
     req.on("error", reject);
-    if (payload) req.write(payload);
-    req.end();
+    req.end(payload);
   });
 }
 
@@ -81,335 +95,320 @@ async function readBody(res: IncomingMessage) {
   return Buffer.concat(chunks).toString("utf-8");
 }
 
-async function readJson<T = unknown>(res: IncomingMessage): Promise<T | undefined> {
-  const text = await readBody(res);
+async function docker(opts: ReqOpts, allowed: number[], context: string) {
+  const res = await runtimeRequest(opts);
+  if (!allowed.includes(res.statusCode ?? 0))
+    throw new Error(
+      `${context} failed with ${res.statusCode ?? 0}: ${(await readBody(res)).slice(0, 500)}`,
+    );
+  return res;
+}
+
+const dockerJson = async <T>(
+  opts: ReqOpts,
+  allowed: number[],
+  context: string,
+): Promise<T | undefined> => {
+  const text = await readBody(await docker(opts, allowed, context));
   return text ? (JSON.parse(text) as T) : undefined;
-}
+};
 
-async function drain(res: IncomingMessage) {
-  for await (const _chunk of res) void _chunk;
-}
+const dockerStatus = async (opts: ReqOpts) => {
+  const res = await runtimeRequest(opts);
+  res.resume();
+  return res.statusCode ?? 0;
+};
 
-async function expectStatus(res: IncomingMessage, allowed: number[], context: string) {
-  const status = res.statusCode ?? 0;
-  if (allowed.includes(status)) return;
-  throw new Error(`${context} failed with ${status}: ${(await readBody(res)).slice(0, 500)}`);
-}
-
-/** Read daemon metadata, including Podman's native info when requested. */
 export async function runtimeInfo<T>(path: "/version" | "/info" | "/libpod/info"): Promise<T> {
-  const res = await runtimeRequest({
-    method: "GET",
-    path,
-    signal: AbortSignal.timeout(10000),
-    ...(path === "/libpod/info" ? { apiVersion: "v4.0.0" } : {}),
-  });
-  await expectStatus(res, [200], "Inspecting sandbox runtime");
-  const info = await readJson<T>(res);
+  const info = await dockerJson<T>(
+    {
+      method: "GET",
+      path,
+      signal: AbortSignal.timeout(10000),
+      ...(path === "/libpod/info" ? { apiVersion: "v4.0.0" } : {}),
+    },
+    [200],
+    "Inspecting sandbox runtime",
+  );
   if (!info) throw new Error("Sandbox runtime returned empty metadata.");
   return info;
 }
 
-// Docker/Podman multiplexes stdout and stderr into a single stream when no TTY
-// is attached. Each frame is an 8-byte header [stream, 0, 0, 0, size(uint32 BE)]
-// followed by `size` payload bytes. Frames can span chunk boundaries.
 export function createStreamDemuxer(
   onPayload: (stream: number, chunk: Buffer) => void,
   maxPayloadBytes = Infinity,
 ) {
-  let buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let buf: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   return (chunk: Buffer) => {
-    buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);
-    while (buffer.length >= 8) {
-      const payloadLength = buffer.readUInt32BE(4);
-      if (payloadLength > maxPayloadBytes)
-        throw new Error("Container stream frame exceeds its size limit.");
-      if (buffer.length < 8 + payloadLength) break;
-      onPayload(buffer[0] ?? 0, buffer.subarray(8, 8 + payloadLength));
-      buffer = buffer.subarray(8 + payloadLength);
+    buf = buf.length === 0 ? chunk : Buffer.concat([buf, chunk]);
+    while (buf.length >= 8) {
+      const len = buf.readUInt32BE(4);
+      if (len > maxPayloadBytes) throw new Error("Container stream frame exceeds its size limit.");
+      if (buf.length < 8 + len) break;
+      onPayload(buf[0] ?? 0, buf.subarray(8, 8 + len));
+      buf = buf.subarray(8 + len);
     }
   };
 }
 
-export function parseImageRef(image: string): { name: string; tag: string } {
-  const lastSlash = image.lastIndexOf("/");
-  const lastColon = image.lastIndexOf(":");
-  // A colon before the last slash is a registry port (e.g. localhost:5000/x), not a tag.
-  if (lastColon > lastSlash)
-    return { name: image.slice(0, lastColon), tag: image.slice(lastColon + 1) };
-  return { name: image, tag: "latest" };
+export function parseImageRef(image: string) {
+  const colon = image.lastIndexOf(":");
+  return colon > image.lastIndexOf("/")
+    ? { name: image.slice(0, colon), tag: image.slice(colon + 1) }
+    : { name: image, tag: "latest" };
 }
 
-export async function imageExists(image: string) {
-  const res = await runtimeRequest({
-    method: "GET",
-    path: `/images/${encodeURIComponent(image)}/json`,
-  });
-  const status = res.statusCode ?? 0;
-  await drain(res);
-  return status === 200;
-}
+export const imageExists = async (image: string) =>
+  (await dockerStatus({ method: "GET", path: `/images/${encodeURIComponent(image)}/json` })) ===
+  200;
 
 export async function pullImage(image: string) {
   const { name, tag } = parseImageRef(image);
-  const res = await runtimeRequest({
-    method: "POST",
-    path: "/images/create",
-    query: { fromImage: name, tag },
-  });
-  await expectStatus(res, [200], `Pulling image ${image}`);
-  // The pull progress is streamed as the response body; consume it to completion.
-  await drain(res);
+  for await (const _ of await docker(
+    { method: "POST", path: "/images/create", query: { fromImage: name, tag } },
+    [200],
+    `Pulling image ${image}`,
+  ))
+    void _;
 }
 
-export type CreateContainerSpec = Record<string, unknown>;
-
 export async function createContainer(name: string, spec: CreateContainerSpec) {
-  const res = await runtimeRequest({
-    method: "POST",
-    path: "/containers/create",
-    query: { name },
-    body: spec,
-  });
-  await expectStatus(res, [201], "Creating container");
-  const data = await readJson<{ Id: string }>(res);
+  const data = await dockerJson<{ Id: string }>(
+    { method: "POST", path: "/containers/create", query: { name }, body: spec },
+    [201],
+    "Creating container",
+  );
   if (!data?.Id) throw new Error("Container create response did not include an id.");
   return data.Id;
 }
 
-export async function startContainer(containerId: string) {
-  const res = await runtimeRequest({ method: "POST", path: `/containers/${containerId}/start` });
-  await expectStatus(res, [204, 304], "Starting container");
-  await drain(res);
+export async function startContainer(id: string) {
+  (
+    await docker(
+      { method: "POST", path: `/containers/${id}/start` },
+      [204, 304],
+      "Starting container",
+    )
+  ).resume();
 }
 
-export async function isContainerRunning(containerId: string) {
-  const res = await runtimeRequest({ method: "GET", path: `/containers/${containerId}/json` });
-  if (res.statusCode === 404) {
-    await drain(res);
-    return false;
-  }
-  const data = await readJson<{ State?: { Running?: boolean } }>(res);
-  return Boolean(data?.State?.Running);
+export async function isContainerRunning(id: string) {
+  const res = await runtimeRequest({ method: "GET", path: `/containers/${id}/json` });
+  if (res.statusCode === 404) return (res.resume(), false);
+  const text = await readBody(res);
+  return Boolean(text && (JSON.parse(text) as { State?: { Running?: boolean } }).State?.Running);
 }
 
-// Returns true only when the container is confirmed gone (deleted, or already
-// absent). A transient failure (socket error, 409/500) returns false so callers
-// can keep tracking it and retry instead of silently leaking an orphan.
-export async function removeContainer(containerId: string): Promise<boolean> {
+export async function removeContainer(id: string): Promise<boolean> {
+  await dockerStatus({ method: "POST", path: `/containers/${id}/stop`, query: { t: 2 } }).catch(
+    () => {},
+  );
   try {
-    const stopRes = await runtimeRequest({
-      method: "POST",
-      path: `/containers/${containerId}/stop`,
-      query: { t: 2 },
-    });
-    await drain(stopRes);
-  } catch {
-    // Already stopped or gone.
-  }
-  try {
-    const rmRes = await runtimeRequest({
+    const s = await dockerStatus({
       method: "DELETE",
-      path: `/containers/${containerId}`,
+      path: `/containers/${id}`,
       query: { force: true, v: true },
     });
-    const status = rmRes.statusCode ?? 0;
-    await drain(rmRes);
-    // 204 = removed, 404 = already gone. Anything else (e.g. 409 conflict, 500)
-    // means the container may still be running, so removal is not confirmed.
-    return status === 204 || status === 404;
+    return s === 204 || s === 404;
   } catch {
-    // Socket/network error — removal could not be confirmed.
     return false;
   }
 }
 
-// `Created` is a unix timestamp in seconds (Docker/Podman compatible).
-export type ManagedContainer = { Id: string; Created: number; Labels?: Record<string, string> };
+export const listManagedContainers = async (label: string): Promise<ManagedContainer[]> =>
+  (await dockerJson<ManagedContainer[]>(
+    {
+      method: "GET",
+      path: "/containers/json",
+      query: { all: true, filters: JSON.stringify({ label: [label] }) },
+    },
+    [200],
+    "Listing managed containers",
+  )) ?? [];
 
-export async function listManagedContainers(label: string): Promise<ManagedContainer[]> {
-  const res = await runtimeRequest({
-    method: "GET",
-    path: "/containers/json",
-    query: { all: true, filters: JSON.stringify({ label: [label] }) },
-  });
-  await expectStatus(res, [200], "Listing managed containers");
-  return (await readJson<ManagedContainer[]>(res)) ?? [];
+async function createExec(
+  containerId: string,
+  spec: ExecSpec,
+  opts: { attachStdin?: boolean; tty?: boolean; signal?: AbortSignal; context: string },
+) {
+  const exec = await dockerJson<{ Id: string }>(
+    {
+      method: "POST",
+      path: `/containers/${containerId}/exec`,
+      body: {
+        ...(opts.attachStdin ? { AttachStdin: true } : {}),
+        AttachStdout: true,
+        AttachStderr: true,
+        Tty: opts.tty ?? false,
+        Cmd: spec.cmd,
+        WorkingDir: spec.workingDir,
+        Env: spec.env,
+      },
+      signal: opts.signal,
+    },
+    [201],
+    opts.context,
+  );
+  if (!exec?.Id) throw new Error(`${opts.context} response did not include an id.`);
+  return exec.Id;
 }
-
-export type ContainerExecResult = { exitCode: number | null };
 
 export async function execInContainer(
   containerId: string,
-  spec: { cmd: string[]; workingDir: string; env: string[] },
+  spec: ExecSpec,
   options: {
     onStdout: (chunk: Buffer) => void;
     onStderr: (chunk: Buffer) => void;
     signal?: AbortSignal;
   },
 ): Promise<ContainerExecResult> {
-  const createRes = await runtimeRequest({
-    method: "POST",
-    path: `/containers/${containerId}/exec`,
-    body: {
-      AttachStdout: true,
-      AttachStderr: true,
-      Tty: false,
-      Cmd: spec.cmd,
-      WorkingDir: spec.workingDir,
-      Env: spec.env,
+  const execId = await createExec(containerId, spec, { context: "Creating exec" });
+  const res = await docker(
+    {
+      method: "POST",
+      path: `/exec/${execId}/start`,
+      body: { Detach: false, Tty: false },
+      signal: options.signal,
     },
-  });
-  await expectStatus(createRes, [201], "Creating exec");
-  const exec = await readJson<{ Id: string }>(createRes);
-  if (!exec?.Id) throw new Error("Exec create response did not include an id.");
-
-  const startRes = await runtimeRequest({
-    method: "POST",
-    path: `/exec/${exec.Id}/start`,
-    body: { Detach: false, Tty: false },
-    signal: options.signal,
-  });
-  await expectStatus(startRes, [200], "Starting exec");
-
-  const demux = createStreamDemuxer((stream, chunk) => {
-    if (stream === 2) options.onStderr(chunk);
-    else if (stream === 1) options.onStdout(chunk);
-  });
+    [200],
+    "Starting exec",
+  );
+  const demux = createStreamDemuxer((s, c) =>
+    s === 2 ? options.onStderr(c) : s === 1 ? options.onStdout(c) : undefined,
+  );
   try {
-    await new Promise<void>((resolve, reject) => {
-      startRes.on("data", (chunk: Buffer) => {
-        try {
-          demux(chunk);
-        } catch (error) {
-          reject(error);
-        }
-      });
-      startRes.on("end", resolve);
-      startRes.on("error", reject);
-    });
+    for await (const chunk of res) demux(chunk as Buffer);
   } catch (error) {
     if (options.signal?.aborted) return { exitCode: null };
     throw error;
   }
-
-  const inspect = await readJson<{ ExitCode?: number | null }>(
-    await runtimeRequest({ method: "GET", path: `/exec/${exec.Id}/json` }),
+  const text = await readBody(
+    await runtimeRequest({ method: "GET", path: `/exec/${execId}/json` }),
   );
+  const inspect = text ? (JSON.parse(text) as { ExitCode?: number | null }) : undefined;
   return { exitCode: typeof inspect?.ExitCode === "number" ? inspect.ExitCode : null };
 }
 
-/**
- * Attach an interactive TTY exec and hand back the raw duplex socket.
- *
- * Docker's API "hijacks" the connection for an interactive attach: the server
- * answers the start request with `101 Upgrade` and from then on the socket
- * carries raw terminal bytes in both directions rather than HTTP. With `Tty`
- * set there is no 8-byte stream framing either -- stdout and stderr are merged
- * onto one stream, which is exactly what a terminal emulator wants.
- */
-export async function attachExecTty(
-  containerId: string,
-  spec: { cmd: string[]; workingDir: string; env: string[] },
-): Promise<{ execId: string; socket: Duplex }> {
-  return attachExec(containerId, spec, true);
-}
-
-/** Duplex stdin/stdout attach for sandboxed MCP servers; stderr stays separate. */
-export async function attachExecStdio(
-  containerId: string,
-  spec: { cmd: string[]; workingDir: string; env: string[] },
-  signal?: AbortSignal,
-): Promise<{ execId: string; socket: Duplex }> {
-  return attachExec(containerId, spec, false, signal);
-}
+export const attachExecTty = (containerId: string, spec: ExecSpec) =>
+  attachExec(containerId, spec, true);
+export const attachExecStdio = (containerId: string, spec: ExecSpec, signal?: AbortSignal) =>
+  attachExec(containerId, spec, false, signal);
 
 async function attachExec(
   containerId: string,
-  spec: { cmd: string[]; workingDir: string; env: string[] },
+  spec: ExecSpec,
   tty: boolean,
   signal?: AbortSignal,
 ): Promise<{ execId: string; socket: Duplex }> {
-  const createRes = await runtimeRequest({
-    method: "POST",
-    path: `/containers/${containerId}/exec`,
-    body: {
-      AttachStdin: true,
-      AttachStdout: true,
-      AttachStderr: true,
-      Tty: tty,
-      Cmd: spec.cmd,
-      WorkingDir: spec.workingDir,
-      Env: spec.env,
-    },
+  const execId = await createExec(containerId, spec, {
+    attachStdin: true,
+    tty,
     signal,
+    context: "Creating terminal exec",
   });
-  await expectStatus(createRes, [201], "Creating terminal exec");
-  const exec = await readJson<{ Id: string }>(createRes);
-  if (!exec?.Id) throw new Error("Terminal exec create response did not include an id.");
-
   const socketPath = resolveRuntimeSocketPath();
   if (!socketPath) throw new Error(sandboxUnavailableMessage());
-
   const socket = await new Promise<Duplex>((resolve, reject) => {
     const req = httpRequest({
       socketPath,
       method: "POST",
-      path: `/${apiVersion}/exec/${exec.Id}/start`,
+      path: `/${apiVersion}/exec/${execId}/start`,
       headers: {
         host: "localhost",
         "content-type": "application/json",
-        // Without these the daemon answers with a normal buffered response and
-        // stdin is never connected, which looks like a terminal that accepts no
-        // input rather than an error.
         Connection: "Upgrade",
         Upgrade: "tcp",
       },
       signal,
     });
-    req.on("upgrade", (_res, upgraded, head) => {
-      if (head.length) upgraded.unshift(head);
-      resolve(upgraded);
-    });
-    req.on("response", async (res) => {
+    req.on(
+      "upgrade",
+      (_res, upgraded, head) => (head.length && upgraded.unshift(head), resolve(upgraded)),
+    );
+    req.on("response", async (res) =>
       reject(
         new Error(
           `Terminal exec was not upgraded (${res.statusCode}): ${(await readBody(res)).slice(0, 300)}`,
         ),
-      );
-    });
+      ),
+    );
     req.on("error", reject);
     req.end(JSON.stringify({ Detach: false, Tty: tty }));
   });
-
-  return { execId: exec.Id, socket };
+  return { execId, socket };
 }
 
-/**
- * Resize a live exec's pseudo-terminal.
- *
- * Only valid once the exec is running: called before the attach it answers 500,
- * and called after it has exited it answers 500 as well. Both are non-fatal, so
- * failures here are swallowed by the caller rather than tearing down a session
- * that is otherwise fine.
- */
 export async function resizeExec(execId: string, rows: number, cols: number) {
-  const res = await runtimeRequest({
+  const s = await dockerStatus({
     method: "POST",
     path: `/exec/${execId}/resize`,
     query: { h: Math.max(1, Math.floor(rows)), w: Math.max(1, Math.floor(cols)) },
   });
-  const status = res.statusCode ?? 0;
-  await drain(res);
-  return status === 200 || status === 201;
+  return s === 200 || s === 201;
 }
 
-function buildPath(path: string, query?: RequestOptions["query"]) {
-  if (!query) return path;
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.set(key, String(value));
-  }
-  const queryString = params.toString();
-  return queryString ? `${path}?${queryString}` : path;
+export function bridgeMuxJsonLines(socket: Duplex, handlers: JsonLineHandlers): JsonLineChannel {
+  const maxBytes = handlers.maxBytes ?? defaultMaxJsonLineBytes;
+  const decoder = new StringDecoder("utf8");
+  let pending = "",
+    closed = false;
+  let closing: Promise<void> | undefined;
+
+  const close = () =>
+    (closing ??= (async () => {
+      closed = true;
+      if (!socket.destroyed) {
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(() => (socket.destroy(), resolve()), 1000);
+          t.unref?.();
+          socket.end(() => (clearTimeout(t), socket.destroy(), resolve()));
+        });
+      }
+      handlers.onDispose?.();
+      handlers.onClose?.();
+    })());
+
+  const fail = (error: unknown) => {
+    if (closed) return;
+    handlers.onError?.(error instanceof Error ? error : new Error(String(error)));
+    void close();
+  };
+
+  const demux = createStreamDemuxer((stream, chunk) => {
+    if (stream !== 1) return;
+    pending += decoder.write(chunk);
+    for (let end = pending.indexOf("\n"); end >= 0; end = pending.indexOf("\n")) {
+      const line = pending.slice(0, end);
+      pending = pending.slice(end + 1);
+      if (Buffer.byteLength(line) > maxBytes)
+        throw new Error("Sandbox message exceeds size limit.");
+      if (line.trim()) handlers.onMessage(JSON.parse(line));
+    }
+    if (Buffer.byteLength(pending) > maxBytes)
+      throw new Error("Sandbox message exceeds size limit.");
+  }, maxBytes);
+
+  socket.on("data", (chunk: Buffer) => {
+    try {
+      demux(chunk);
+    } catch (e) {
+      fail(e);
+    }
+  });
+  socket.on("error", fail);
+  socket.on("close", () => void close());
+
+  return {
+    send: async (message) => {
+      if (closed || socket.destroyed) throw new Error("Sandbox stream is closed.");
+      await new Promise<void>((resolve, reject) =>
+        socket.write(`${JSON.stringify(message)}\n`, (e) => (e ? reject(e) : resolve())),
+      );
+    },
+    trySend: (message, maxBuf = Infinity) =>
+      closed || socket.destroyed || socket.writableLength >= maxBuf
+        ? false
+        : (socket.write(`${JSON.stringify(message)}\n`), true),
+    close,
+  };
 }

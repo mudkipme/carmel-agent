@@ -4,6 +4,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { getCurrentSystemMessage, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
 import type { ToolRegistration } from "../effectors/pi-durable/index.ts";
+import { defineJsonTool } from "./tools.ts";
 import type { PiSession } from "../services/pi-session-storage.ts";
 import {
   compactionSettingsForWindow,
@@ -23,104 +24,81 @@ import {
 } from "../issues/service.ts";
 
 const taskId = z.object({ taskId: z.string().min(1) }).strict();
+
 export function createHomeTools(userId: string, agentId: string): ToolRegistration[] {
-  const tool = (
+  const seq = <T extends z.ZodType>(
     name: string,
     description: string,
-    schema: z.ZodType,
-    execute: (args: unknown) => unknown,
-    read = false,
-  ): ToolRegistration => ({
-    name,
-    description,
-    parameters: z.toJSONSchema(schema),
-    executionMode: "sequential",
-    replay: read ? "safe" : "unsafe",
-    async execute(args) {
-      const value = await execute(schema.parse(args));
-      return { output: [{ type: "text", text: JSON.stringify(value) }] };
-    },
-  });
+    schema: T,
+    replay: "safe" | "unsafe",
+    execute: (args: z.output<T>) => unknown,
+  ) => defineJsonTool({ name, description, schema, executionMode: "sequential", replay, execute });
   return [
-    tool(
+    seq(
       "list_tasks",
       "List this user's tasks for this agent, including queue and review state.",
       z.object({}).strict(),
+      "safe",
       () => readIssues(userId, agentId),
-      true,
     ),
-    tool(
+    seq(
       "read_task",
       "Read a task's brief, discussion, saved attempt results, and evidence.",
       taskId,
-      (args) => readIssueView(userId, agentId, taskId.parse(args).taskId),
-      true,
+      "safe",
+      ({ taskId: id }) => readIssueView(userId, agentId, id),
     ),
-    tool(
+    seq(
       "create_task",
       "Create a bounded background job. Set queue=true to start it. Include the user's relevant constraints and acceptance criteria. notifyPlatform is only for a requested external notification; omit otherwise. Results return to Home. Only the user accepts completed work.",
       issueCreateSchema,
-      (args) => createIssue(userId, agentId, issueCreateSchema.parse(args)),
+      "unsafe",
+      (args) => createIssue(userId, agentId, args),
     ),
-    tool(
+    seq(
       "queue_task",
       "Queue/retry an existing task. Revisions reuse its conversation unless fresh is explicitly requested.",
       taskId.extend({
         instructions: z.string().max(40000).optional(),
         fresh: z.boolean().optional(),
       }),
-      (args) => {
-        const value = taskId
-          .extend({ instructions: z.string().optional(), fresh: z.boolean().optional() })
-          .parse(args);
-        return runIssue(
-          userId,
-          agentId,
-          value.taskId,
-          issueRunSchema.parse({ instructions: value.instructions, fresh: value.fresh }),
-        );
-      },
+      "unsafe",
+      ({ taskId: id, instructions, fresh }) =>
+        runIssue(userId, agentId, id, issueRunSchema.parse({ instructions, fresh })),
     ),
-    tool(
+    seq(
       "update_task",
       "Revise an idle task's brief or criteria. Running work takes an update instead.",
       taskId.extend({ patch: issuePatchSchema }),
-      (args) => {
-        const value = taskId.extend({ patch: issuePatchSchema }).parse(args);
-        return updateIssue(userId, agentId, value.taskId, value.patch);
-      },
+      "unsafe",
+      ({ taskId: id, patch }) => updateIssue(userId, agentId, id, patch),
     ),
-    tool(
+    seq(
       "send_task_update",
       "Send an instruction to the explicitly selected running issue, or save a note for its next run.",
       taskId.extend({ text: z.string().min(1).max(40000), sendNow: z.boolean().default(false) }),
-      (args) => {
-        const value = taskId.extend({ text: z.string(), sendNow: z.boolean() }).parse(args);
-        return value.sendNow
-          ? sendIssueUpdate(userId, agentId, value.taskId, value.text)
-          : addIssueNote(userId, agentId, value.taskId, value.text);
-      },
+      "unsafe",
+      ({ taskId: id, text, sendNow }) =>
+        sendNow
+          ? sendIssueUpdate(userId, agentId, id, text)
+          : addIssueNote(userId, agentId, id, text),
     ),
-    tool(
+    seq(
       "move_task",
       "Move this user's queued task up or down in the agent queue.",
       taskId.extend({ direction: z.enum(["up", "down"]) }),
-      (args) => {
-        const value = taskId.extend({ direction: z.enum(["up", "down"]) }).parse(args);
-        return moveQueuedIssue(userId, agentId, value.taskId, value.direction);
-      },
+      "unsafe",
+      ({ taskId: id, direction }) => moveQueuedIssue(userId, agentId, id, direction),
     ),
-    tool(
+    seq(
       "stop_task",
       "Stop the selected task attempt or remove queued work. Other jobs and schedules continue.",
       taskId,
-      (args) => {
-        const selected = taskId.parse(args).taskId;
-        const current = readIssueView(userId, agentId, selected);
-        return current.status === "queued"
-          ? removeIssueFromQueue(userId, agentId, selected)
-          : interruptIssue(userId, agentId, selected);
-      },
+      "unsafe",
+      ({ taskId: id }) =>
+        readIssueView(userId, agentId, id).status === "queued"
+          ? removeIssueFromQueue(userId, agentId, id)
+          : interruptIssue(userId, agentId, id),
     ),
   ];
 }
@@ -146,12 +124,9 @@ export async function configureHomeCompaction(
   context: Context,
 ) {
   const agent = await session.conversation.agent(context);
-  const view = await session.conversation.context(context);
-  const current = getCurrentSystemMessage(view.messages);
+  const current = getCurrentSystemMessage((await session.conversation.context(context)).messages);
   const shown = Object.fromEntries(
-    Object.entries(current?.sections ?? {}).filter(
-      (entry): entry is [string, string] => entry[1] !== null,
-    ),
+    Object.entries(current?.sections ?? {}).filter((e): e is [string, string] => e[1] !== null),
   );
   const input = {
     conversationId: session.conversation.id,
@@ -186,7 +161,7 @@ export async function configureHomeCompaction(
     ...session.settings,
     compaction: compactionSettingsForWindow(contextWindow, "home", fixedTokens),
     extensions: [
-      ...(session.settings.extensions ?? []).filter((item) => item.name !== extension.name),
+      ...(session.settings.extensions ?? []).filter((e) => e.name !== extension.name),
       extension,
     ],
   };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiSchemas } from "./api.ts";
 
 export const knowledgeSettingsSchema = z.object({
   enabled: z.boolean().default(false),
@@ -28,18 +29,8 @@ export const knowledgeSourcePreviewRequestSchema = z
   })
   .strict();
 export type KnowledgeSourcePreviewRequest = z.input<typeof knowledgeSourcePreviewRequestSchema>;
-export type KnowledgeSourcePreviewSample = {
-  path: string;
-  included: boolean;
-  reason: string;
-  rule?: string;
-};
-export type KnowledgeSourcePreview = {
-  included: number;
-  excluded: number;
-  truncated: boolean;
-  samples: KnowledgeSourcePreviewSample[];
-};
+export type KnowledgeSourcePreviewSample = ApiSchemas["KnowledgeSourcePreviewSample"];
+export type KnowledgeSourcePreview = ApiSchemas["KnowledgeSourcePreview"];
 export const knowledgeSearchSchema = z.object({
   query: z.string().trim().min(1).max(2000),
   mode: z.enum(["fast", "semantic", "deep"]).default("fast"),
@@ -66,47 +57,13 @@ export const knowledgeReadSchema = z.object({
   maxLines: z.number().int().min(1).max(300).default(100),
 });
 export type KnowledgeReadInput = z.input<typeof knowledgeReadSchema>;
-export type KnowledgeDocument = {
-  sourceId: string;
-  path: string;
-  title: string;
-  content: string;
-  revision: string;
-  fromLine: number;
-  totalLines: number;
-  citation: string;
-};
-export type KnowledgeHit = Omit<KnowledgeDocument, "content"> & {
-  toLine?: number;
-  headingPath?: string[];
-  excerpt: string;
-  score: number;
-  sourceName: string;
-};
+export type KnowledgeDocument = ApiSchemas["KnowledgeDocument"];
+export type KnowledgeHit = ApiSchemas["KnowledgeHit"];
 export type KnowledgeSearchReason =
   | "semantic_fallback"
   | "source_stale"
   | "index_uninitialized"
   | "ignored_or_excluded";
-export type KnowledgeSearchResult = {
-  hits: KnowledgeHit[];
-  mode: "fast" | "semantic" | "deep";
-  warning?: string;
-  warnings?: string[];
-  reasons?: KnowledgeSearchReason[];
-};
-export type KnowledgeStatus = {
-  state: "disabled" | "idle" | "updating" | "embedding" | "ready" | "error";
-  lastUpdatedAt: number | null;
-  documents: number;
-  needsEmbedding: number;
-  error: string | null;
-  backend: string | null;
-  devices: string[];
-};
-export type KnowledgeOverview = {
-  embeddingModel: string;
-  settings: KnowledgeSettings;
-  sources: KnowledgeSource[];
-  status: KnowledgeStatus;
-};
+export type KnowledgeSearchResult = ApiSchemas["KnowledgeSearchResult"];
+export type KnowledgeStatus = ApiSchemas["KnowledgeStatus"];
+export type KnowledgeOverview = ApiSchemas["KnowledgeOverview"];

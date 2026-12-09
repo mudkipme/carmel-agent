@@ -1,49 +1,57 @@
 import { useLingui } from "@lingui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { browserClipboardLimit } from "@carmel-agent/shared";
-import type {
-  BrowserClientMessage,
-  BrowserControlState,
-  BrowserFrame,
-  BrowserServerMessage,
-  BrowserTab,
+import {
+  browserClipboardLimit,
+  type BrowserClientMessage,
+  type BrowserControlState,
+  type BrowserFrame,
+  type BrowserServerMessage,
+  type BrowserTab,
 } from "@carmel-agent/shared";
+
+type ClipReq = {
+  resolve: (text: string) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+type LiveState = {
+  connected: boolean;
+  error?: string;
+  control: BrowserControlState;
+  hasControl: boolean;
+  frame?: BrowserFrame;
+  url: string;
+  tabs: BrowserTab[];
+};
+
+const INITIAL: LiveState = {
+  connected: false,
+  control: { phase: "agent", revision: 0 },
+  hasControl: false,
+  url: "",
+  tabs: [],
+};
 
 export function useAgentBrowser(agentId: string) {
   const { i18n } = useLingui();
   const socket = useRef<WebSocket | undefined>(undefined);
   const pendingAck = useRef<number | undefined>(undefined);
-  const clipboardRequests = useRef(
-    new Map<
-      string,
-      {
-        resolve: (text: string) => void;
-        reject: (error: Error) => void;
-        timer: ReturnType<typeof setTimeout>;
-      }
-    >(),
-  );
-  const cancelClipboard = useCallback(() => {
-    for (const request of clipboardRequests.current.values()) {
-      clearTimeout(request.timer);
-      request.reject(new Error(i18n._("Browser clipboard transfer was interrupted.")));
-    }
-    clipboardRequests.current.clear();
-  }, [i18n]);
+  const clipReqs = useRef(new Map<string, ClipReq>());
   const [attempt, setAttempt] = useState(0);
-  const [connected, setConnected] = useState(false);
-  const [error, setError] = useState<string>();
-  const [control, setControl] = useState<BrowserControlState>({ phase: "agent", revision: 0 });
-  const [hasControl, setHasControl] = useState(false);
-  const [frame, setFrame] = useState<BrowserFrame>();
-  const [url, setUrl] = useState("");
-  const [tabs, setTabs] = useState<BrowserTab[]>([]);
-  const send = useCallback((message: BrowserClientMessage) => {
-    if (message.type === "ack" && document.hidden) {
-      pendingAck.current = message.seq;
-      return;
+  const [state, setState] = useState<LiveState>(INITIAL);
+  const patch = useCallback((p: Partial<LiveState>) => setState((s) => ({ ...s, ...p })), []);
+
+  const cancelClipboard = useCallback(() => {
+    for (const req of clipReqs.current.values()) {
+      clearTimeout(req.timer);
+      req.reject(new Error(i18n._("Browser clipboard transfer was interrupted.")));
     }
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
+    clipReqs.current.clear();
+  }, [i18n]);
+
+  const send = useCallback((msg: BrowserClientMessage) => {
+    if (msg.type === "ack" && document.hidden) return void (pendingAck.current = msg.seq);
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg));
   }, []);
 
   const clipboard = useCallback(
@@ -61,14 +69,14 @@ export function useAgentBrowser(agentId: string) {
       const requestId = crypto.randomUUID();
       return new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
-          clipboardRequests.current.delete(requestId);
+          clipReqs.current.delete(requestId);
           reject(
             new Error(
               i18n._("Clipboard transfer timed out. Reconnect the browser before trying again."),
             ),
           );
         }, 120000);
-        clipboardRequests.current.set(requestId, { resolve, reject, timer });
+        clipReqs.current.set(requestId, { resolve, reject, timer });
         send(
           operation === "copy"
             ? { type: "clipboard", requestId, operation }
@@ -80,117 +88,91 @@ export function useAgentBrowser(agentId: string) {
   );
 
   useEffect(() => {
-    let disposed = false;
+    let disposed = false,
+      failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    let failures = 0;
-    const visible = () => {
+    const onVisible = () => {
       if (!document.hidden && pendingAck.current !== undefined) {
         send({ type: "ack", seq: pendingAck.current });
         pendingAck.current = undefined;
       }
     };
-    document.addEventListener("visibilitychange", visible);
+    document.addEventListener("visibilitychange", onVisible);
     const connect = () => {
       if (disposed) return;
-      setConnected(false);
-      setHasControl(false);
-      setFrame(undefined);
+      patch({ connected: false, hasControl: false, frame: undefined });
       pendingAck.current = undefined;
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(
-        `${protocol}//${window.location.host}/api/browser?agent=${encodeURIComponent(agentId)}`,
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/browser?agent=${encodeURIComponent(agentId)}`,
       );
       socket.current = ws;
       ws.onmessage = (event) => {
         if (disposed || socket.current !== ws) return;
-        let message: BrowserServerMessage;
+        let msg: BrowserServerMessage;
         try {
-          message = JSON.parse(String(event.data));
+          msg = JSON.parse(String(event.data));
         } catch {
           return;
         }
-        switch (message.type) {
-          case "ready":
-            setConnected(true);
-            setError(undefined);
-            failures = 0;
-            break;
-          case "control":
-            if (!message.hasControl) cancelClipboard();
-            setControl(message.state);
-            setHasControl(message.hasControl);
-            break;
-          case "clipboard_result": {
-            const request = clipboardRequests.current.get(message.requestId);
-            if (!request) break;
-            clearTimeout(request.timer);
-            clipboardRequests.current.delete(message.requestId);
-            if (message.error) request.reject(new Error(message.error));
-            else request.resolve(message.text ?? "");
-            break;
-          }
-          case "frame":
-            setFrame(message);
-            break;
-          case "tabs":
-            setTabs(message.tabs);
-            break;
-          case "url":
-            setUrl(message.url);
-            break;
-          case "status":
-            setConnected(message.connected);
-            if (!message.connected) setFrame(undefined);
-            if (!message.connected) cancelClipboard();
-            break;
-          case "error":
-            setError(message.message);
-            break;
-        }
+        if (msg.type === "ready") {
+          failures = 0;
+          patch({ connected: true, error: undefined });
+        } else if (msg.type === "control") {
+          if (!msg.hasControl) cancelClipboard();
+          patch({ control: msg.state, hasControl: msg.hasControl });
+        } else if (msg.type === "clipboard_result") {
+          const req = clipReqs.current.get(msg.requestId);
+          if (!req) return;
+          clearTimeout(req.timer);
+          clipReqs.current.delete(msg.requestId);
+          if (msg.error) req.reject(new Error(msg.error));
+          else req.resolve(msg.text ?? "");
+        } else if (msg.type === "frame") patch({ frame: msg });
+        else if (msg.type === "tabs") patch({ tabs: msg.tabs });
+        else if (msg.type === "url") patch({ url: msg.url });
+        else if (msg.type === "status") {
+          if (!msg.connected) cancelClipboard();
+          patch({ connected: msg.connected, ...(msg.connected ? {} : { frame: undefined }) });
+        } else if (msg.type === "error") patch({ error: msg.message });
       };
       ws.onclose = () => {
         if (disposed || socket.current !== ws) return;
         cancelClipboard();
-        setConnected(false);
-        setHasControl(false);
-        setFrame(undefined);
-        if (++failures <= 3) {
-          setError((previous) => previous ?? i18n._("Browser disconnected. Reconnecting…"));
-          retry = setTimeout(connect, Math.min(15000, failures * 2000));
-        } else {
-          // Stop claiming to reconnect once the automatic retries are exhausted.
-          setError(i18n._("Browser disconnected. Reconnect when you are ready."));
-        }
+        const err =
+          ++failures <= 3
+            ? i18n._("Browser disconnected. Reconnecting…")
+            : i18n._("Browser disconnected. Reconnect when you are ready.");
+        setState((s) => ({
+          ...s,
+          connected: false,
+          hasControl: false,
+          frame: undefined,
+          error: failures <= 3 ? (s.error ?? err) : err,
+        }));
+        if (failures <= 3) retry = setTimeout(connect, Math.min(15000, failures * 2000));
       };
-      ws.onerror = () => {
-        /* onclose owns recovery. */
-      };
+      ws.onerror = () => {};
     };
     connect();
     return () => {
       disposed = true;
       cancelClipboard();
       clearTimeout(retry);
-      document.removeEventListener("visibilitychange", visible);
+      document.removeEventListener("visibilitychange", onVisible);
       socket.current?.close();
       socket.current = undefined;
     };
-  }, [agentId, attempt, send, cancelClipboard, i18n]);
+  }, [agentId, attempt, send, cancelClipboard, patch, i18n]);
 
   return {
-    connected,
-    error,
-    control,
-    hasControl: hasControl && connected,
-    frame,
-    url,
-    tabs,
+    ...state,
+    hasControl: state.hasControl && state.connected,
     send,
     clipboard,
     reconnect: () => {
-      setError(undefined);
-      setAttempt((value) => value + 1);
+      patch({ error: undefined });
+      setAttempt((v) => v + 1);
     },
-    clearError: () => setError(undefined),
+    clearError: () => patch({ error: undefined }),
   };
 }

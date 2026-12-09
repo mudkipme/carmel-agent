@@ -1,5 +1,5 @@
 import { readHelpers } from "./helpers.ts";
-import { resumeHelperHost, shutdownHelperHosts, startHelperHosts } from "./helper-hosts.ts";
+import { resumeHelperHost, shutdownHelperHosts, startHelperHosts } from "./helpers.ts";
 import type { TaskId } from "@earendil-works/pi-durable";
 import {
   helperHosts,
