@@ -6,6 +6,7 @@ import {
   McpClient,
   StreamableHttpTransport,
   mcpNamespace,
+  isMcpInputSchemaDeclarable,
   mcpServerSummary,
   normalizeMcpInputSchema,
   toMcpModelContent,
@@ -140,6 +141,7 @@ export class AgentMcpTools {
               secrets,
             ),
             parameters: normalizeMcpInputSchema(def.inputSchema) as ToolRegistration["parameters"],
+            ...(isMcpInputSchemaDeclarable(def.inputSchema) ? {} : { callers: ["tools"] as const }),
             structuredOutputSchema: def.outputSchema as ToolRegistration["structuredOutputSchema"],
             async execute(params, api, context) {
               try {

@@ -4,14 +4,14 @@ packages:
 
 # Versions shared across packages. Pi packages must move together.
 catalog:
-  "@earendil-works/chord": 1.8.0
-  "@earendil-works/pi-agent-core": 1.8.0
-  "@earendil-works/pi-ai": 1.8.0
-  "@earendil-works/pi-codemode": 1.8.0
-  "@earendil-works/pi-coding-agent": 1.8.0
-  "@earendil-works/pi-durable": 1.8.0
-  "@earendil-works/pi-mcp": 1.8.0
-  "@earendil-works/pi-schema": 1.8.0
+  "@earendil-works/chord": 1.9.0
+  "@earendil-works/pi-agent-core": 1.9.0
+  "@earendil-works/pi-ai": 1.9.0
+  "@earendil-works/pi-codemode": 1.9.0
+  "@earendil-works/pi-coding-agent": 1.9.0
+  "@earendil-works/pi-durable": 1.9.0
+  "@earendil-works/pi-mcp": 1.9.0
+  "@earendil-works/pi-schema": 1.9.0
   "@types/node": ^26.6.11
   tsx: ^4.23.15
   typescript: ^7.0.2
@@ -32,14 +32,14 @@ allowBuilds:
   protobufjs: true
 
 minimumReleaseAgeExclude:
-  - "@earendil-works/chord@1.8.0"
-  - "@earendil-works/pi-agent-core@1.8.0"
-  - "@earendil-works/pi-ai@1.8.0"
-  - "@earendil-works/pi-coding-agent@1.8.0"
-  - "@earendil-works/pi-telemetry@1.8.0"
-  - "@earendil-works/pi-tui@1.8.0"
-  - "@earendil-works/pi-codemode@1.8.0"
-  - "@earendil-works/pi-mcp@1.8.0"
-  - "@earendil-works/pi-durable@1.8.0"
-  - "@earendil-works/pi-schema@1.8.0"
+  - "@earendil-works/chord@1.9.0"
+  - "@earendil-works/pi-agent-core@1.9.0"
+  - "@earendil-works/pi-ai@1.9.0"
+  - "@earendil-works/pi-coding-agent@1.9.0"
+  - "@earendil-works/pi-telemetry@1.9.0"
+  - "@earendil-works/pi-tui@1.9.0"
+  - "@earendil-works/pi-codemode@1.9.0"
+  - "@earendil-works/pi-mcp@1.9.0"
+  - "@earendil-works/pi-durable@1.9.0"
+  - "@earendil-works/pi-schema@1.9.0"
   - hono@5.0.0

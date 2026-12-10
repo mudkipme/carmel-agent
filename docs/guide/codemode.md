@@ -6,7 +6,7 @@ Codemode lets an agent write a short JavaScript program that calls its tools, in
 
 Open **Agent Settings → Codemode**, turn on **Enable codemode**, and **Save**. It is off by default and applies from the next run. Codemode works with or without [MCP servers](/guide/mcp).
 
-With codemode on, the model reaches most tools through scripts, and the prompt lists what scripts can call. Read-only lookups (`read`, web, knowledge, session search, built-in skills) and the tools that ask you something or hand work to another agent stay directly callable.
+With codemode on, the model reaches most tools through scripts. The prompt lists the tools and MCP servers scripts can call by name; the model looks up their parameters and documentation with `api()` before first use. Read-only lookups (`read`, web, knowledge, session search, built-in skills) and the tools that ask you something or hand work to another agent stay directly callable.
 
 ## What scripts can do
 
@@ -29,7 +29,8 @@ text(
 
 - Only explicit output — `text()`, `console`, `image()` — and the script's return value reach the model.
 - Tool failures throw inside the script and can be caught with `try`/`catch`.
-- `"read" in tools` checks whether a tool is available; `searchTools()` and `describeTool()` discover them.
+- `api("mcp__github")` shows a namespace's tools, `api("read")` a tool's documentation, and `api({ query: "..." })` searches. `"read" in tools` checks whether a tool is available.
+- Tool names match in any case or punctuation: `tools.Bash` calls `bash`.
 - Tools with an output schema return their structured value directly. Others return `{ content, structuredContent? }`.
 
 Nested calls appear with their status and duration under **Show work**, both live and after reload. Their full results are not added to the transcript.

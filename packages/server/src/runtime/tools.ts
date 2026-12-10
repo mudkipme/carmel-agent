@@ -105,7 +105,9 @@ export function createServerExecution(
       if (!consultation && availableBuiltinSkillNames(agent).length)
         available.push(builtinSkillTool(agent, userId));
       if (agent.permissions.bash) available.push(browserHelpTool(agent, sessionId));
-      const exposed = available.map((t) => exposeTool(t, agent, Boolean(codemode)));
+      const exposed = available
+        .filter((t) => codemode || !t.callers || t.callers.includes("model"))
+        .map((t) => exposeTool(t, agent, Boolean(codemode)));
       if (exposed.some(isDeferredForModel)) exposed.push(createToolSearchTool());
       return codemode ? [...exposed, ...codemode.tools!] : exposed;
     },

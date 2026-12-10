@@ -1,9 +1,8 @@
-import { parse } from "yaml";
 import { basename, dirname, join } from "node:path";
 import { parseSlashCommand, type PromptInput } from "@carmel-agent/shared";
 import type { Context } from "@earendil-works/chord/context";
 import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
-import { formatSkillsForPrompt } from "@earendil-works/pi-coding-agent";
+import { formatSkillsForPrompt, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "../../errors.ts";
 
 export type Skill = {
@@ -17,14 +16,6 @@ export type Skill = {
 export type PromptTemplate = { name: string; content: string; description?: string };
 export type SkillDiagnostic = { type: "warning"; message: string; path: string };
 export type PromptTemplateDiagnostic = SkillDiagnostic;
-
-function frontmatter(text: string) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-  return {
-    meta: m ? ((parse(m[1]!) as Record<string, unknown>) ?? {}) : {},
-    content: (m ? text.slice(m[0].length) : text).trim(),
-  };
-}
 
 const warn = (list: SkillDiagnostic[], path: string, error: unknown, ignoreMissing = true) => {
   if (!ignoreMissing || (error as { code?: string }).code !== "not_found")
@@ -43,7 +34,7 @@ export async function loadSkills(env: ExecutionEnv, directory: string, context: 
       const entries = getOrThrow(await env.listDir(path, context));
       if (entries.some((e) => e.name === "SKILL.md")) {
         const filePath = join(path, "SKILL.md");
-        const { meta, content } = frontmatter(
+        const { frontmatter: meta, body } = parseFrontmatter(
           getOrThrow(await env.readTextFile(filePath, context)),
         );
         if (typeof meta.description !== "string" || !meta.description.trim())
@@ -51,7 +42,7 @@ export async function loadSkills(env: ExecutionEnv, directory: string, context: 
         skills.push({
           name: typeof meta.name === "string" ? meta.name : basename(path),
           description: meta.description,
-          content,
+          content: body.trim(),
           filePath,
           ...(meta["disable-model-invocation"] === true ? { disableModelInvocation: true } : {}),
         });
@@ -75,10 +66,12 @@ export async function loadPromptTemplates(env: ExecutionEnv, directory: string, 
       if (!entry.name.endsWith(".md")) continue;
       const path = join(directory, entry.name);
       try {
-        const { meta, content } = frontmatter(getOrThrow(await env.readTextFile(path, context)));
+        const { frontmatter: meta, body } = parseFrontmatter(
+          getOrThrow(await env.readTextFile(path, context)),
+        );
         promptTemplates.push({
           name: basename(entry.name, ".md"),
-          content,
+          content: body.trim(),
           ...(typeof meta.description === "string" ? { description: meta.description } : {}),
         });
       } catch (error) {

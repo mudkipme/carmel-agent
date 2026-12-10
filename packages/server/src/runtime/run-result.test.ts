@@ -510,7 +510,7 @@ test("ordinary and Codemode chat calls persist a scheduled reminder and return i
     assert.match(prompt, /browser time zone: Asia\/Singapore/);
     assert.match(
       JSON.stringify(provider.requests.slice(firstPayload)),
-      /never substitute promises/,
+      codemodeEnabled ? /Tools scripts can call: [^"]*schedule_task/ : /never substitute promises/,
     );
   }
 });

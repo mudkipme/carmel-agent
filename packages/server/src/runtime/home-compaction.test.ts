@@ -216,6 +216,7 @@ test("Home budgets rendered system text, skill maps, MCP schemas and Codemode be
               async execute() {
                 return { output: [{ type: "text" as const, text: "Found a document." }] };
               },
+              ...(mode === "codemode" ? { callers: ["tools"] as const } : {}),
             },
           ];
     const pi = await openTestHarness(sessionId, {
@@ -253,7 +254,8 @@ test("Home budgets rendered system text, skill maps, MCP schemas and Codemode be
     }
   }
   assert.ok(fixed[1]! > fixed[0]! + 5_000, "MCP declaration schemas contribute to fixed overhead");
-  assert.ok(fixed[2]! > fixed[1]!, "the rendered Codemode catalog also contributes");
+  assert.ok(fixed[2]! > fixed[0]!, "the rendered Codemode section also contributes");
+  assert.ok(fixed[2]! < fixed[1]!, "script-only declarations come from api(), not the prompt");
 });
 
 test(

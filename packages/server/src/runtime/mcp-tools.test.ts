@@ -126,7 +126,7 @@ test("Codemode groups each MCP server's tools under its namespace with redacted 
     } finally {
       await pi.close();
     }
-    assert.match(prompt, /## mcp__remote/);
+    assert.match(prompt, /- mcp__remote: /);
     assert.match(prompt, /Search the \[redacted:TOKEN\] tracker\./);
     assert.doesNotMatch(prompt, /private-credential|Prefer exact IDs/);
   } finally {
@@ -443,6 +443,36 @@ test("the server execution lifecycle connects MCP tools and closes them during c
     assert.equal(remote.requests.filter((request) => request.method === "DELETE").length, 1);
   } finally {
     await execution.cleanup({} as never);
+    await remote.close();
+  }
+});
+
+test("MCP tools with parameter names providers reject are reachable only from Codemode", async () => {
+  const schema = (property: string) => ({
+    type: "object" as const,
+    properties: { [property]: { type: "string" } },
+  });
+  const remote = await startMcpTestServer({
+    tools: [
+      { name: "plain", inputSchema: schema("query") },
+      { name: "vector", inputSchema: schema("$vectorSearch") },
+    ],
+  });
+  try {
+    for (const codemodeEnabled of [false, true]) {
+      const execution = createServerExecution({ ...agent([http(remote.url)]), codemodeEnabled });
+      try {
+        await execution.prepare();
+        const exposed = new Map(execution.resolveTools().map((t) => [t.name, t]));
+        assert.ok(exposed.has(mcpToolName("remote", "plain")));
+        assert.equal(exposed.has(mcpToolName("remote", "vector")), codemodeEnabled);
+        if (codemodeEnabled)
+          assert.deepEqual(exposed.get(mcpToolName("remote", "vector"))!.callers, ["tools"]);
+      } finally {
+        await execution.cleanup({} as never);
+      }
+    }
+  } finally {
     await remote.close();
   }
 });
