@@ -409,6 +409,21 @@ export const SessionSchema = id(
     }),
   ),
 );
+export const SessionShareSchema = strict("SessionShare", {
+  token: str.describe("Public link: /share/{token}."),
+  ...ts,
+});
+export const SharedConversationSchema = strict("SharedConversation", {
+  ...p("title agentName sharedAt:n"),
+  messages: arr(
+    srec({
+      role: ew("user assistant"),
+      text: str,
+      skill: str.optional(),
+      images: arr(srec(p("url mimeType"))),
+    }),
+  ),
+});
 export const SessionSecretSchema = strict("SessionSecret", {
   ...p("id name"),
   scope: ew("session agent"),

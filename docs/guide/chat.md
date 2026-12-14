@@ -58,9 +58,15 @@ Edits are stored as new branches, so the original conversation is never overwrit
 
 ## Organizing sessions
 
-The sidebar lists your sessions for the selected agent, grouped by date, with pinned sessions at the top. From a session's actions you can **Pin**, **Rename**, **Archive**, or **Delete** it. Archived sessions are listed under **Agent Settings → Archived**, where you can restore them.
+The sidebar lists your sessions for the selected agent, grouped by date, with pinned sessions at the top. From a session's actions you can **Pin**, **Rename**, **Share**, **Archive**, or **Delete** it. Archived sessions are listed under **Agent Settings → Archived**, where you can restore them.
 
 Session titles are generated automatically. If you set a **fast task model** in **Settings → Models**, it is used for titles and other light background work; otherwise the session's own model is used.
+
+## Sharing a conversation
+
+**Share** in a session's actions creates a read-only public link. Anyone with the link can read it without signing in: your messages, the agent's final answers, and their images. The agent's work stays private: thinking, tool calls and results, intermediate remarks, file references, and request answers are left out, as are the agent's files and settings.
+
+The link shows a copy of the conversation as it was when you shared it. Later messages, edits, and renames appear only after **Update link**, which keeps the same URL. **Stop sharing** removes the copy, and the link stops working; sharing again creates a new link. Deleting the session also removes its link. Shared pages ask search engines not to index them.
 
 ## Searching
 

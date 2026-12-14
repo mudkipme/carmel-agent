@@ -13,6 +13,7 @@ import {
   homeIssueUpdate,
   isEditableAssistantMessage,
   isUserMessage,
+  parseSkillInvocation,
   referenceKey,
   referenceLabel,
   resolveCarmelLinks,
@@ -84,7 +85,6 @@ import {
   formatUsage,
   getMessageImages,
   getMessageText,
-  parseSkillInvocation,
 } from "./chat-utils";
 import { WorkspaceFileLinkAgentContext } from "./workspace-file-links";
 

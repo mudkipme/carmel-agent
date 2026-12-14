@@ -1063,6 +1063,11 @@ export interface ApiSchemas {
     excerpt: string;
     link: string;
   };
+  SessionShare: {
+    token: string;
+    createdAt: number;
+    updatedAt: number;
+  };
   SessionTruncateRequest: {
     entryId: string;
     thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -1079,6 +1084,20 @@ export interface ApiSchemas {
     oidc?: {
       providerName: string;
     };
+  };
+  SharedConversation: {
+    title: string;
+    agentName: string;
+    sharedAt: number;
+    messages: Array<{
+      role: "user" | "assistant";
+      text: string;
+      skill?: string;
+      images: Array<{
+        url: string;
+        mimeType: string;
+      }>;
+    }>;
   };
   UserProfileRequest: {
     name: string;
@@ -1526,6 +1545,23 @@ export interface ApiOperations {
     query: never;
     body: ApiInputSchemas["AccountRequest"];
     response: ApiSchemas["User"];
+  };
+  getSharedConversation: {
+    path: {
+      token: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["SharedConversation"];
+  };
+  getSharedConversationImage: {
+    path: {
+      token: string;
+      index: string;
+    };
+    query: never;
+    body: never;
+    response: Blob;
   };
   listUsers: {
     path: never;
@@ -2579,6 +2615,30 @@ export interface ApiOperations {
     body: ApiInputSchemas["MessageEditRequest"];
     response: ApiSchemas["Session"];
   };
+  getSessionShare: {
+    path: {
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["SessionShare"] | null;
+  };
+  shareSession: {
+    path: {
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["SessionShare"];
+  };
+  unshareSession: {
+    path: {
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
+  };
   readSessionHistory: {
     path: {
       id: string;
@@ -2913,6 +2973,8 @@ export const apiRoutes = {
   getAuthStatus: { method: "GET", path: "/api/auth/status" },
   setup: { method: "POST", path: "/api/auth/setup" },
   updateAccount: { method: "POST", path: "/api/auth/account" },
+  getSharedConversation: { method: "GET", path: "/api/public/shares/{token}" },
+  getSharedConversationImage: { method: "GET", path: "/api/public/shares/{token}/images/{index}" },
   listUsers: { method: "GET", path: "/api/users" },
   createUser: { method: "POST", path: "/api/users" },
   updateUserRole: { method: "PATCH", path: "/api/users/{id}" },
@@ -3030,6 +3092,9 @@ export const apiRoutes = {
   forkSession: { method: "POST", path: "/api/sessions/{id}/fork" },
   truncateSession: { method: "POST", path: "/api/sessions/{id}/messages/truncate" },
   editSessionMessage: { method: "PATCH", path: "/api/sessions/{id}/messages/{entryId}" },
+  getSessionShare: { method: "GET", path: "/api/sessions/{id}/share" },
+  shareSession: { method: "PUT", path: "/api/sessions/{id}/share" },
+  unshareSession: { method: "DELETE", path: "/api/sessions/{id}/share" },
   readSessionHistory: { method: "GET", path: "/api/sessions/{id}/history" },
   listHomeSummaries: { method: "GET", path: "/api/homes" },
   readAgentHome: { method: "PATCH", path: "/api/agents/{agentId}/home/read" },

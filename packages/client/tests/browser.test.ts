@@ -847,6 +847,39 @@ test("tool disclosures preserve their output and fit desktop and mobile conversa
   browser("set", "viewport", "1280", "900");
 });
 
+test("a shared conversation link shows messages and answers without the agent's work", () => {
+  browser("set", "viewport", "1280", "900");
+  open(agentPath("sessions"));
+  browser("wait", "--text", "Make the deployment guide easier to follow");
+  evaluate(`[...document.querySelectorAll('.nav-item')]
+    .find(el => el.textContent.includes('Make the deployment guide easier to follow'))
+    .querySelector('button[aria-label="Session actions"]')
+    .setAttribute('data-share-target', '')`);
+  clickSelector("[data-share-target]");
+  click("menuitem", "Share");
+  click("button", "Create link");
+  const link = value('input[aria-label="Public link"]');
+  assert.match(link, /\/share\/[\w-]{22}$/);
+  browser("press", "Escape");
+
+  browser("open", link);
+  browser("wait", "--text", "A clearer path to deployment");
+  const page = evaluate<string>("document.body.innerText");
+  assert.match(page, /Make the deployment guide easier to follow/);
+  assert.match(page, /Review the deployment guide and make the setup instructions easier/);
+  assert.doesNotMatch(page, /Show work|plain tool output|docs\/deployment\.md|Settings/);
+  assert.equal(evaluate(`document.querySelectorAll('.tool-call, textarea').length`), 0);
+
+  evaluate(`fetch('/api/sessions/${fixture.chatSessionId}/share', { method: 'DELETE' })`);
+  browser(
+    "wait",
+    "--fn",
+    `fetch('/api/sessions/${fixture.chatSessionId}/share').then(r => r.json()).then(v => v === null)`,
+  );
+  browser("reload");
+  browser("wait", "--text", "Conversation unavailable");
+});
+
 test("new chat drafts retain text, references, and images across navigation and reload", () => {
   browser("set", "viewport", "1280", "900");
   open(agentPath("sessions/new"));

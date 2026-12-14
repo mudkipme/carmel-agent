@@ -156,13 +156,6 @@ export function attachmentToImageContent(attachment: ChatAttachment): ImageConte
   return { type: "image", data: attachment.content, mimeType: attachment.mimeType };
 }
 
-export function parseSkillInvocation(text: string) {
-  const m = text.match(
-    /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/,
-  );
-  return m ? { name: m[1], location: m[2], body: m[3], prompt: m[4] } : undefined;
-}
-
 export function collaborationOriginIndex(
   messages: readonly AgentMessage[],
   collaborationId: string,

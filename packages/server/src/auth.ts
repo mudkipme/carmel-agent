@@ -104,7 +104,7 @@ export function readSessionCookie(header: string | undefined) {
 }
 
 export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = async (c, next) => {
-  if (PUBLIC_PATHS.has(c.req.path)) return next();
+  if (PUBLIC_PATHS.has(c.req.path) || c.req.path.startsWith("/api/public/")) return next();
   const token = getCookie(c, cookieName);
   const user = token ? readAuthenticatedUser(token) : undefined;
   if (!user) {

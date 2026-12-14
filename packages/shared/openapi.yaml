@@ -3855,6 +3855,21 @@ components:
         - excerpt
         - link
       additionalProperties: false
+    SessionShare:
+      type: object
+      properties:
+        token:
+          type: string
+          description: "Public link: /share/{token}."
+        createdAt:
+          type: number
+        updatedAt:
+          type: number
+      required:
+        - token
+        - createdAt
+        - updatedAt
+      additionalProperties: false
     SessionTruncateRequest:
       type: object
       properties:
@@ -3906,6 +3921,53 @@ components:
       required:
         - needsSetup
         - passwordLogin
+    SharedConversation:
+      type: object
+      properties:
+        title:
+          type: string
+        agentName:
+          type: string
+        sharedAt:
+          type: number
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              role:
+                type: string
+                enum:
+                  - user
+                  - assistant
+              text:
+                type: string
+              skill:
+                type: string
+              images:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                    mimeType:
+                      type: string
+                  required:
+                    - url
+                    - mimeType
+                  additionalProperties: false
+            required:
+              - role
+              - text
+              - images
+            additionalProperties: false
+      required:
+        - title
+        - agentName
+        - sharedAt
+        - messages
+      additionalProperties: false
     UserProfileRequest:
       type: object
       properties:
@@ -4275,6 +4337,71 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
         "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/public/shares/{token}:
+    get:
+      operationId: getSharedConversation
+      tags:
+        - Public shares
+      security: []
+      description: A conversation its owner shared, readable without signing in.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: token
+          in: path
+      responses:
+        "200":
+          description: Shared conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedConversation"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/public/shares/{token}/images/{index}:
+    get:
+      operationId: getSharedConversationImage
+      tags:
+        - Public shares
+      security: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: token
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: index
+          in: path
+      responses:
+        "200":
+          description: Binary image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
           description: Error
           content:
             application/json:
@@ -8933,6 +9060,85 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/share:
+    get:
+      operationId: getSessionShare
+      tags:
+        - Sessions
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: The session's public link, if shared
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SessionShare"
+                  - nullable: true
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: shareSession
+      tags:
+        - Sessions
+      description: "Publish a read-only copy of the conversation: user messages and final answers with their images. Replaces an existing copy and keeps its link."
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Session share
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionShare"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: unshareSession
+      tags:
+        - Sessions
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "404":
           description: Error
           content:
             application/json:

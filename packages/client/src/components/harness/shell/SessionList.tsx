@@ -8,6 +8,7 @@ import {
   PencilIcon,
   Pin,
   PinOff,
+  Share2Icon,
   Trash2Icon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -23,6 +24,7 @@ import { groupSessions, limitGroups, matchesSessionQuery } from "@/lib/session-g
 import { sessionPath } from "@/lib/shell-route";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
+import { ShareSessionDialog } from "./ShareSessionDialog";
 
 const PAGE_SIZE = 50;
 
@@ -156,6 +158,7 @@ function SessionActions({
   const deleteSession = useHarnessStore((s) => s.deleteSession);
   const archiveSession = useHarnessStore((s) => s.archiveSession);
   const restoreSession = useHarnessStore((s) => s.restoreSession);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const archive = async () => {
     try {
@@ -229,6 +232,12 @@ function SessionActions({
               }),
           },
           {
+            key: "share",
+            icon: Share2Icon,
+            label: <Trans>Share</Trans>,
+            onSelect: () => setShareOpen(true),
+          },
+          {
             key: "archive",
             icon: ArchiveIcon,
             label: <Trans>Archive</Trans>,
@@ -257,6 +266,7 @@ function SessionActions({
           },
         ]}
       />
+      <ShareSessionDialog session={session} open={shareOpen} onOpenChange={setShareOpen} />
     </div>
   );
 }

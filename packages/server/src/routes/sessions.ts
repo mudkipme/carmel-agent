@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import * as Shared from "@carmel-agent/shared";
 import * as S from "../openapi/schemas.ts";
 import {
@@ -28,6 +27,8 @@ import { sessionHome } from "../services/agent-homes.ts";
 import { readSessionMetadataForUser } from "../services/bootstrap.ts";
 import * as piStorage from "../services/pi-session-storage.ts";
 import { insertSession } from "../services/session-launch.ts";
+import { entryImageResponse } from "../services/session-images.ts";
+import * as shares from "../services/session-shares.ts";
 import { searchGlobalSessions } from "../services/session-search.ts";
 import { readSessionSnapshot } from "../services/session-snapshot.ts";
 import {
@@ -339,6 +340,28 @@ export function createSessionRoutes() {
     },
   );
 
+  on(
+    "GET /sessions/{id}/share getSessionShare",
+    {
+      ok: [S.SessionShareSchema.nullable(), "The session's public link, if shared"],
+      errors: [404],
+    },
+    (c) => shares.readSessionShare(requireOwnedSession(c).id),
+  );
+  on(
+    "PUT /sessions/{id}/share shareSession",
+    {
+      description:
+        "Publish a read-only copy of the conversation: user messages and final answers with their images. Replaces an existing copy and keeps its link.",
+      ok: [S.SessionShareSchema, "Session share"],
+      errors: [404, 409],
+    },
+    (c) => shares.publishSessionShare(requireOwnedSession(c).id),
+  );
+  on("DELETE /sessions/{id}/share unshareSession", { ok: true, errors: [404] }, (c) => {
+    shares.deleteSessionShare(requireOwnedSession(c).id);
+  });
+
   onAgent(
     "GET /sessions/{id}/history readSessionHistory",
     {
@@ -455,40 +478,18 @@ function ownedSessionRecord(c: Ctx) {
   return record?.userId === c.get("user").id ? record : undefined;
 }
 
+function requireOwnedSession(c: Ctx) {
+  const session = ownedSessionRecord(c);
+  if (!session) throw new HttpError("Session not found.", 404);
+  return session;
+}
+
 async function serveEntryImage(c: Ctx, param: string, toolResult: boolean) {
   const session = ownedSessionRecord(c);
   const entryId = c.req.param("entryId");
-  const index = Number(c.req.param(param));
-  const msg =
-    session && entryId && Number.isInteger(index) && index >= 0
-      ? await piStorage.readPiSessionMessageEntry(session.id, entryId)
+  const response =
+    session && entryId
+      ? await entryImageResponse(session.id, entryId, Number(c.req.param(param)), toolResult)
       : undefined;
-  const part = pickImagePart(msg, index, toolResult);
-  if (!part) return c.json({ error: "Image not found." }, 404);
-  const body = Buffer.from(
-    part.data.includes(",") ? part.data.split(",", 2)[1]! : part.data,
-    "base64",
-  );
-  return new Response(body, {
-    headers: {
-      "cache-control": "private, max-age=31536000, immutable",
-      "content-length": String(body.byteLength),
-      "content-type": part.mimeType.startsWith("image/") ? part.mimeType : "image/png",
-    },
-  });
-}
-
-function pickImagePart(message: AgentMessage | undefined, index: number, toolResult: boolean) {
-  const msg = message as { role?: string; content?: unknown } | undefined;
-  if (!msg || (toolResult && msg.role !== "toolResult") || !Array.isArray(msg.content))
-    return undefined;
-  const part = toolResult
-    ? msg.content[index]
-    : msg.content.filter((p) => Shared.isRecord(p) && p.type === "image")[index];
-  if (!Shared.isRecord(part) || part.type !== "image" || typeof part.data !== "string")
-    return undefined;
-  return {
-    data: part.data,
-    mimeType: typeof part.mimeType === "string" ? part.mimeType : "image/png",
-  };
+  return response ?? c.json({ error: "Image not found." }, 404);
 }

@@ -92,3 +92,10 @@ export function updateAssistantMessageContent(
   if (!textSeen) nextContent.push({ type: "text", text: content });
   return { ...message, content: nextContent } as AgentMessage;
 }
+
+export function parseSkillInvocation(text: string) {
+  const m = text.match(
+    /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/,
+  );
+  return m ? { name: m[1]!, location: m[2]!, body: m[3]!, prompt: m[4] } : undefined;
+}

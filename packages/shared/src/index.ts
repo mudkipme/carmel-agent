@@ -60,6 +60,7 @@ declare module "@earendil-works/pi-agent-core" {
 export {
   isEditableAssistantMessage,
   isUserMessage,
+  parseSkillInvocation,
   updateAssistantMessageContent,
   updateUserMessageContent,
 } from "./messages.ts";
@@ -181,6 +182,8 @@ export type AgentMcpTestResult = { tools: Array<{ name: string; label: string }>
 export type Environment = ApiSchemas["Environment"];
 export type EnvironmentSecret = ApiSchemas["EnvironmentSecret"];
 export type ApiKey = ApiSchemas["ApiKey"];
+export type SessionShare = ApiSchemas["SessionShare"];
+export type SharedConversation = ApiSchemas["SharedConversation"];
 export type ApiKeyCreated = ApiSchemas["ApiKeyCreated"];
 
 export type TaskScheduleKind = "cron" | "interval" | "once";

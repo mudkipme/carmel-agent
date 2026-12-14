@@ -8,6 +8,7 @@ import { applyThemePreference } from "@/lib/theme";
 import { watchOnScreenKeyboard } from "@/lib/viewport";
 import { Toaster } from "@/components/ui/sonner";
 import { ActionDialogs } from "@/components/harness/ActionDialogs";
+import { SharedConversationApp } from "@/components/share/SharedConversationPage";
 
 applyThemePreference();
 watchOnScreenKeyboard();
@@ -15,8 +16,14 @@ watchOnScreenKeyboard();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider i18n={i18n}>
-      <App />
-      <ActionDialogs />
+      {window.location.pathname.startsWith("/share/") ? (
+        <SharedConversationApp />
+      ) : (
+        <>
+          <App />
+          <ActionDialogs />
+        </>
+      )}
       <Toaster />
     </I18nProvider>
   </StrictMode>,

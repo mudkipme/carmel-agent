@@ -238,6 +238,27 @@ export const sessions = sqliteTable(
   ],
 );
 
+export type SharedMessageRecord = {
+  role: "user" | "assistant";
+  text: string;
+  skill?: string;
+  images: { entryId: string; index: number; mimeType: string }[];
+};
+
+/** A frozen, public read-only copy of a session's visible conversation, addressed by its random id. */
+export const sessionShares = sqliteTable("session_shares", {
+  id: text("id").primaryKey(),
+  sessionId: text("session_id")
+    .notNull()
+    .unique()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  agentName: text("agent_name").notNull(),
+  messages: text("messages", { mode: "json" }).$type<SharedMessageRecord[]>().notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 /** Durable agent-owned brief. Running claims live in issue_attempts and are reconciled on boot. */
 export const issues = sqliteTable(
   "issues",

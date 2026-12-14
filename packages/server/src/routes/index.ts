@@ -15,6 +15,7 @@ import { createEnvironmentRoutes } from "./environments.ts";
 import { createHelperRoutes } from "./helpers.ts";
 import { createModelRoutes } from "./models.ts";
 import { createProviderConfigRoutes } from "./provider-configs.ts";
+import { createPublicShareRoutes } from "./public-shares.ts";
 import { createSessionRoutes } from "./sessions.ts";
 import { createSystemRoutes } from "./system.ts";
 import { createUserRequestRoutes } from "./user-requests.ts";
@@ -25,6 +26,7 @@ export function createApiRoutes() {
   for (const [path, sub] of [
     ["/", createSystemRoutes()],
     ["/auth", createAuthRoutes()],
+    ["/", createPublicShareRoutes()],
     ["/", createUserRoutes()],
     ["/", createApiKeyRoutes()],
     ["/", createModelRoutes()],

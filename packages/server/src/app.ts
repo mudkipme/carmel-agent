@@ -67,11 +67,11 @@ export function createApp() {
     process.env.CLIENT_DIST_DIR ?? fileURLToPath(new URL("../../client/dist/", import.meta.url));
   if (existsSync(clientDistDir)) {
     app.use("*", serveStatic({ root: clientDistDir }));
-    app.get("*", async (c) =>
-      c.req.path.startsWith("/api/") || c.req.path.startsWith("/v1/")
-        ? c.notFound()
-        : c.html(await readFile(join(clientDistDir, "index.html"), "utf-8")),
-    );
+    app.get("*", async (c) => {
+      if (c.req.path.startsWith("/api/") || c.req.path.startsWith("/v1/")) return c.notFound();
+      if (c.req.path.startsWith("/share/")) c.header("x-robots-tag", "noindex");
+      return c.html(await readFile(join(clientDistDir, "index.html"), "utf-8"));
+    });
   }
   return app;
 }

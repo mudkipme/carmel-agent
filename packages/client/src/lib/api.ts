@@ -470,4 +470,9 @@ export const api = {
     call("forkSession", { path: { id }, body: { entryId } }),
   listArchivedSessions: (agentId: string) => call("listArchivedSessions", { path: { agentId } }),
   deleteSession: (id: string) => call("deleteSession", { path: { id } }),
+  getSessionShare: (id: string) => call("getSessionShare", { path: { id } }),
+  shareSession: (id: string) => call("shareSession", { path: { id } }),
+  unshareSession: (id: string) => call("unshareSession", { path: { id } }),
+  getSharedConversation: (token: string, signal?: AbortSignal) =>
+    call("getSharedConversation", { path: { token }, signal }),
 };
