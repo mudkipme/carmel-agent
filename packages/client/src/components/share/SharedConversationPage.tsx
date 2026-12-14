@@ -70,7 +70,7 @@ function SharedConversationPage() {
     );
 
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="h-[var(--app-height)] overflow-y-auto bg-background">
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:py-12">
         <header className="flex min-w-0 flex-col gap-1 px-3">
           <h1 className="text-xl font-semibold break-words">{data.title}</h1>

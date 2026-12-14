@@ -869,6 +869,10 @@ test("a shared conversation link shows messages and answers without the agent's 
   assert.match(page, /Review the deployment guide and make the setup instructions easier/);
   assert.doesNotMatch(page, /Show work|plain tool output|docs\/deployment\.md|Settings/);
   assert.equal(evaluate(`document.querySelectorAll('.tool-call, textarea').length`), 0);
+  evaluate(`document.querySelector('article').style.paddingBottom = '3000px'`);
+  browser("mouse", "move", "640", "300");
+  browser("mouse", "wheel", "2000");
+  browser("wait", "--fn", "document.querySelector('main').scrollTop > 0");
 
   evaluate(`fetch('/api/sessions/${fixture.chatSessionId}/share', { method: 'DELETE' })`);
   browser(
