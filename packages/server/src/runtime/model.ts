@@ -14,6 +14,15 @@ import { errorMessage } from "../errors.ts";
 import { getCachedCatalogModel } from "./model-store.ts";
 import { isOverflowMessage } from "./run-events.ts";
 
+export function modelInstruction({
+  id,
+  name,
+  provider,
+}: Pick<Model<Api>, "id" | "name" | "provider">) {
+  const details = name === id ? `provider: ${provider}` : `id: ${id}, provider: ${provider}`;
+  return `You are powered by the model ${name} (${details}).`;
+}
+
 export function resolveServerModelRef(
   modelRef: ModelRef,
   providerConfig?: typeof providerConfigs.$inferSelect,

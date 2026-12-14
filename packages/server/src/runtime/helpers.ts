@@ -35,6 +35,7 @@ import {
 import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import { carmelLinkInstructions } from "./carmel-links.ts";
 import { getActiveAgentRunForSessionId } from "./run-stream.ts";
+import { modelInstruction } from "./model.ts";
 import { createSessionSearchTools } from "./session-search-tools.ts";
 import { createServerExecution } from "./tools.ts";
 
@@ -548,6 +549,7 @@ async function configureHost(host: HeldHost) {
           () => agent.systemPrompt || "You are a helpful read-only research assistant.",
           { tag: false },
         ),
+        section("model", () => modelInstruction(model.value.model), { tag: false }),
         section("links", () => carmelLinkInstructions(agent.id), { tag: false }),
       ],
     });

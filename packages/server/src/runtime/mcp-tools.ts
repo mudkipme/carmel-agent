@@ -25,7 +25,6 @@ import {
 import { SandboxMcpTransport, sandboxMcpCommand } from "./sandbox/mcp-transport.ts";
 import { redactText, redactValue, type SecretEntry } from "./sandbox/redaction.ts";
 
-export type McpNamespace = { extension: string; namespace: ToolNamespace; tools: string[] };
 export type McpToolConnectionOptions = {
   signal?: AbortSignal;
   secrets?: SecretEntry[];
@@ -52,7 +51,6 @@ export function expandMcpSecrets(value: string, secrets: readonly SecretEntry[])
 export class AgentMcpTools {
   readonly tools: ToolRegistration[] = [];
   readonly discoveredTools: Array<{ name: string; label: string }> = [];
-  readonly namespaces: McpNamespace[] = [];
   private readonly clients: McpClient[] = [];
   private readonly pendingCloses: Promise<void>[] = [];
   private closing?: Promise<void>;
@@ -122,20 +120,16 @@ export class AgentMcpTools {
           if (!names.has(selected)) throw new Error(`MCP tool '${selected}' is unavailable.`);
 
         const instructions = client.instructions && redactText(client.instructions, secrets);
-        const namespace: McpNamespace = {
-          extension: `carmel.mcp.${server.id}`,
-          namespace: {
-            name: mcpNamespace(server.id),
-            description: mcpServerSummary(undefined, instructions) || `MCP server ${server.id}`,
-            ...(instructions ? { instructions } : {}),
-          },
-          tools: [],
+        const namespace: ToolNamespace = {
+          name: mcpNamespace(server.id),
+          description: mcpServerSummary(undefined, instructions) || `MCP server ${server.id}`,
+          ...(instructions ? { instructions } : {}),
         };
-        this.namespaces.push(namespace);
         for (const def of defs) {
           if (server.tools && !server.tools.includes(def.name)) continue;
           const tool: ToolRegistration = {
             name: mcpToolName(server.id, def.name),
+            namespace,
             description: redactText(
               `MCP server ${server.id}: ${def.description ?? def.name}`,
               secrets,
@@ -175,7 +169,6 @@ export class AgentMcpTools {
             },
           };
           this.tools.push(tool);
-          namespace.tools.push(tool.name);
         }
       } catch (error) {
         await this.close();

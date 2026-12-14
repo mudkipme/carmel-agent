@@ -2,7 +2,7 @@
 
 How Carmel Agent stores conversations and recovers runs with Pi Durable. This page is for contributors; for backups, see [Backups and upgrades](/self-hosting/backups-and-upgrades).
 
-Carmel Agent uses Pi 1.9.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
+Carmel Agent uses Pi 1.10.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
 
 [Questions and session credentials](/guide/questions-and-credentials) use native run termination and idempotent submissions, with request lifecycle and encrypted credential storage owned by Carmel Agent.
 
@@ -50,7 +50,7 @@ Tools default to `replay: "unsafe"`. Pi records intent before executing them; af
 - Native threshold, background, and overflow compaction. Small model windows get scaled reserve/tail settings: Durable's `enabled` flag controls overflow recovery too, so the old threshold-only disable workaround is removed.
 - Pi's `azure` provider identifier.
 
-Pi 1.9.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
+Pi 1.10.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
 
 Workspace authorization, container execution, credential selection, nested-call admission limits, and issue review/cron policy remain Carmel Agent responsibilities. Pi's host filesystem resource loaders bypass the guarded environment, so Carmel Agent retains guarded discovery. Prompt argument helpers are still not public exports (`parseCommandArgs` and `substituteArgs` live only in the package's internal `dist/core/prompt-templates` module), so their positional/default/slice semantics remain in the adapter, including the 1.3.0 rule that `""` and `''` are real arguments and the 1.5.1 quoting fixes. Native Durable task primitives could underpin future application workflows, but do not replace cron scheduling or issue review policy by themselves.
 
@@ -110,7 +110,28 @@ Carmel Agent does not inject a clock into system instructions or user messages, 
 
 Named sections reduce redundant storage writes. They preserve the request prefix when the selected model supports mid-conversation system changes; otherwise Pi collapses section updates into the leading system prompt. Keeping a changing clock out of the prompt protects conversation-history caching in both cases. MCP tools are sorted by name within each configured server, keeping native declarations and Codemode's embedded catalog stable when a reconnect returns the same tools in another order.
 
-Pi Durable is experimental. Versions are pinned to 1.9.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.9.0/packages/durable).
+Pi Durable is experimental. Versions are pinned to 1.10.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.10.0/packages/durable).
+
+## Pi 1.10.0
+
+This covers 1.9.1 and 1.10.0. Back up the session directory before deployment: Pi 1.10 writes `pi.tool` version 5, which Pi 1.9 cannot drive. Session files need no schema migration.
+
+`FileSystem.openFileSearch` is a new optional `ExecutionEnv` member. `NodeExecutionEnv` does not implement it, so the guarded environment leaves it out, like `listFiles`.
+
+Adopted:
+
+- `ToolRegistration.namespace` (1.9.1): each MCP tool carries its server's Codemode namespace, so all tools share the `carmel` extension instead of one `carmel.mcp.<id>` extension per server, and `PiRun` no longer takes a separate namespace list. The `codemode` section's text and tool names are unchanged. A connected server that offers no tools is no longer listed.
+- A `model` prompt section names the model each request goes to (`You are powered by the model …`), as coding-agent 1.9.1 does, for main runs and subtasks. Some models reason far less on agent turns when the prompt does not name them. It changes only when the model does, which already starts a new prompt cache.
+
+Not adopted:
+
+- Pending namespaces (`ToolNamespace.pending`, `Extension.namespaces`, `executeTool()`'s `namespace` option): resolution requires tools named `<namespace>__<tool>`, but Carmel Agent's MCP tool names are hashed and kept stable for saved calls. A run also still connects every enabled server first and fails to start when one cannot connect or an allowlisted tool is missing; native tool declarations need the tools up front without Codemode.
+- `FileSystem.openFileSearch`: Pi ships only the interface. The mention picker browses folders through Carmel Agent's file routes.
+- `NestedToolExecutionResult.structured`: Carmel Agent's Codemode wrapper forwards nested results without inspecting `structuredOutput`.
+- Coding-agent's `reachesTools` change, `pi.registerPendingNamespace()`, Radius, llama.cpp thinking levels and TUI rendering: coding-agent CLI features. GPT-6.3 Astra and provider fixes such as Qwen Token Plan thinking toggles arrive through pi-ai without adapter changes.
+- `StdioTransport.close()` deadline and Windows process-tree cleanup: stdio MCP servers run through Carmel Agent's container wrapper.
+
+Reviewed against 1.10.0 and still custom: the items listed under 1.9.0 below.
 
 ## Pi 1.9.0
 

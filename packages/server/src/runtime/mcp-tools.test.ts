@@ -92,17 +92,19 @@ test("Codemode groups each MCP server's tools under its namespace with redacted 
   const mcp = new AgentMcpTools(agent([http(remote.url)]), makeEnvironment(), "/tmp/test");
   try {
     await mcp.connect({ secrets: [{ name: "TOKEN", value: "private-credential" }] });
-    assert.deepEqual(mcp.namespaces, [
-      {
-        extension: "carmel.mcp.remote",
-        namespace: {
-          name: "mcp__remote",
-          description: "Search the [redacted:TOKEN] tracker.",
-          instructions: "Search the [redacted:TOKEN] tracker.\nPrefer exact IDs.",
-        },
-        tools: [mcpToolName("remote", "echo")],
-      },
-    ]);
+    assert.deepEqual(
+      mcp.tools.map((t) => [t.name, t.namespace]),
+      [
+        [
+          mcpToolName("remote", "echo"),
+          {
+            name: "mcp__remote",
+            description: "Search the [redacted:TOKEN] tracker.",
+            instructions: "Search the [redacted:TOKEN] tracker.\nPrefer exact IDs.",
+          },
+        ],
+      ],
+    );
     const faux = fauxProvider({ provider: `faux-mcp-${crypto.randomUUID()}` });
     const models = createModels();
     models.setProvider(faux.provider);
@@ -119,7 +121,6 @@ test("Codemode groups each MCP server's tools under its namespace with redacted 
       model: faux.getModel(),
       tools: [...mcp.tools, ...codemode.tools!],
       extensions: [codemode],
-      namespaces: mcp.namespaces,
     });
     try {
       await pi.lane.prompt("Hi", undefined, pi.context);

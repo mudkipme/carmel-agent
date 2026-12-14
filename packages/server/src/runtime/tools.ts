@@ -89,7 +89,6 @@ export function createServerExecution(
     env,
     extensions: codemode ? [codemode] : [],
     tools,
-    namespaces: mcp.namespaces,
     async prepare(signal?: AbortSignal) {
       await mcp.connect({ signal });
       tools.push(...mcp.tools);

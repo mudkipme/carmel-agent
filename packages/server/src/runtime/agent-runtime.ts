@@ -48,7 +48,7 @@ import {
   getMessageReferences,
 } from "@carmel-agent/shared";
 import { clampThinkingLevel, type Api, type Model, type Models } from "@earendil-works/pi-ai";
-import { createAgentError, resolveServerModelRef } from "./model.ts";
+import { createAgentError, modelInstruction, resolveServerModelRef } from "./model.ts";
 import { loadAgentResources } from "./resources.ts";
 import { classifyAssistantFailure, projectRunEvent } from "./run-events.ts";
 import {
@@ -399,6 +399,7 @@ async function startAgentRun(context: AgentRun) {
         sections: {
           ...config.sectionsBeforeBase,
           system: agent.systemPrompt.trim() || "You are a helpful assistant.",
+          model: modelInstruction(model),
           project_context: resources.contextFiles.length
             ? `<project_context>\n\nProject-specific instructions and guidelines:\n\n${resources.contextFiles.map((f) => `<project_instructions path="${f.path}">\n${f.content}\n</project_instructions>`).join("\n\n")}\n\n</project_context>`
             : undefined,
@@ -413,7 +414,6 @@ async function startAgentRun(context: AgentRun) {
           issue: context.sessionAddons?.instructions,
         },
         tools,
-        namespaces: execution.namespaces,
         env: execution.env,
         extensions: [
           fitToolImages,

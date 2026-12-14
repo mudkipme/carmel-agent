@@ -16,7 +16,6 @@ import {
   type LiveState,
   type Extension,
   type HarnessSettings,
-  type ToolNamespace,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -29,7 +28,6 @@ export type PiRunOptions = {
   models: Models;
   agent: AgentChange;
   tools?: ToolRegistration[];
-  namespaces?: readonly { extension: string; namespace: ToolNamespace; tools: readonly string[] }[];
   env?: ExecutionEnv;
   extensions?: Extension[];
   sections?: Record<string, string | undefined>;
@@ -52,20 +50,11 @@ export class PiRun {
   static async open(session: PiSession, options: PiRunOptions, context: Context) {
     session.models = options.models;
     session.env = options.env;
-    const tools = options.tools ?? [];
-    const grouped = new Set(options.namespaces?.flatMap((g) => g.tools));
     const extensions = [
       ...(options.extensions ?? []),
-      ...(options.namespaces ?? []).map(({ extension, namespace, tools: names }) =>
-        defineExtension({
-          name: extension,
-          namespace,
-          tools: tools.filter((t) => names.includes(t.name)),
-        }),
-      ),
       defineExtension({
         name: "carmel",
-        tools: tools.filter((t) => !grouped.has(t.name)),
+        tools: options.tools ?? [],
         sections: Object.entries(options.sections ?? {}).map(([k, v]) =>
           section(k, () => v, { tag: false }),
         ),

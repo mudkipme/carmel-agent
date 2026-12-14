@@ -51,7 +51,8 @@ type OwnEnvMembers =
   | "createTempFile"
   | "exec"
   | "cleanup"
-  | "listFiles";
+  | "listFiles"
+  | "openFileSearch";
 type DelegatedMethod = Exclude<keyof ExecutionEnv, OwnEnvMembers>;
 type DelegateSpec =
   | DelegateMode
