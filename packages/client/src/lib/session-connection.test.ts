@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { SessionConnection } from "@carmel-agent/shared";
-import { readSessionConnection } from "./session-connection.ts";
+import { readSessionConnection } from "./api.ts";
 
 test("concurrent reads for one session share a single connection request", async () => {
   const originalFetch = globalThis.fetch;

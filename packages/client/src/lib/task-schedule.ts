@@ -1,41 +1,31 @@
 import { i18n } from "@lingui/core";
 import type { AgentTask, AgentTaskCreateCommand, AgentTaskRun } from "@carmel-agent/shared";
 
-export function localTimezone() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-}
+export const localTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-export function emptyTaskDraft(): AgentTaskCreateCommand {
-  return {
-    name: "",
-    prompt: "",
-    scheduleKind: "cron",
-    scheduleValue: "0 9 * * *",
-    timezone: localTimezone(),
-  };
-}
+export const emptyTaskDraft = (): AgentTaskCreateCommand => ({
+  name: "",
+  prompt: "",
+  scheduleKind: "cron",
+  scheduleValue: "0 9 * * *",
+  timezone: localTimezone(),
+});
 
-export function taskDraft(task: AgentTask): AgentTaskCreateCommand {
-  return {
-    name: task.name,
-    prompt: task.prompt,
-    scheduleKind: task.scheduleKind,
-    scheduleValue: task.scheduleValue,
-    timezone: task.timezone,
-    modelRefId: task.modelRefId,
-    thinkingLevel: task.thinkingLevel,
-    notifyPlatform: task.notifyPlatform,
-  };
-}
+export const taskDraft = (t: AgentTask): AgentTaskCreateCommand => ({
+  name: t.name,
+  prompt: t.prompt,
+  scheduleKind: t.scheduleKind,
+  scheduleValue: t.scheduleValue,
+  timezone: t.timezone,
+  modelRefId: t.modelRefId,
+  thinkingLevel: t.thinkingLevel,
+  notifyPlatform: t.notifyPlatform,
+});
 
-export function formatTaskTime(value: number) {
-  return Number.isFinite(value)
-    ? new Date(value).toLocaleString(i18n.locale, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
+export const formatTaskTime = (value: number) =>
+  Number.isFinite(value)
+    ? new Date(value).toLocaleString(i18n.locale, { dateStyle: "medium", timeStyle: "short" })
     : i18n._("Unknown time");
-}
 
 export function describeTaskSchedule(
   task: Pick<AgentTask, "scheduleKind" | "scheduleValue" | "timezone">,
@@ -78,10 +68,8 @@ export function describeTaskSchedule(
     month === "*"
   ) {
     const time = `${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}`;
-    if (weekday === "*")
-      return i18n._("Every day at {time}{timezone}", { time: time, timezone: timezone });
-    if (weekday === "1-5")
-      return i18n._("Every weekday at {time}{timezone}", { time: time, timezone: timezone });
+    if (weekday === "*") return i18n._("Every day at {time}{timezone}", { time, timezone });
+    if (weekday === "1-5") return i18n._("Every weekday at {time}{timezone}", { time, timezone });
     const weekdays = [
       i18n._("Sunday"),
       i18n._("Monday"),
@@ -99,10 +87,7 @@ export function describeTaskSchedule(
         timezone,
       });
   }
-  return i18n._("Cron: {scheduleValue}{timezone}", {
-    scheduleValue: task.scheduleValue,
-    timezone: timezone,
-  });
+  return i18n._("Cron: {scheduleValue}{timezone}", { scheduleValue: task.scheduleValue, timezone });
 }
 
 export function describeTaskState(task: AgentTask) {
@@ -117,15 +102,15 @@ export function describeTaskState(task: AgentTask) {
     : i18n._("Not scheduled");
   if (!task.lastRunAt) return next;
   const last = i18n._("{next} · Last run: {value} · {value2}", {
-    next: next,
+    next,
     value: describeTaskOutcome(task.lastOutcome ?? "succeeded"),
     value2: formatTaskTime(task.lastRunAt),
   });
   return task.lastError && task.lastOutcome !== "succeeded" ? `${last} · ${task.lastError}` : last;
 }
 
-export function describeTaskOutcome(outcome: AgentTaskRun["outcome"]) {
-  return {
+export const describeTaskOutcome = (outcome: AgentTaskRun["outcome"]) =>
+  ({
     running: i18n._("Running"),
     succeeded: i18n._("Succeeded"),
     failed: i18n._("Failed"),
@@ -133,5 +118,4 @@ export function describeTaskOutcome(outcome: AgentTaskRun["outcome"]) {
     interrupted: i18n._("Interrupted"),
     missed: i18n._("Missed"),
     skipped: i18n._("Skipped"),
-  }[outcome];
-}
+  })[outcome];

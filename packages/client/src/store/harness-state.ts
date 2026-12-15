@@ -1,31 +1,100 @@
-import type { BootstrapPayload } from "@/lib/api";
-import type { HarnessPersistedState, HarnessState } from "@/store/harness-types";
+import type { BootstrapPayload, EditSessionMessageOptions } from "@/lib/api";
 import { toSessionMetadata } from "@carmel-agent/shared";
 import type {
   AgentConfig,
   AgentConfigCommand,
+  ModelCatalog,
   ModelRef,
   ModelRefCommand,
   ProviderConfig,
   ProviderConfigCommand,
   Session,
+  SessionConnection,
+  SessionDraft,
   SessionMetadata,
+  SessionPatch,
+  SetupStatus,
+  User,
 } from "@carmel-agent/shared";
 
-export function upsertById<T extends { id: string }>(items: T[], saved: T) {
-  return items.some((item) => item.id === saved.id)
+export type HarnessStatus = "idle" | "loading" | "ready" | "unauthenticated" | "setup" | "error";
+
+export type HarnessState = {
+  status: HarnessStatus;
+  error?: string;
+  authOptions?: SetupStatus;
+  users: User[];
+  activeUserId: string;
+  agents: AgentConfig[];
+  lastAgentId: string;
+  providerConfigs: ProviderConfig[];
+  modelRefs: ModelRef[];
+  modelCatalog: ModelCatalog;
+  sessions: SessionMetadata[];
+  sessionDetails: Record<string, Session>;
+  bootstrap: () => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
+  setup: (input: {
+    username: string;
+    password: string;
+    email?: string;
+    name?: string;
+  }) => Promise<void>;
+  logout: () => Promise<void>;
+  updateAccount: (currentPassword: string, email: string, newPassword?: string) => Promise<void>;
+  rememberAgent: (agentId: string) => void;
+  upsertUser: (user: User) => Promise<void>;
+  upsertAgent: (agent: AgentConfig) => Promise<void>;
+  createAgent: (draft?: Partial<AgentConfig>) => Promise<AgentConfig>;
+  deleteAgent: (agentId: string) => Promise<void>;
+  upsertProviderConfig: (providerConfig: ProviderConfig) => Promise<void>;
+  deleteProviderConfig: (providerConfigId: string) => Promise<void>;
+  upsertModelRef: (model: ModelRef) => Promise<ModelRef>;
+  deleteModelRef: (modelRefId: string) => Promise<void>;
+  createSession: (draft: SessionDraft) => Promise<Session>;
+  importOpenWebuiSessions: (draft: SessionDraft & { source: unknown }) => Promise<Session[]>;
+  updateSession: (sessionId: string, patch: SessionPatch) => Promise<void>;
+  truncateSessionMessages: (
+    sessionId: string,
+    entryId: string,
+    thinkingLevel?: Session["thinkingLevel"],
+  ) => Promise<Session>;
+  editSessionMessage: (
+    sessionId: string,
+    entryId: string,
+    content: string,
+    options?: EditSessionMessageOptions,
+  ) => Promise<Session>;
+  connectSession: (sessionId: string) => Promise<SessionConnection>;
+  forkSession: (sessionId: string, entryId: string) => Promise<Session>;
+  deleteSession: (sessionId: string) => Promise<void>;
+  archiveSession: (sessionId: string) => Promise<void>;
+  restoreSession: (sessionId: string) => Promise<void>;
+  loadUnlistedSession: (sessionId: string) => Promise<void>;
+  moveSessionToList: (sessionId: string) => Promise<void>;
+};
+
+export type HarnessPersistedState = Pick<HarnessState, "lastAgentId">;
+
+export const EMPTY_HARNESS_DATA = {
+  users: [] as User[],
+  activeUserId: "",
+  agents: [] as AgentConfig[],
+  lastAgentId: "",
+  providerConfigs: [] as ProviderConfig[],
+  modelRefs: [] as ModelRef[],
+  modelCatalog: { providers: [] } as ModelCatalog,
+  sessions: [] as SessionMetadata[],
+  sessionDetails: {} as Record<string, Session>,
+};
+
+export const upsertById = <T extends { id: string }>(items: T[], saved: T) =>
+  items.some((item) => item.id === saved.id)
     ? items.map((item) => (item.id === saved.id ? saved : item))
     : [...items, saved];
-}
 
 export function toAgentCommand(agent: AgentConfig): AgentConfigCommand {
-  const {
-    id: _id,
-    ownerUserId: _ownerUserId,
-    createdAt: _createdAt,
-    updatedAt: _updatedAt,
-    ...command
-  } = agent;
+  const { id: _id, ownerUserId: _o, createdAt: _c, updatedAt: _u, ...command } = agent;
   return {
     ...command,
     environmentId: command.environmentId || undefined,
@@ -35,30 +104,26 @@ export function toAgentCommand(agent: AgentConfig): AgentConfigCommand {
 }
 
 export function toModelRefCommand(model: ModelRef): ModelRefCommand {
-  const { id: _id, ownerUserId: _ownerUserId, ...command } = model;
+  const { id: _id, ownerUserId: _o, ...command } = model;
   return command;
 }
 
-export function toProviderConfigCommand(providerConfig: ProviderConfig): ProviderConfigCommand {
+export function toProviderConfigCommand(p: ProviderConfig): ProviderConfigCommand {
   return {
-    label: providerConfig.label,
-    provider: providerConfig.provider,
-    authType: providerConfig.authType,
-    apiKey: providerConfig.apiKey,
-    baseUrl: providerConfig.baseUrl,
-    api: providerConfig.api,
+    label: p.label,
+    provider: p.provider,
+    authType: p.authType,
+    apiKey: p.apiKey,
+    baseUrl: p.baseUrl,
+    api: p.api,
   };
 }
 
-/**
- * Whether a session belongs in the session list. A task run's, an issue's, or
- * an archived session can be in the store because it is open, but each is
- * reached from somewhere else, so it never counts as one of the agent's listed
- * sessions.
- */
-export function isListedSession(session: SessionMetadata) {
-  return !session.home && !session.taskId && !session.issueId && !session.archivedAt;
-}
+export const isListedSession = (session: SessionMetadata) =>
+  !session.home && !session.taskId && !session.issueId && !session.archivedAt;
+
+export const canUserSeeAgent = (agent: AgentConfig, userId: string) =>
+  agent.ownerUserId === userId || agent.shared;
 
 export function cacheSession(state: HarnessState, session: Session) {
   return {
@@ -73,31 +138,18 @@ export function resetState(
   patch: Pick<HarnessState, "status"> & Partial<Pick<HarnessState, "error">>,
   preserve?: HarnessPersistedState,
 ) {
-  return {
-    ...patch,
-    users: [],
-    activeUserId: "",
-    agents: [],
-    lastAgentId: preserve?.lastAgentId ?? "",
-    providerConfigs: [],
-    modelRefs: [],
-    modelCatalog: { providers: [] },
-    sessions: [],
-    sessionDetails: {},
-  };
+  return { ...EMPTY_HARNESS_DATA, ...patch, lastAgentId: preserve?.lastAgentId ?? "" };
 }
 
-/** Bootstrap returns exactly the signed-in user, with what they can see. */
 export function resolveBootstrapState(
   payload: BootstrapPayload,
   current: Pick<HarnessState, "sessionDetails">,
 ) {
   const activeUserId = payload.users[0]?.id ?? "";
-  const agents = payload.agents.filter((agent) => canUserSeeAgent(agent, activeUserId));
   return {
     ...payload,
     ...resolveSessionList(payload.sessions, { ...current, activeUserId }),
-    agents,
+    agents: payload.agents.filter((agent) => canUserSeeAgent(agent, activeUserId)),
     activeUserId,
     status: "ready" as const,
   };
@@ -110,29 +162,15 @@ export function resolveSessionList(
   const { activeUserId } = current;
   const listed = payload.filter((session) => session.userId === activeUserId);
   const listedIds = new Set(listed.map((session) => session.id));
-  // The list never carries a task run's, an issue's, or an archived session:
-  // the shell fetches one only when the route names it. Keeping that open
-  // session here means an unrelated refresh cannot unmount the conversation.
   const unlisted = Object.values(current.sessionDetails).filter(
-    (session) =>
-      session.userId === activeUserId && !isListedSession(session) && !listedIds.has(session.id),
+    (s) => s.userId === activeUserId && !isListedSession(s) && !listedIds.has(s.id),
   );
   const sessions = [...listed, ...unlisted.map(toSessionMetadata)];
   const sessionDetails = Object.fromEntries(
     sessions.flatMap((metadata) => {
       const detail = current.sessionDetails[metadata.id];
-      return detail ? [[metadata.id, mergeSessionMetadata(detail, metadata)] as const] : [];
+      return detail ? [[metadata.id, { ...detail, ...metadata }] as const] : [];
     }),
   );
   return { sessions, sessionDetails };
-}
-
-export function canUserSeeAgent(agent: AgentConfig, userId: string) {
-  return agent.ownerUserId === userId || agent.shared;
-}
-
-function mergeSessionMetadata(session: Session, metadata: SessionMetadata): Session {
-  // Keep transcript-only fields (olderCursor, observedAt) that bootstrap does
-  // not carry, or a refresh would silently disable Home read receipts.
-  return { ...session, ...metadata };
 }

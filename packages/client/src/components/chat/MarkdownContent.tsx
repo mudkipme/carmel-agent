@@ -18,13 +18,58 @@ import type { Mounted } from "pele";
 import { resolveCarmelLinks } from "@carmel-agent/shared";
 import { CopyButton } from "@/components/harness/form-primitives";
 import { api } from "@/lib/api";
+import hljs from "highlight.js/lib/core";
+import bash from "highlight.js/lib/languages/bash";
+import css from "highlight.js/lib/languages/css";
+import javascript from "highlight.js/lib/languages/javascript";
+import json from "highlight.js/lib/languages/json";
+import python from "highlight.js/lib/languages/python";
+import sql from "highlight.js/lib/languages/sql";
+import typescript from "highlight.js/lib/languages/typescript";
+import xml from "highlight.js/lib/languages/xml";
 import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
-import { highlightCode } from "@/lib/highlight";
-import { preserveSoftLineBreaks } from "@/lib/markdown";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
 import { WorkspaceFileLinkAgentContext, WorkspaceFilePathContext } from "./workspace-file-links";
+
+for (const [name, lang] of [
+  ["javascript", javascript],
+  ["typescript", typescript],
+  ["python", python],
+  ["html", xml],
+  ["xml", xml],
+  ["css", css],
+  ["json", json],
+  ["bash", bash],
+  ["sql", sql],
+] as const) {
+  hljs.registerLanguage(name, lang);
+}
+
+const highlightCode = (code: string, language: string) =>
+  language && hljs.getLanguage(language)
+    ? hljs.highlight(code, { language }).value
+    : hljs.highlightAuto(code).value;
+
+function preserveSoftLineBreaks(markdown: string) {
+  const lines = markdown.split(/(\r?\n)/);
+  let inFence = false;
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i] ?? "";
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (
+      inFence ||
+      lines[i + 1] === undefined ||
+      !line.trim() ||
+      line.endsWith("  ") ||
+      line.endsWith("\\")
+    )
+      continue;
+    lines[i] = `${line}  `;
+  }
+  return lines.join("");
+}
 
 const DIAGRAM_LIMITS = { limit: 50_000, outputLimit: 4_000_000, maxEdges: 5_000 } as const;
 const FORBIDDEN_SVG_TAGS = new Set([

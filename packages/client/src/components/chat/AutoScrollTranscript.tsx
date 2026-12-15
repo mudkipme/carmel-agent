@@ -1,8 +1,68 @@
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { attachWebKitScrollAnchor, isAnchorScrolling } from "@/lib/scroll-anchor";
 import { cn } from "@/lib/utils";
+
+const suppressUntil = new WeakMap<HTMLElement, number>();
+const isAnchorScrolling = (el: HTMLElement | null | undefined) =>
+  Boolean(el) && performance.now() <= (suppressUntil.get(el!) ?? 0);
+
+function attachWebKitScrollAnchor(
+  scroller: HTMLElement,
+  content: HTMLElement,
+  shouldAnchor: () => boolean,
+) {
+  const nativeAnchor =
+    typeof window !== "undefined" &&
+    typeof window.CSS?.supports === "function" &&
+    window.CSS.supports("overflow-anchor", "auto") &&
+    (() => {
+      try {
+        return getComputedStyle(scroller).overflowAnchor !== "none";
+      } catch {
+        return true;
+      }
+    })();
+  if (typeof ResizeObserver === "undefined" || nativeAnchor) return () => {};
+  let anchorEl: HTMLElement | null = null;
+  let anchorTop = 0;
+  let lastWidth = scroller.clientWidth;
+  const capture = () => {
+    lastWidth = scroller.clientWidth;
+    if (!shouldAnchor()) return (anchorEl = null);
+    const top = scroller.getBoundingClientRect().top;
+    anchorEl =
+      Array.from(content.querySelectorAll<HTMLElement>("[data-scroll-anchor]")).find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.bottom > top + 1;
+      }) ?? null;
+    anchorTop = anchorEl ? anchorEl.getBoundingClientRect().top - top : 0;
+  };
+  const compensate = () => {
+    if (!shouldAnchor() || !anchorEl?.isConnected || scroller.clientWidth !== lastWidth)
+      return capture();
+    const top = scroller.getBoundingClientRect().top;
+    const dpr = window.devicePixelRatio || 1;
+    const delta = Math.round((anchorEl.getBoundingClientRect().top - top - anchorTop) * dpr) / dpr;
+    if (Math.abs(delta) >= 0.5 / dpr) {
+      suppressUntil.set(scroller, performance.now() + 150);
+      scroller.scrollTop += delta;
+      anchorTop = anchorEl.getBoundingClientRect().top - top;
+    }
+  };
+  const onScroll = () => {
+    if (!isAnchorScrolling(scroller)) capture();
+  };
+  const ro = new ResizeObserver(compensate);
+  ro.observe(content);
+  scroller.addEventListener("scroll", onScroll, { passive: true });
+  capture();
+  return () => {
+    ro.disconnect();
+    scroller.removeEventListener("scroll", onScroll);
+    suppressUntil.delete(scroller);
+  };
+}
 
 export function AutoScrollTranscript({
   scrollResetKey,

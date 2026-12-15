@@ -8,6 +8,7 @@ import {
   type ThinkingLevel,
 } from "@carmel-agent/shared/pi";
 import {
+  messageReferenceSchema,
   referenceKey,
   referenceLabel,
   type AgentFileEntry,
@@ -61,10 +62,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
-import { useSessionDraft } from "@/hooks/use-session-draft";
+import { useSessionDraft } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { MAX_CHAT_FILE_SIZE, uploadChatFile } from "@/lib/chat-attachments";
-import { isComposerDraft, type ComposerDraft } from "@/lib/composer-draft";
 import {
   hasInlineReference,
   insertInlineReference,
@@ -82,6 +82,32 @@ const MAX_FILES = 10;
 const isTouch = () => window.matchMedia("(pointer: coarse), (hover: none)").matches;
 const submitOnEnter = (e: KeyboardEvent<HTMLTextAreaElement>) =>
   !e.shiftKey && (e.metaKey || e.ctrlKey || !isTouch());
+
+type ComposerDraft = {
+  value: string;
+  references: MessageReference[];
+  attachments: ChatAttachment[];
+};
+function isComposerDraft(value: unknown): value is ComposerDraft {
+  const d = value && typeof value === "object" ? (value as Partial<ComposerDraft>) : undefined;
+  return Boolean(
+    d &&
+    typeof d.value === "string" &&
+    Array.isArray(d.references) &&
+    d.references.every((r) => messageReferenceSchema.safeParse(r).success) &&
+    Array.isArray(d.attachments) &&
+    d.attachments.every(
+      (a) =>
+        a &&
+        typeof a.id === "string" &&
+        a.type === "image" &&
+        typeof a.fileName === "string" &&
+        typeof a.mimeType === "string" &&
+        typeof a.size === "number" &&
+        [a.content, a.preview, a.url].every((p) => p === undefined || typeof p === "string"),
+    ),
+  );
+}
 
 export type ChatInputHandle = {
   insertText: (text: string, references?: MessageReference[]) => void;

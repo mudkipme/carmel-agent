@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateTopic } from "@carmel-agent/shared";
+import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { getResourceSnapshot, retainResource, type ResourceSnapshot } from "@/lib/resource-cache";
 
@@ -53,3 +54,11 @@ export function useRemoteResource<T>({
     refresh,
   };
 }
+
+export const useSubtasks = (sessionId?: string) =>
+  useRemoteResource({
+    key: `subtasks:${sessionId}`,
+    enabled: Boolean(sessionId),
+    load: (signal) => api.sessionSubtasks(sessionId!, signal),
+    topics: ["subtasks"],
+  });

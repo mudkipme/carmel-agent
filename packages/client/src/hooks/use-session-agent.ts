@@ -4,6 +4,7 @@ import {
   type Api,
   type ImageContent,
   type Model,
+  type ThinkingLevel,
 } from "@carmel-agent/shared/pi";
 import {
   resolveModelRef,
@@ -14,6 +15,7 @@ import {
   type UserRequest,
 } from "@carmel-agent/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { showError } from "@/lib/errors";
 import { type AgentSnapshot, type PromptOutcome, RemoteAgent } from "@/lib/remote-agent";
 import { prependOlderHistoryPage, type TranscriptState } from "@/lib/remote-agent-state";
 import { updateConnection } from "@/lib/update-connection";
@@ -154,4 +156,60 @@ export function useSessionAgent(agentConfig: AgentConfig, session: Session, mode
   );
 
   return { agent, agentRef, resolvedModel, sendMessage, sessionRef, snapshot };
+}
+
+export function useModelSelection({
+  agent,
+  agentRef,
+  modelRef,
+  resolvedModel,
+  session,
+  snapshot,
+}: {
+  agent: RemoteAgent | null;
+  agentRef: React.RefObject<RemoteAgent | null>;
+  modelRef: ModelRef;
+  resolvedModel: ReturnType<typeof resolveModelRef>;
+  session: Session;
+  snapshot: AgentSnapshot;
+}) {
+  const { i18n } = useLingui();
+  const updateSession = useHarnessStore((s) => s.updateSession);
+
+  useEffect(() => {
+    if (!agent || snapshot.isStreaming) return;
+    const effective = clampThinkingLevel(resolvedModel, session.thinkingLevel);
+    if (snapshot.model !== resolvedModel) agent.setModel(modelRef.id, resolvedModel, effective);
+    else if (snapshot.thinkingLevel !== effective) agent.setThinkingLevel(effective);
+  }, [
+    agent,
+    modelRef.id,
+    resolvedModel,
+    session.thinkingLevel,
+    snapshot.isStreaming,
+    snapshot.model,
+    snapshot.thinkingLevel,
+  ]);
+
+  return {
+    selectModel: async (nextModelRef: ModelRef) => {
+      const nextModel = resolveModelRef(nextModelRef);
+      agentRef.current?.setModel(
+        nextModelRef.id,
+        nextModel,
+        clampThinkingLevel(nextModel, session.thinkingLevel),
+      );
+      try {
+        await updateSession(session.id, { modelRefId: nextModelRef.id });
+      } catch (error) {
+        showError(i18n._("Unable to change model"), error);
+      }
+    },
+    setThinkingLevel: (level: ThinkingLevel) => {
+      agentRef.current?.setThinkingLevel(level);
+      void updateSession(session.id, { thinkingLevel: level }).catch((error: unknown) =>
+        showError(i18n._("Unable to change thinking level"), error),
+      );
+    },
+  };
 }

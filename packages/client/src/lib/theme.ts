@@ -2,93 +2,66 @@ import { useSyncExternalStore } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 
-const storageKey = "carmel-agent-theme";
+const STORAGE_KEY = "carmel-agent-theme";
 const listeners = new Set<() => void>();
+const isTheme = (v: unknown): v is ThemePreference =>
+  v === "system" || v === "light" || v === "dark";
 
-let currentThemePreference = readStoredThemePreference();
-let mediaQuery: MediaQueryList | undefined;
-
-export function applyThemePreference() {
-  if (typeof document === "undefined") return;
-  ensureSystemThemeListener();
-  const resolvedTheme = resolveThemePreference(currentThemePreference);
-  document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
-  document.documentElement.dataset.theme = resolvedTheme;
-  document.documentElement.dataset.themePreference = currentThemePreference;
-  document.documentElement.style.colorScheme = resolvedTheme;
-  syncThemeColorMeta();
-}
-
-// The browser/PWA chrome has to follow the theme the user actually picked, which
-// is not necessarily the one the OS reports. Reading the token back keeps this
-// honest if the palette is ever retuned.
-function syncThemeColorMeta() {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (!meta) return;
-  const background = getComputedStyle(document.documentElement).getPropertyValue("--bg1").trim();
-  if (background) meta.content = background;
-}
-
-export function setThemePreference(themePreference: ThemePreference) {
-  currentThemePreference = themePreference;
-  writeStoredThemePreference(themePreference);
-  applyThemePreference();
-  emitThemeChange();
-}
-
-export function useThemePreference() {
-  return useSyncExternalStore(subscribeThemePreference, getThemePreference, getThemePreference);
-}
-
-function getThemePreference() {
-  return currentThemePreference;
-}
-
-function subscribeThemePreference(listener: () => void) {
-  listeners.add(listener);
-  ensureSystemThemeListener();
-  return () => listeners.delete(listener);
-}
-
-function ensureSystemThemeListener() {
-  if (mediaQuery || typeof window === "undefined" || !window.matchMedia) return;
-  mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  mediaQuery.addEventListener("change", () => {
-    if (currentThemePreference !== "system") return;
-    applyThemePreference();
-    emitThemeChange();
-  });
-}
-
-function resolveThemePreference(themePreference: ThemePreference) {
-  if (themePreference !== "system") return themePreference;
-  if (typeof window === "undefined" || !window.matchMedia) return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function emitThemeChange() {
-  for (const listener of listeners) listener();
-}
-
-function readStoredThemePreference(): ThemePreference {
-  if (typeof window === "undefined") return "system";
+let current: ThemePreference = (() => {
   try {
-    const stored = window.localStorage.getItem(storageKey);
-    return isThemePreference(stored) ? stored : "system";
+    const stored = typeof window === "undefined" ? null : window.localStorage.getItem(STORAGE_KEY);
+    return isTheme(stored) ? stored : "system";
   } catch {
     return "system";
   }
+})();
+let mediaQuery: MediaQueryList | undefined;
+
+function ensureSystemListener() {
+  if (mediaQuery || typeof window === "undefined" || !window.matchMedia) return;
+  mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  mediaQuery.addEventListener("change", () => {
+    if (current !== "system") return;
+    applyThemePreference();
+    for (const listener of listeners) listener();
+  });
 }
 
-function writeStoredThemePreference(themePreference: ThemePreference) {
-  if (typeof window === "undefined") return;
+export function applyThemePreference() {
+  if (typeof document === "undefined") return;
+  ensureSystemListener();
+  const resolved =
+    current !== "system"
+      ? current
+      : typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+  const root = document.documentElement;
+  root.classList.toggle("dark", resolved === "dark");
+  root.dataset.theme = resolved;
+  root.dataset.themePreference = current;
+  root.style.colorScheme = resolved;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const bg = meta ? getComputedStyle(root).getPropertyValue("--bg1").trim() : "";
+  if (meta && bg) meta.content = bg;
+}
+
+export function setThemePreference(next: ThemePreference) {
+  current = next;
   try {
-    window.localStorage.setItem(storageKey, themePreference);
-  } catch {
-    // Ignore storage failures; the current document still updates.
-  }
+    if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, next);
+  } catch {}
+  applyThemePreference();
+  for (const listener of listeners) listener();
 }
 
-function isThemePreference(value: unknown): value is ThemePreference {
-  return value === "system" || value === "light" || value === "dark";
-}
+export const useThemePreference = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      ensureSystemListener();
+      return () => listeners.delete(listener);
+    },
+    () => current,
+    () => current,
+  );

@@ -26,8 +26,59 @@ import {
 import { AuthScreen } from "@/components/harness/AuthScreen";
 import { SettingsPage } from "@/components/harness/SettingsPage";
 import { Splash } from "@/components/harness/Splash";
+import { api, ApiError } from "@/lib/api";
+import { clearResourceCache } from "@/lib/resource-cache";
+import { createResourceLoader } from "@/lib/resource-loader";
+import { updateConnection } from "@/lib/update-connection";
+import { resetState, resolveBootstrapState, resolveSessionList } from "@/store/harness-state";
 import { useHarnessStore } from "@/store/harness-store";
-import { useWorkspaceUpdates } from "@/hooks/use-workspace-updates";
+
+function useWorkspaceUpdates() {
+  const status = useHarnessStore((s) => s.status);
+  const userId = useHarnessStore((s) => s.activeUserId);
+  useEffect(() => {
+    if (status !== "ready") return;
+    const apply =
+      <T,>(
+        merge: (
+          data: T,
+          state: ReturnType<typeof useHarnessStore.getState>,
+        ) => Partial<ReturnType<typeof useHarnessStore.getState>>,
+      ) =>
+      (result: { data: T } | { error: unknown }) => {
+        const state = useHarnessStore.getState();
+        if (state.activeUserId !== userId || state.status !== "ready") return;
+        if ("error" in result) {
+          if (!(result.error instanceof ApiError && result.error.status === 401)) return;
+          clearResourceCache();
+          useHarnessStore.setState((s) => resetState({ status: "unauthenticated" }, s));
+        } else {
+          useHarnessStore.setState(merge(result.data, state));
+        }
+      };
+    const workspace = createResourceLoader(() => api.bootstrap(), apply(resolveBootstrapState));
+    const sessions = createResourceLoader(
+      (signal) => api.listSessions(signal),
+      apply(resolveSessionList),
+    );
+    const unsubs = [
+      updateConnection.subscribe(["workspace"], () => workspace.invalidate()),
+      updateConnection.subscribe(["sessions"], () => sessions.invalidate()),
+    ];
+    const refresh = () => {
+      if (!document.hidden) void workspace.refresh(true);
+    };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      for (const unsub of unsubs) unsub();
+      workspace.dispose();
+      sessions.dispose();
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [status, userId]);
+}
 
 /* Sections are routes, so the page stays mounted — and keeps its unsaved draft —
    while you move between them. That only holds if every entry lands on the same

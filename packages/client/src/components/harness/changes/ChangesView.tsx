@@ -25,7 +25,7 @@ import {
   type EditorLanguage,
 } from "@/components/harness/files/editor-extensions";
 import { EmptyState } from "@/components/harness/form-primitives";
-import { useElementWidth } from "@/hooks/use-element-width";
+import { useElementWidth } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useThemePreference } from "@/lib/theme";

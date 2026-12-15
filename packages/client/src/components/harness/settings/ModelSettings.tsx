@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW,
   DEFAULT_MODEL_MAX_TOKENS,
+  DEFAULT_OLLAMA_BASE_URL,
   isCustomEndpointProvider,
   OLLAMA_PROVIDER,
   OPENAI_COMPATIBLE_PROVIDER,
@@ -30,11 +31,35 @@ import {
 import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { createClientId } from "@/lib/id";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
-import { makeModelRef } from "@/store/model-utils";
 import { confirmRun } from "./actions";
 import { FieldList, ResourceListRow } from "./FieldList";
+
+function makeModelRef(
+  provider: string,
+  modelId: string,
+  providerConfigId: string | undefined,
+  s: ProviderModelSummary,
+): ModelRef {
+  return {
+    id: createClientId("model"),
+    ownerUserId: "",
+    shared: false,
+    label: s.name || modelId,
+    provider,
+    providerConfigId,
+    modelId,
+    api: s.api ?? (provider === OLLAMA_PROVIDER ? "openai-completions" : undefined),
+    baseUrl: provider === OLLAMA_PROVIDER ? DEFAULT_OLLAMA_BASE_URL : undefined,
+    contextWindow: s.contextWindow,
+    maxTokens: s.maxTokens,
+    reasoning: s.reasoning,
+    input: s.input,
+    thinkingLevelMap: s.thinkingLevelMap,
+  };
+}
 
 const emptyDetails = { contextWindow: "", maxTokens: "", reasoning: false, imageInput: false };
 const posInt = (s: string) => {

@@ -1,11 +1,12 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { CheckCircle2Icon, ExternalLinkIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   defaultBaseUrlForProvider,
   OPENAI_COMPATIBLE_PROVIDER,
+  type OAuthLoginFlowState,
   type OpenAICompatibleApi,
   type ProviderConfig,
 } from "@carmel-agent/shared";
@@ -21,7 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useProviderOAuth } from "@/hooks/use-provider-oauth";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
@@ -41,6 +41,64 @@ type Draft = {
   apiKey: string;
   api: OpenAICompatibleApi;
 };
+
+function useProviderOAuth() {
+  const { i18n } = useLingui();
+  const bootstrap = useHarnessStore((s) => s.bootstrap);
+  const [flow, setFlow] = useState<OAuthLoginFlowState | null>(null);
+  const [input, setInput] = useState("");
+  const gen = useRef(0);
+
+  useEffect(() => {
+    if (!flow || flow.status === "success" || flow.status === "error") return;
+    const current = gen.current;
+    const id = window.setInterval(() => {
+      void api
+        .getOAuthLoginFlow(flow.id)
+        .then((next) => {
+          if (gen.current !== current) return;
+          setFlow(next);
+          if (next.status === "success") void bootstrap();
+        })
+        .catch(() => {});
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [bootstrap, flow]);
+
+  return {
+    flow,
+    input,
+    setFlow,
+    setInput,
+    reset: () => {
+      gen.current += 1;
+      setFlow(null);
+      setInput("");
+    },
+    start: async (providerConfigId: string) => {
+      setInput("");
+      const current = ++gen.current;
+      try {
+        const next = await api.startProviderOAuthLogin(providerConfigId);
+        if (gen.current !== current) return;
+        setFlow(next);
+        if (next.auth?.url) window.open(next.auth.url, "_blank", "noopener,noreferrer");
+      } catch (error) {
+        showError(i18n._("Unable to start OAuth login"), error);
+      }
+    },
+    submit: async () => {
+      if (!flow) return;
+      try {
+        const next = await api.submitOAuthLoginFlowInput(flow.id, input);
+        setInput("");
+        setFlow(next);
+      } catch (error) {
+        showError(i18n._("Unable to submit OAuth login"), error);
+      }
+    },
+  };
+}
 
 export function ProviderSettings() {
   const { i18n } = useLingui();

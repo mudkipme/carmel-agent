@@ -1,3 +1,4 @@
+import { i18n as globalI18n } from "@lingui/core";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import type { ToolCall, ToolResultMessage } from "@carmel-agent/shared/pi";
@@ -17,10 +18,56 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { toolPresentation } from "@/lib/tool-presentation";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "./MarkdownContent";
 import { formatJson, formatToolResult, getMessageImages, imageSrc } from "./chat-utils";
+
+function toolPresentation(name: string, args: Record<string, unknown>) {
+  const shortName = name.split("__").at(-1) ?? name;
+  const kind = /^(bash|shell|exec|exec_command|terminal)$/i.test(shortName)
+    ? "terminal"
+    : /^(read|read_file|read_text_file)$/i.test(shortName)
+      ? "read"
+      : /^(write|edit|write_file|edit_file|apply_patch)$/i.test(shortName)
+        ? "edit"
+        : /search|grep|glob|find/i.test(shortName)
+          ? "search"
+          : /browser|navigate|fetch|web/i.test(shortName)
+            ? "web"
+            : "tool";
+  const labels: Record<string, string> = {
+    bash: globalI18n._("Run command"),
+    exec_command: globalI18n._("Run command"),
+    shell: globalI18n._("Run command"),
+    read: globalI18n._("Read file"),
+    read_file: globalI18n._("Read file"),
+    write: globalI18n._("Write file"),
+    write_file: globalI18n._("Write file"),
+    edit: globalI18n._("Edit file"),
+    edit_file: globalI18n._("Edit file"),
+    apply_patch: globalI18n._("Apply patch"),
+    grep: globalI18n._("Search content"),
+    glob: globalI18n._("Find files"),
+    ls: globalI18n._("List files"),
+    codemode: globalI18n._("Run code"),
+  };
+  const keys =
+    kind === "terminal"
+      ? ["command", "cmd"]
+      : kind === "read" || kind === "edit"
+        ? ["path", "file_path", "filePath"]
+        : kind === "search"
+          ? ["query", "pattern", "q", "path"]
+          : ["description", "path", "url", "query"];
+  const value = keys.map((k) => args[k]).find((v) => typeof v === "string" && v.trim());
+  return {
+    kind,
+    label:
+      labels[shortName.toLowerCase()] ??
+      shortName.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase()),
+    summary: typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 240) : "",
+  };
+}
 
 const ZoomableLightbox = lazy(() => import("./ZoomableLightbox"));
 const TOOL_ICONS: Record<string, typeof CodeIcon> = {

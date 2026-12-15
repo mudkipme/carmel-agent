@@ -1,40 +1,13 @@
 import { i18n } from "@lingui/core";
 import { apiRoutes, type ApiOperations, type ApiSchemas } from "@carmel-agent/shared/api";
 import type {
-  AgentConfigCommand,
-  AgentFileBatchCommand,
   AgentFileEntry,
-  AgentMcpServer,
-  AgentTaskCreateCommand,
-  AgentTaskPatchCommand,
-  CollaborationConnection,
-  CreateUserRequest,
-  EnvironmentCommand,
   GitChangeArea,
-  HomeMemoryInput,
-  HomeMemoryMode,
-  HomeMemoryPatch,
-  HomeMemorySearchInput,
-  ImPlatform,
-  IssueCreateCommand,
-  IssuePatchCommand,
-  IssueRunCommand,
-  KnowledgeReadInput,
-  KnowledgeSearchInput,
-  KnowledgeSettings,
-  KnowledgeSourceInput,
-  KnowledgeSourcePreviewRequest,
-  ModelRefCommand,
   OAuthLoginFlowState,
   PromptInput,
-  ProviderConfigCommand,
-  QuestionAnswer,
   Session,
-  SessionDraft,
-  SessionPatch,
+  SessionConnection,
   UserMessageEditOptions,
-  UserRole,
-  UserUpdateRequest,
 } from "@carmel-agent/shared";
 import { updateConnection } from "./update-connection.ts";
 
@@ -78,8 +51,10 @@ export async function apiError(
   response: Response,
   fallback = i18n._("Request failed: {status}", { status: response.status }),
 ) {
-  const body = await response.text().catch(() => "");
-  return new ApiError(readErrorMessage(body) || fallback, response.status);
+  return new ApiError(
+    readErrorMessage(await response.text().catch(() => "")) || fallback,
+    response.status,
+  );
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -91,9 +66,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return result;
 }
 
-type Operation = keyof ApiOperations;
+type Op = keyof ApiOperations;
 type Query = Record<string, string | number | boolean | readonly string[] | undefined>;
-type Fields<O extends Operation> = ([ApiOperations[O]["path"]] extends [never]
+type Fields<O extends Op> = ([ApiOperations[O]["path"]] extends [never]
   ? unknown
   : { path: ApiOperations[O]["path"] }) &
   ([ApiOperations[O]["query"]] extends [never]
@@ -102,7 +77,9 @@ type Fields<O extends Operation> = ([ApiOperations[O]["path"]] extends [never]
       ? { query?: ApiOperations[O]["query"] }
       : { query: ApiOperations[O]["query"] }) &
   ([ApiOperations[O]["body"]] extends [never] ? unknown : { body: ApiOperations[O]["body"] });
-type CallOptions<O extends Operation> = Fields<O> & Omit<RequestInit, "body" | "method">;
+type CallOptions<O extends Op> = Fields<O> & Omit<RequestInit, "body" | "method">;
+type Res<O extends Op> = Promise<ApiOperations[O]["response"]>;
+type Body<O extends Op> = ApiOperations[O]["body"];
 
 export function apiUrl(path: string, params: Record<string, string> = {}, query: Query = {}) {
   const url = path.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(params[name]!));
@@ -115,10 +92,10 @@ export function apiUrl(path: string, params: Record<string, string> = {}, query:
   return search.size ? `${url}?${search}` : url;
 }
 
-export function call<O extends Operation>(
+export function call<O extends Op>(
   operation: O,
   ...[options]: object extends Fields<O> ? [CallOptions<O>?] : [CallOptions<O>]
-): Promise<ApiOperations[O]["response"]> {
+): Res<O> {
   const { path, query, body, ...init } = (options ?? {}) as {
     path?: Record<string, string>;
     query?: Query;
@@ -131,6 +108,46 @@ export function call<O extends Operation>(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+
+const rawCall = call as (op: Op, options?: Record<string, unknown>) => Promise<unknown>;
+const op0 =
+  <O extends Op>(op: O, extra?: RequestInit) =>
+  (signal?: AbortSignal) =>
+    rawCall(op, { signal, ...extra }) as Res<O>;
+const opBody =
+  <O extends Op>(op: O) =>
+  (body: Body<O>) =>
+    rawCall(op, { body }) as Res<O>;
+const by1 =
+  <O extends Op>(op: O, k: string, extra?: RequestInit) =>
+  (v: string, signal?: AbortSignal) =>
+    rawCall(op, { path: { [k]: v }, signal, ...extra }) as Res<O>;
+const by1Body =
+  <O extends Op>(op: O, k: string) =>
+  (v: string, body: Body<O>, signal?: AbortSignal) =>
+    rawCall(op, { path: { [k]: v }, body, signal }) as Res<O>;
+const by1Field =
+  <O extends Op, F extends keyof Body<O>>(op: O, k: string, field: F) =>
+  (v: string, value: Body<O>[F]) =>
+    rawCall(op, { path: { [k]: v }, body: { [field]: value } }) as Res<O>;
+const by2 =
+  <O extends Op>(op: O, k1: string, k2: string) =>
+  (v1: string, v2: string, signal?: AbortSignal) =>
+    rawCall(op, { path: { [k1]: v1, [k2]: v2 }, signal }) as Res<O>;
+const by2Body =
+  <O extends Op>(op: O, k1: string, k2: string) =>
+  (v1: string, v2: string, body: Body<O>) =>
+    rawCall(op, { path: { [k1]: v1, [k2]: v2 }, body }) as Res<O>;
+const by2Field =
+  <O extends Op, F extends keyof Body<O>>(
+    op: O,
+    k1: string,
+    k2: string,
+    field: F,
+    extra?: RequestInit,
+  ) =>
+  (v1: string, v2: string, value: Body<O>[F]) =>
+    rawCall(op, { path: { [k1]: v1, [k2]: v2 }, body: { [field]: value }, ...extra }) as Res<O>;
 
 function uploadAgentFile(agentId: string, path: string, file: Blob, options: UploadOptions = {}) {
   return new Promise<AgentFileEntry>((resolve, reject) => {
@@ -181,104 +198,86 @@ function uploadAgentFile(agentId: string, path: string, file: Blob, options: Upl
   });
 }
 
+const inFlightConnections = new Map<string, Promise<SessionConnection>>();
+
+export function readSessionConnection(sessionId: string): Promise<SessionConnection> {
+  const existing = inFlightConnections.get(sessionId);
+  if (existing) return existing;
+  const pending = api.getSessionConnection(sessionId);
+  inFlightConnections.set(sessionId, pending);
+  const clear = () => {
+    if (inFlightConnections.get(sessionId) === pending) inFlightConnections.delete(sessionId);
+  };
+  pending.then(clear, clear);
+  return pending;
+}
+
 export const api = {
-  // Auth, users, models, providers, environments
-  bootstrap: () => call("getBootstrap"),
+  bootstrap: op0("getBootstrap"),
   login: (username: string, password: string) => call("login", { body: { username, password } }),
-  logout: () => call("logout"),
-  setupStatus: () => call("getAuthStatus"),
-  setup: (body: { username: string; password: string; email?: string; name?: string }) =>
-    call("setup", { body }),
-  listUsers: () => call("listUsers"),
-  createUser: (body: CreateUserRequest) => call("createUser", { body }),
-  updateUserRole: (id: string, role: UserRole) =>
-    call("updateUserRole", { path: { id }, body: { role } }),
-  resetUserPassword: (id: string, password: string) =>
-    call("resetUserPassword", { path: { id }, body: { password } }),
-  deleteUser: (id: string) => call("deleteUser", { path: { id } }),
+  logout: op0("logout"),
+  setupStatus: op0("getAuthStatus"),
+  setup: opBody("setup"),
+  listUsers: op0("listUsers"),
+  createUser: opBody("createUser"),
+  updateUserRole: by1Field("updateUserRole", "id", "role"),
+  resetUserPassword: by1Field("resetUserPassword", "id", "password"),
+  deleteUser: by1("deleteUser", "id"),
   updateAccount: (currentPassword: string, email: string, newPassword?: string) =>
     call("updateAccount", { body: { currentPassword, email, newPassword } }),
-  listApiKeys: () => call("listApiKeys"),
+  listApiKeys: op0("listApiKeys"),
   createApiKey: (name: string) => call("createApiKey", { body: { name } }),
-  deleteApiKey: (id: string) => call("deleteApiKey", { path: { id } }),
-  upsertUser: (id: string, body: UserUpdateRequest) =>
-    call("updateUserProfile", { path: { id }, body }),
-  upsertModelRef: (id: string, body: ModelRefCommand) =>
-    call("upsertModel", { path: { id }, body }),
-  deleteModelRef: (id: string) => call("deleteModel", { path: { id } }),
-  upsertProviderConfig: (id: string, body: ProviderConfigCommand) =>
-    call("upsertProviderConfig", { path: { id }, body }),
-  deleteProviderConfig: (id: string) => call("deleteProviderConfig", { path: { id } }),
+  deleteApiKey: by1("deleteApiKey", "id"),
+  upsertUser: by1Body("updateUserProfile", "id"),
+  upsertModelRef: by1Body("upsertModel", "id"),
+  deleteModelRef: by1("deleteModel", "id"),
+  upsertProviderConfig: by1Body("upsertProviderConfig", "id"),
+  deleteProviderConfig: by1("deleteProviderConfig", "id"),
   listProviderModels: (id: string, options: { refresh?: boolean } = {}) =>
     call("listProviderModels", { path: { id }, query: { refresh: options.refresh || undefined } }),
-  getOAuthProviders: () => call("listOAuthProviders"),
-  startProviderOAuthLogin: (id: string): Promise<OAuthLoginFlowState> =>
-    call("startProviderOAuth", { path: { id } }),
-  getOAuthLoginFlow: (id: string): Promise<OAuthLoginFlowState> =>
-    call("getOAuthFlow", { path: { id } }),
-  submitOAuthLoginFlowInput: (id: string, value: string): Promise<OAuthLoginFlowState> =>
-    call("submitOAuthInput", { path: { id }, body: { value } }),
-  listEnvironments: (signal?: AbortSignal) =>
-    call("listEnvironments", { signal, cache: "no-store" }),
-  createEnvironment: (body: EnvironmentCommand) => call("createEnvironment", { body }),
-  updateEnvironment: (id: string, body: EnvironmentCommand) =>
-    call("updateEnvironment", { path: { id }, body }),
-  deleteEnvironment: (id: string) => call("deleteEnvironment", { path: { id } }),
-  listEnvironmentSecrets: (environmentId: string) =>
-    call("listEnvironmentSecrets", { path: { environmentId } }),
+  getOAuthProviders: op0("listOAuthProviders"),
+  startProviderOAuthLogin: by1("startProviderOAuth", "id") as (
+    id: string,
+  ) => Promise<OAuthLoginFlowState>,
+  getOAuthLoginFlow: by1("getOAuthFlow", "id") as (id: string) => Promise<OAuthLoginFlowState>,
+  submitOAuthLoginFlowInput: by1Field("submitOAuthInput", "id", "value") as (
+    id: string,
+    value: string,
+  ) => Promise<OAuthLoginFlowState>,
+  listEnvironments: op0("listEnvironments", { cache: "no-store" }),
+  createEnvironment: opBody("createEnvironment"),
+  updateEnvironment: by1Body("updateEnvironment", "id"),
+  deleteEnvironment: by1("deleteEnvironment", "id"),
+  listEnvironmentSecrets: by1("listEnvironmentSecrets", "environmentId"),
   environmentWorkspaceDotEnvStatus: (environmentId: string, agent: string) =>
     call("getEnvironmentWorkspaceDotEnvStatus", { path: { environmentId }, query: { agent } }),
   importEnvironmentWorkspaceDotEnv: (environmentId: string, agent: string) =>
     call("importEnvironmentWorkspaceDotEnv", { path: { environmentId }, query: { agent } }),
-  writeEnvironmentSecret: (environmentId: string, name: string, value: string) =>
-    call("writeEnvironmentSecret", { path: { environmentId, name }, body: { value } }),
-  deleteEnvironmentSecret: (environmentId: string, name: string) =>
-    call("deleteEnvironmentSecret", { path: { environmentId, name } }),
+  writeEnvironmentSecret: by2Field("writeEnvironmentSecret", "environmentId", "name", "value"),
+  deleteEnvironmentSecret: by2("deleteEnvironmentSecret", "environmentId", "name"),
 
-  // Agents, collaborations, IM, files, git, tasks, knowledge
-  getCollaborators: (agentId: string, signal?: AbortSignal) =>
-    call("getCollaborators", { path: { agentId }, signal }),
-  getCollaborations: (agentId: string, signal?: AbortSignal) =>
-    call("getCollaborations", { path: { agentId }, signal }),
-  cancelCollaboration: (agentId: string, id: string) =>
-    call("cancelCollaboration", { path: { agentId, id } }),
-  getCollaborationConnections: (agentId: string) =>
-    call("getCollaborationConnections", { path: { agentId } }),
-  saveCollaborationConnection: (agentId: string, body: CollaborationConnection) =>
-    call("saveCollaborationConnection", { path: { agentId }, body }),
-  listImIntegrations: (agentId: string, signal?: AbortSignal) =>
-    call("listImIntegrations", { path: { agentId }, signal }),
-  listImSetups: (agentId: string, signal?: AbortSignal) =>
-    call("listImSetups", { path: { agentId }, signal }),
-  listImDeliveries: (agentId: string, signal?: AbortSignal) =>
-    call("listImDeliveries", { path: { agentId }, signal }),
-  connectIm: (
-    agentId: string,
-    body: { platform: ImPlatform; token?: string; appId?: string; appSecret?: string },
-  ) => call("connectIm", { path: { agentId }, body }),
-  beginImQr: (agentId: string, platform: "feishu" | "lark") =>
-    call("beginImQr", { path: { agentId }, body: { platform } }),
-  cancelImSetup: (agentId: string, setupId: string) =>
-    call("cancelImSetup", { path: { agentId, setupId } }),
-  updateIm: (
-    agentId: string,
-    integrationId: string,
-    body: { enabled?: boolean; proactive?: boolean; notificationDefault?: boolean },
-  ) => call("updateIm", { path: { agentId, integrationId }, body }),
-  disconnectIm: (agentId: string, integrationId: string) =>
-    call("disconnectIm", { path: { agentId, integrationId } }),
-  browserStatus: (id: string, signal?: AbortSignal) =>
-    call("getAgentBrowserStatus", { path: { id }, signal }),
-  upsertAgent: (id: string, body: AgentConfigCommand) =>
-    call("upsertAgent", { path: { id }, body }),
-  getAgentSettings: (id: string) => call("getAgentSettings", { path: { id } }),
-  deleteAgent: (id: string) => call("deleteAgent", { path: { id } }),
-  testAgentMcpServer: (id: string, body: AgentMcpServer) =>
-    call("testAgentMcpServer", { path: { id }, body }),
-  getAgentCommands: (id: string) => call("getAgentCommands", { path: { id } }),
+  getCollaborators: by1("getCollaborators", "agentId"),
+  getCollaborations: by1("getCollaborations", "agentId"),
+  cancelCollaboration: by2("cancelCollaboration", "agentId", "id"),
+  getCollaborationConnections: by1("getCollaborationConnections", "agentId"),
+  saveCollaborationConnection: by1Body("saveCollaborationConnection", "agentId"),
+  listImIntegrations: by1("listImIntegrations", "agentId"),
+  listImSetups: by1("listImSetups", "agentId"),
+  listImDeliveries: by1("listImDeliveries", "agentId"),
+  connectIm: by1Body("connectIm", "agentId"),
+  beginImQr: by1Field("beginImQr", "agentId", "platform"),
+  cancelImSetup: by2("cancelImSetup", "agentId", "setupId"),
+  updateIm: by2Body("updateIm", "agentId", "integrationId"),
+  disconnectIm: by2("disconnectIm", "agentId", "integrationId"),
+  browserStatus: by1("getAgentBrowserStatus", "id"),
+  upsertAgent: by1Body("upsertAgent", "id"),
+  getAgentSettings: by1("getAgentSettings", "id"),
+  deleteAgent: by1("deleteAgent", "id"),
+  testAgentMcpServer: by1Body("testAgentMcpServer", "id"),
+  getAgentCommands: by1("getAgentCommands", "id"),
   listAgentFiles: (id: string, path = "", showHidden = false) =>
     call("listAgentFiles", { path: { id }, query: { path, showHidden } }),
-  getAgentGitStatus: (id: string) => call("getAgentGitStatus", { path: { id } }),
+  getAgentGitStatus: by1("getAgentGitStatus", "id"),
   getAgentGitDiff: (
     id: string,
     change: { path: string; area: GitChangeArea; originalPath?: string },
@@ -298,95 +297,58 @@ export const api = {
   getAgentFileDownloadUrl: (id: string, paths: string[]) =>
     apiUrl(apiRoutes.downloadAgentFiles.path, { id }, { path: paths }),
   uploadAgentFile,
-  batchAgentFiles: (id: string, body: AgentFileBatchCommand) =>
-    call("batchAgentFileOperation", { path: { id }, body }),
+  batchAgentFiles: by1Body("batchAgentFileOperation", "id"),
   saveAgentFile: (id: string, path: string, content: string) =>
     call("putAgentFileContent", { path: { id }, body: { path, content } }),
   createAgentFileEntry: (id: string, path: string, type: AgentFileEntry["type"]) =>
     call("createAgentFile", { path: { id }, body: { path, type } }),
   renameAgentFileEntry: (id: string, path: string, newPath: string) =>
     call("renameAgentFile", { path: { id }, body: { path, newPath } }),
-  listAgentTasks: (agentId: string, signal?: AbortSignal) =>
-    call("listAgentTasks", { path: { agentId }, signal }),
-  createAgentTask: (agentId: string, body: AgentTaskCreateCommand) =>
-    call("createAgentTask", { path: { agentId }, body }),
-  updateAgentTask: (agentId: string, taskId: string, body: AgentTaskPatchCommand) =>
-    call("updateAgentTask", { path: { agentId, taskId }, body }),
-  deleteAgentTask: (agentId: string, taskId: string) =>
-    call("deleteAgentTask", { path: { agentId, taskId } }),
-  runAgentTaskNow: (agentId: string, taskId: string) =>
-    call("runAgentTask", { path: { agentId, taskId } }),
-  listAgentTaskRuns: (agentId: string, taskId: string, signal?: AbortSignal) =>
-    call("listAgentTaskRuns", { path: { agentId, taskId }, signal }),
-  knowledge: (agentId: string, signal?: AbortSignal) =>
-    call("getKnowledge", { path: { agentId }, signal }),
-  knowledgeSettings: (agentId: string, signal?: AbortSignal) =>
-    call("getKnowledgeSettings", { path: { agentId }, signal }),
-  saveKnowledgeSettings: (agentId: string, body: KnowledgeSettings) =>
-    call("saveKnowledgeSettings", { path: { agentId }, body }),
-  addKnowledgeSource: (agentId: string, body: KnowledgeSourceInput) =>
-    call("addKnowledgeSource", { path: { agentId }, body }),
-  previewKnowledgeSource: (agentId: string, body: KnowledgeSourcePreviewRequest) =>
-    call("previewKnowledgeSource", { path: { agentId }, body }),
-  deleteKnowledgeSource: (agentId: string, sourceId: string) =>
-    call("disconnectKnowledgeSource", { path: { agentId, sourceId } }),
-  searchKnowledge: (agentId: string, body: KnowledgeSearchInput, signal?: AbortSignal) =>
-    call("searchKnowledge", { path: { agentId }, body, signal }),
-  readKnowledge: (agentId: string, body: KnowledgeReadInput, signal?: AbortSignal) =>
-    call("readKnowledge", { path: { agentId }, body, signal }),
+  listAgentTasks: by1("listAgentTasks", "agentId"),
+  createAgentTask: by1Body("createAgentTask", "agentId"),
+  updateAgentTask: by2Body("updateAgentTask", "agentId", "taskId"),
+  deleteAgentTask: by2("deleteAgentTask", "agentId", "taskId"),
+  runAgentTaskNow: by2("runAgentTask", "agentId", "taskId"),
+  listAgentTaskRuns: by2("listAgentTaskRuns", "agentId", "taskId"),
+  knowledge: by1("getKnowledge", "agentId"),
+  knowledgeSettings: by1("getKnowledgeSettings", "agentId"),
+  saveKnowledgeSettings: by1Body("saveKnowledgeSettings", "agentId"),
+  addKnowledgeSource: by1Body("addKnowledgeSource", "agentId"),
+  previewKnowledgeSource: by1Body("previewKnowledgeSource", "agentId"),
+  deleteKnowledgeSource: by2("disconnectKnowledgeSource", "agentId", "sourceId"),
+  searchKnowledge: by1Body("searchKnowledge", "agentId"),
+  readKnowledge: by1Body("readKnowledge", "agentId"),
   refreshKnowledge: (agentId: string, embed = false, allowDownloads = false, deep = false) =>
     call("refreshKnowledge", { path: { agentId }, body: { embed, allowDownloads, deep } }),
 
-  // User requests, issues, subtasks, home, memory, sessions
-  answerQuestion: (id: string, requestId: string, body: QuestionAnswer) =>
-    call("answerUserQuestion", { path: { id, requestId }, body }),
-  provideRequestedSecret: (id: string, requestId: string, value: string) =>
-    call("provideRequestedSecret", { path: { id, requestId }, body: { value }, cache: "no-store" }),
-  useRequestedSecret: (id: string, requestId: string) =>
-    call("useRequestedSecret", { path: { id, requestId } }),
-  cancelUserRequest: (id: string, requestId: string) =>
-    call("cancelUserRequest", { path: { id, requestId } }),
-  listSessionSecrets: (id: string) =>
-    call("listSessionSecrets", { path: { id }, cache: "no-store" }),
-  promoteSessionSecret: (id: string, secretId: string) =>
-    call("promoteSessionSecret", { path: { id, secretId } }),
-  demoteEnvironmentSecret: (id: string, secretId: string) =>
-    call("demoteEnvironmentSecret", { path: { id, secretId } }),
-  revokeSessionSecret: (id: string, secretId: string) =>
-    call("revokeSessionSecret", { path: { id, secretId } }),
+  answerQuestion: by2Body("answerUserQuestion", "id", "requestId"),
+  provideRequestedSecret: by2Field("provideRequestedSecret", "id", "requestId", "value", {
+    cache: "no-store",
+  }),
+  useRequestedSecret: by2("useRequestedSecret", "id", "requestId"),
+  cancelUserRequest: by2("cancelUserRequest", "id", "requestId"),
+  listSessionSecrets: by1("listSessionSecrets", "id", { cache: "no-store" }),
+  promoteSessionSecret: by2("promoteSessionSecret", "id", "secretId"),
+  demoteEnvironmentSecret: by2("demoteEnvironmentSecret", "id", "secretId"),
+  revokeSessionSecret: by2("revokeSessionSecret", "id", "secretId"),
   searchSessions: (q: string, signal?: AbortSignal) =>
     call("searchSessions", { query: { q }, signal, cache: "no-store" }),
-  listSessions: (signal?: AbortSignal) => call("listSessions", { signal }),
-  runIssue: (agentId: string, issueId: string, body: IssueRunCommand) =>
-    call("runIssue", { path: { agentId, issueId }, body }),
-  addIssueNote: (agentId: string, issueId: string, body: string) =>
-    call("addIssueNote", { path: { agentId, issueId }, body: { body } }),
-  sendIssueUpdate: (agentId: string, issueId: string, body: string) =>
-    call("sendIssueUpdate", { path: { agentId, issueId }, body: { body } }),
-  removeIssueFromQueue: (agentId: string, issueId: string) =>
-    call("removeIssueFromQueue", { path: { agentId, issueId } }),
-  moveQueuedIssue: (agentId: string, issueId: string, direction: "up" | "down") =>
-    call("moveQueuedIssue", { path: { agentId, issueId }, body: { direction } }),
-  acceptIssue: (agentId: string, issueId: string) =>
-    call("acceptIssue", { path: { agentId, issueId } }),
-  reopenIssue: (agentId: string, issueId: string) =>
-    call("reopenIssue", { path: { agentId, issueId } }),
-  listIssues: (agentId: string, signal?: AbortSignal) =>
-    call("listIssues", { path: { agentId }, signal }),
-  getIssue: (agentId: string, issueId: string, signal?: AbortSignal) =>
-    call("getIssue", { path: { agentId, issueId }, signal }),
-  createIssue: (agentId: string, body: IssueCreateCommand) =>
-    call("createIssue", { path: { agentId }, body }),
-  updateIssue: (agentId: string, issueId: string, body: IssuePatchCommand) =>
-    call("updateIssue", { path: { agentId, issueId }, body }),
-  interruptIssue: (agentId: string, issueId: string) =>
-    call("interruptIssue", { path: { agentId, issueId } }),
-  cancelIssue: (agentId: string, issueId: string) =>
-    call("cancelIssue", { path: { agentId, issueId } }),
-  deleteIssue: (agentId: string, issueId: string) =>
-    call("deleteIssue", { path: { agentId, issueId } }),
-  sessionSubtasks: (id: string, signal?: AbortSignal) =>
-    call("getSessionHelpers", { path: { id }, signal }),
+  listSessions: op0("listSessions"),
+  runIssue: by2Body("runIssue", "agentId", "issueId"),
+  addIssueNote: by2Field("addIssueNote", "agentId", "issueId", "body"),
+  sendIssueUpdate: by2Field("sendIssueUpdate", "agentId", "issueId", "body"),
+  removeIssueFromQueue: by2("removeIssueFromQueue", "agentId", "issueId"),
+  moveQueuedIssue: by2Field("moveQueuedIssue", "agentId", "issueId", "direction"),
+  acceptIssue: by2("acceptIssue", "agentId", "issueId"),
+  reopenIssue: by2("reopenIssue", "agentId", "issueId"),
+  listIssues: by1("listIssues", "agentId"),
+  getIssue: by2("getIssue", "agentId", "issueId"),
+  createIssue: by1Body("createIssue", "agentId"),
+  updateIssue: by2Body("updateIssue", "agentId", "issueId"),
+  interruptIssue: by2("interruptIssue", "agentId", "issueId"),
+  cancelIssue: by2("cancelIssue", "agentId", "issueId"),
+  deleteIssue: by2("deleteIssue", "agentId", "issueId"),
+  sessionSubtasks: by1("getSessionHelpers", "id"),
   getSubtask: (id: string, helperId: number, before?: string, signal?: AbortSignal) =>
     call("getSessionHelper", {
       path: { id, helperId: String(helperId) },
@@ -395,66 +357,51 @@ export const api = {
     }),
   stopSubtask: (id: string, helperId: number) =>
     call("stopSessionHelper", { path: { id, helperId: String(helperId) } }),
-  resumeSubtasks: (id: string) => call("resumeSessionHelpers", { path: { id } }),
-  homeSummaries: (signal?: AbortSignal) => call("listHomeSummaries", { signal }),
-  readHome: (agentId: string, readAt: number) =>
-    call("readAgentHome", { path: { agentId }, body: { readAt } }),
-  resumeHome: (agentId: string) => call("resumeAgentHome", { path: { agentId } }),
-  homeStatus: (agentId: string, signal?: AbortSignal) =>
-    call("getAgentHome", { path: { agentId }, signal }),
-  dismissHomeError: (agentId: string, eventId: string) =>
-    call("dismissAgentHomeError", { path: { agentId, eventId } }),
-  stopHome: (agentId: string) => call("stopAgentHome", { path: { agentId } }),
-  ensureHome: (agentId: string) => call("ensureAgentHome", { path: { agentId } }),
-  resetHome: (agentId: string) => call("resetAgentHome", { path: { agentId } }),
-  clearHome: (agentId: string) => call("clearAgentHome", { path: { agentId } }),
+  resumeSubtasks: by1("resumeSessionHelpers", "id"),
+  homeSummaries: op0("listHomeSummaries"),
+  readHome: by1Field("readAgentHome", "agentId", "readAt"),
+  resumeHome: by1("resumeAgentHome", "agentId"),
+  homeStatus: by1("getAgentHome", "agentId"),
+  dismissHomeError: by2("dismissAgentHomeError", "agentId", "eventId"),
+  stopHome: by1("stopAgentHome", "agentId"),
+  ensureHome: by1("ensureAgentHome", "agentId"),
+  resetHome: by1("resetAgentHome", "agentId"),
+  clearHome: by1("clearAgentHome", "agentId"),
   homeMemory: (agentId: string, q = "", offset = 0, signal?: AbortSignal) =>
     call("getHomeMemory", { path: { agentId }, query: { q, offset }, signal }),
-  setHomeMemoryMode: (agentId: string, mode: HomeMemoryMode) =>
-    call("setHomeMemorySettings", { path: { agentId }, body: { mode } }),
-  setHomeMemoryRetrieval: (agentId: string, retrieval: KnowledgeSettings) =>
-    call("setHomeMemorySettings", { path: { agentId }, body: { retrieval } }),
-  searchHomeMemory: (agentId: string, body: HomeMemorySearchInput, signal?: AbortSignal) =>
-    call("searchHomeMemory", { path: { agentId }, body, signal }),
+  setHomeMemoryMode: by1Field("setHomeMemorySettings", "agentId", "mode"),
+  setHomeMemoryRetrieval: by1Field("setHomeMemorySettings", "agentId", "retrieval"),
+  searchHomeMemory: by1Body("searchHomeMemory", "agentId"),
   refreshHomeMemory: (agentId: string, embed = false, allowDownloads = false, deep = false) =>
     call("refreshHomeMemoryIndex", { path: { agentId }, body: { embed, allowDownloads, deep } }),
   tidyHomeMemory: (agentId: string, dream = false) =>
     call("tidyHomeMemory", { path: { agentId }, body: { dream } }),
-  undoHomeMemoryUpkeep: (agentId: string) => call("undoHomeMemoryUpkeep", { path: { agentId } }),
-  saveHomeMemory: (agentId: string, body: HomeMemoryInput) =>
-    call("createHomeMemory", { path: { agentId }, body }),
-  editHomeMemory: (agentId: string, id: string, body: HomeMemoryPatch) =>
-    call("editHomeMemory", { path: { agentId, id }, body }),
+  undoHomeMemoryUpkeep: by1("undoHomeMemoryUpkeep", "agentId"),
+  saveHomeMemory: by1Body("createHomeMemory", "agentId"),
+  editHomeMemory: by2Body("editHomeMemory", "agentId", "id"),
   forgetHomeMemory: (agentId: string, id: string, revision: number, preventLearning = true) =>
     call("forgetHomeMemory", { path: { agentId, id }, query: { revision, preventLearning } }),
-  clearHomeMemory: (agentId: string) => call("clearHomeMemory", { path: { agentId } }),
-  homeMemoryHistory: (agentId: string, id: string) =>
-    call("getHomeMemoryHistory", { path: { agentId, id } }),
+  clearHomeMemory: by1("clearHomeMemory", "agentId"),
+  homeMemoryHistory: by2("getHomeMemoryHistory", "agentId", "id"),
   restoreHomeMemory: (agentId: string, id: string, revision: number, expectedRevision: number) =>
     call("restoreHomeMemory", { path: { agentId, id }, body: { revision, expectedRevision } }),
   getSessionHistory: (id: string, before: string, around?: string) =>
     call("readSessionHistory", { path: { id }, query: { before, around } }),
-  createSession: (body: SessionDraft & { title?: string }) => call("createSession", { body }),
-  importOpenWebuiSessions: (body: SessionDraft & { source: unknown }) =>
-    call("importOpenWebUISessions", { body }),
-  getSessionConnection: (id: string, signal?: AbortSignal) =>
-    call("getSessionConnection", { path: { id }, signal }),
-  listActiveSessions: (id: string, signal?: AbortSignal) =>
-    call("listActiveSessions", { path: { id }, signal }),
-  abortAgentRun: (runId: string) => call("abortAgentRun", { path: { runId } }),
+  createSession: opBody("createSession"),
+  importOpenWebuiSessions: opBody("importOpenWebUISessions"),
+  getSessionConnection: by1("getSessionConnection", "id"),
+  listActiveSessions: by1("listActiveSessions", "id"),
+  abortAgentRun: by1("abortAgentRun", "runId"),
   queueSessionInput: (
     id: string,
     promptInput: PromptInput,
     mode: "steer" | "followUp" = "followUp",
   ) => call("queueSessionInput", { path: { id }, body: { promptInput, mode } }),
-  cancelQueuedSessionInput: (id: string, itemId: string) =>
-    call("cancelQueuedSessionInput", { path: { id, itemId } }),
-  promoteQueuedSessionInput: (id: string, itemId: string) =>
-    call("promoteQueuedSessionInput", { path: { id, itemId } }),
-  moveQueuedSessionInput: (id: string, itemId: string, direction: "up" | "down") =>
-    call("moveQueuedSessionInput", { path: { id, itemId }, body: { direction } }),
-  updateSession: (id: string, body: SessionPatch) => call("patchSession", { path: { id }, body }),
-  abortSession: (id: string) => call("abortSession", { path: { id } }),
+  cancelQueuedSessionInput: by2("cancelQueuedSessionInput", "id", "itemId"),
+  promoteQueuedSessionInput: by2("promoteQueuedSessionInput", "id", "itemId"),
+  moveQueuedSessionInput: by2Field("moveQueuedSessionInput", "id", "itemId", "direction"),
+  updateSession: by1Body("patchSession", "id"),
+  abortSession: by1("abortSession", "id"),
   truncateSessionMessages: (
     id: string,
     entryId: string,
@@ -466,13 +413,11 @@ export const api = {
     content: string,
     options?: EditSessionMessageOptions,
   ) => call("editSessionMessage", { path: { id, entryId }, body: { content, ...options } }),
-  forkSession: (id: string, entryId: string) =>
-    call("forkSession", { path: { id }, body: { entryId } }),
-  listArchivedSessions: (agentId: string) => call("listArchivedSessions", { path: { agentId } }),
-  deleteSession: (id: string) => call("deleteSession", { path: { id } }),
-  getSessionShare: (id: string) => call("getSessionShare", { path: { id } }),
-  shareSession: (id: string) => call("shareSession", { path: { id } }),
-  unshareSession: (id: string) => call("unshareSession", { path: { id } }),
-  getSharedConversation: (token: string, signal?: AbortSignal) =>
-    call("getSharedConversation", { path: { token }, signal }),
+  forkSession: by1Field("forkSession", "id", "entryId"),
+  listArchivedSessions: by1("listArchivedSessions", "agentId"),
+  deleteSession: by1("deleteSession", "id"),
+  getSessionShare: by1("getSessionShare", "id"),
+  shareSession: by1("shareSession", "id"),
+  unshareSession: by1("unshareSession", "id"),
+  getSharedConversation: by1("getSharedConversation", "token"),
 };

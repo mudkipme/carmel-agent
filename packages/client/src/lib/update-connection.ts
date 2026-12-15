@@ -52,7 +52,6 @@ export class UpdateConnection {
     this.invalidate(topics);
   }
 
-  /** Passively observe invalidations without retaining the socket connection. */
   observeInvalidations(listener: (topics: readonly StateTopic[]) => void) {
     this.invalidationObservers.add(listener);
     return () => {
@@ -66,12 +65,6 @@ export class UpdateConnection {
       const id = String(++this.nextId);
       let controller: ReadableStreamDefaultController<AgentRunEventEnvelope>;
       let settled = false;
-      const body = new ReadableStream<AgentRunEventEnvelope>({
-        start(value) {
-          controller = value;
-        },
-        cancel: () => cleanup(),
-      });
       const cleanup = () => {
         if (!this.readers.delete(id)) return;
         signal.removeEventListener("abort", abort);
@@ -83,17 +76,21 @@ export class UpdateConnection {
         controller.error(signal.reason);
         cleanup();
       };
+      const body = new ReadableStream<AgentRunEventEnvelope>({
+        start(c) {
+          controller = c;
+        },
+        cancel: cleanup,
+      });
       const release = this.retain();
       const reader: RunReader = {
         request: { type: "watch_run", id, runId, after },
         open: (status) => {
           settled = true;
-          if (status === 200) resolve({ status, events: body });
-          else {
-            controller.close();
-            resolve({ status });
-            cleanup();
-          }
+          if (status === 200) return resolve({ status, events: body });
+          controller.close();
+          resolve({ status });
+          cleanup();
         },
         enqueue: (message) => controller.enqueue(message.envelope),
         close: () => {
@@ -117,8 +114,7 @@ export class UpdateConnection {
     this.references++;
     if (!this.socket && !this.retry) this.connect();
     return () => {
-      this.references--;
-      if (this.references) return;
+      if (--this.references) return;
       clearTimeout(this.retry);
       this.retry = undefined;
       const socket = this.socket;
@@ -137,8 +133,7 @@ export class UpdateConnection {
     try {
       socket = this.createSocket();
     } catch {
-      this.scheduleReconnect();
-      return;
+      return this.scheduleReconnect();
     }
     this.socket = socket;
     socket.onmessage = (event) => {
@@ -181,9 +176,8 @@ export class UpdateConnection {
   private invalidate(topics: readonly StateTopic[]) {
     if (topics.includes("workspace")) topics = stateTopics;
     for (const observer of this.invalidationObservers) observer(topics);
-    for (const [listener, watched] of this.listeners) {
-      if (watched.some((topic) => topics.includes(topic))) listener();
-    }
+    for (const [listener, watched] of this.listeners)
+      if (watched.some((t) => topics.includes(t))) listener();
   }
 
   private scheduleReconnect() {
@@ -197,6 +191,5 @@ export class UpdateConnection {
 }
 
 export const updateConnection = new UpdateConnection();
-
 export const openRunEventStream = (runId: string, after: number, signal: AbortSignal) =>
   updateConnection.openRunStream(runId, after, signal);

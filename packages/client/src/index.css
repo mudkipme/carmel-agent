@@ -37,62 +37,29 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --color-faint: var(--faint-foreground);
-  --color-link: var(--link);
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
   --font-sans: var(--font-interface);
   --font-mono: var(--font-monospace);
 }
 
-/* --------------------------------------------------------------------------
-   Dynamic color, after Obsidian's Minimal theme.
-
-   Almost every surface, border and text shade is derived from two HSL triples:
-   a neutral base and a muted accent. Retune the six knobs below and the whole
-   interface follows.
-
-     Hue        0-360   0 red, 120 green, 240 blue
-     Saturation 0-100%  0% is fully desaturated
-     Lightness  0-100%  0% black, 100% white
-
-   The derived ramps keep Minimal's naming so they stay easy to compare against
-   the upstream theme:
-
-     bg1..bg3  backgrounds (bg3 is a translucent hover wash)
-     ui1..ui3  borders: rest, hover, focus
-     tx1..tx4  text: normal, muted, faint, code
-     ax0..ax3  accent: solid, link, link-hover, interactive
-   -------------------------------------------------------------------------- */
-
 :root {
   --base-h: 0;
   --base-s: 0%;
   --base-l: 96%;
-
   --accent-h: 201;
   --accent-s: 17%;
   --accent-l: 50%;
-
   --radius: 0.625rem;
-
   --font-interface:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, sans-serif;
   --font-monospace:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
-
-  /* Minimal's metrics: a compact chrome around a comfortable reading column. */
   --line-height: 1.5;
-  /* Minimal's reading measure is 40rem. The chat column runs wider because it
-     also carries code blocks, diffs and tool output. */
   --line-width: 52rem;
   --header-height: 44px;
-  --input-height: 32px;
   --font-ui-smaller: 11px;
-
   --app-height: 100dvh;
-
-  /* The document is served with viewport-fit=cover and installs as a
-     standalone PWA, so every edge of the shell has to inset itself. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -103,19 +70,13 @@
   overflow-anchor: auto;
 }
 
-/* The keyboard covers the home indicator, so its inset would only push the
-   composer up into a blank gap. See lib/viewport.ts. */
 :root[data-keyboard-open] {
   --safe-bottom: 0px;
 }
 
-/* Touch pointers need room. Minimal grows its own chrome on phones the same
-   way; this keeps controls at or above the 40px the platform guidelines ask
-   for without changing anything on a mouse-driven desktop. */
 @media (pointer: coarse) {
   :root {
     --header-height: 52px;
-    --input-height: 40px;
   }
 
   [data-slot="button"][data-size="icon"],
@@ -147,9 +108,6 @@
   }
 }
 
-/* A phone in landscape has under 400px of height. Left alone, the header plus a
-   five-line composer leave about 100px for the transcript, so both give ground.
-   Declared after the coarse block so it wins on source order. */
 @media (max-height: 500px) {
   :root {
     --header-height: 44px;
@@ -175,12 +133,9 @@
   --tx3: hsl(var(--base-h), calc(var(--base-s) - 10%), calc(var(--base-l) - 25%));
   --tx4: hsl(var(--base-h), calc(var(--base-s) - 10%), calc(var(--base-l) - 60%));
 
-  /* ax0 is a darkened step Minimal has no need for: it backs filled buttons,
-     where white label text has to stay legible. */
   --ax0: hsl(var(--accent-h), calc(var(--accent-s) + 4%), calc(var(--accent-l) - 12%));
   --ax1: hsl(var(--accent-h), calc(var(--accent-s) + 8%), calc(var(--accent-l) - 8%));
   --ax2: hsl(var(--accent-h), calc(var(--accent-s) + 8%), calc(var(--accent-l) - 16%));
-  --ax3: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) + 6%));
 
   --hl1: hsla(var(--accent-h), 50%, calc(var(--base-l) - 20%), 0.3);
   --sp1: hsl(var(--base-h), var(--base-s), 100%);
@@ -215,7 +170,6 @@
   --ax0: hsl(var(--accent-h), calc(var(--accent-s) + 4%), calc(var(--accent-l) + 4%));
   --ax1: hsl(var(--accent-h), calc(var(--accent-s) + 8%), calc(var(--accent-l) + 8%));
   --ax2: hsl(var(--accent-h), calc(var(--accent-s) + 8%), calc(var(--accent-l) + 16%));
-  --ax3: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) - 5%));
 
   --hl1: hsla(var(--accent-h), 50%, 40%, 0.3);
   --sp1: hsl(var(--base-h), var(--base-s), 100%);
@@ -400,11 +354,6 @@
   }
 }
 
-/* Grid and flex items default to `min-width: auto`, so a single intrinsically
-   wide child sizes the whole track and the panel scrolls sideways: an unbroken
-   email address in the user list, a `field-sizing: content` textarea in the
-   agent dialog. Every stack on these surfaces is a single column that should
-   shrink and let its content truncate instead. */
 [data-slot="dialog-content"] :is(.grid, .flex) > *,
 [data-settings-content] :is(.grid, .flex) > * {
   min-width: 0;
@@ -422,14 +371,6 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-
-/* --------------------------------------------------------------------------
-   Markdown, on Minimal's type scale.
-
-   Minimal deliberately refuses a dramatic heading ramp — h1 is only 1.125em and
-   h3 matches body copy exactly. Hierarchy comes from weight and the space above
-   a heading, not from size.
-   -------------------------------------------------------------------------- */
 
 .mermaid-diagram {
   --pele-bg: var(--background);
@@ -584,10 +525,6 @@
     border-top: 1px solid var(--ui1);
   }
 }
-
-/* --------------------------------------------------------------------------
-   Syntax highlighting, drawn from Minimal's eight accent colours.
-   -------------------------------------------------------------------------- */
 
 :root,
 .dark {

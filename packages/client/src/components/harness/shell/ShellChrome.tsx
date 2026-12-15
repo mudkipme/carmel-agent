@@ -53,7 +53,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { useElementWidth } from "@/hooks/use-element-width";
+import { useElementWidth } from "@/hooks/use-ui-helpers";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";

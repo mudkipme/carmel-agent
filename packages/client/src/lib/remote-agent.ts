@@ -39,6 +39,8 @@ import { openRunEventStream } from "./update-connection.ts";
 
 export type { AgentConnection, AgentSnapshot, ContextPressure, PromptOutcome };
 
+class FatalStreamError extends Error {}
+
 export class RemoteAgent {
   private storeListeners = new Set<() => void>();
   private state: TranscriptState;
@@ -50,10 +52,6 @@ export class RemoteAgent {
   private lastSequence = 0;
   private runFinished = false;
   private detachRequested = false;
-  /**
-   * A stop can arrive while admission is still in flight. The id comes back
-   * before the model is called, and this is sent as soon as that id exists.
-   */
   private stopRequested = false;
   private connectionRefresh = 0;
   private refreshWhenIdle = false;
@@ -81,18 +79,15 @@ export class RemoteAgent {
     this.snapshotValue = buildAgentSnapshot(this.state, this.isStreaming, this.reconnectError);
   }
 
-  /** Subscribe to any observable state change (for React's useSyncExternalStore). */
   subscribeStore(onChange: () => void) {
     this.storeListeners.add(onChange);
     return () => this.storeListeners.delete(onChange);
   }
 
-  /** Current immutable snapshot; its identity changes only when state changes. */
-  getSnapshot(): AgentSnapshot {
+  getSnapshot() {
     return this.snapshotValue;
   }
 
-  /** Replace the message list (e.g. an optimistic edit/retry) and notify subscribers. */
   setMessages(messages: AgentMessage[], messageEntryIds: string[] = []) {
     this.state.messages = [...messages];
     for (const message of messages)
@@ -102,8 +97,7 @@ export class RemoteAgent {
     this.notify();
   }
 
-  /** Entry ids aligned with the snapshot's messages, for optimistic rollback. */
-  getMessageEntryIds(): string[] {
+  getMessageEntryIds() {
     return [...this.state.messageEntryIds];
   }
 
@@ -138,29 +132,22 @@ export class RemoteAgent {
       }
       return;
     }
-    const runId = this.runId;
-    if (!runId) {
-      // The admission response is the run id, and it comes back before the
-      // model is called. Remember the stop so it is sent the moment that id
-      // exists; the server then cancels the run before thinking starts.
-      if (this.abortController) {
-        this.stopRequested = true;
-        return;
-      }
-      if (!this.state.hasPendingWork) return;
-      const controller = this.beginRun();
-      try {
-        await api.abortSession(this.config.sessionId);
-        await this.syncAndWatch(controller.signal, { remember: false });
-        await this.notifyRunComplete();
-      } catch (error) {
-        this.fail(error);
-      } finally {
-        this.finishObservation();
-      }
+    if (this.runId) return this.requestAbort(this.runId);
+    if (this.abortController) {
+      this.stopRequested = true;
       return;
     }
-    await this.requestAbort(runId);
+    if (!this.state.hasPendingWork) return;
+    const controller = this.beginRun();
+    try {
+      await api.abortSession(this.config.sessionId);
+      await this.syncAndWatch(controller.signal, { remember: false });
+      await this.notifyRunComplete();
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.finishObservation();
+    }
   }
 
   detach() {
@@ -192,11 +179,11 @@ export class RemoteAgent {
           await api.queueSessionInput(this.config.sessionId, promptInput, mode ?? "followUp");
           return { status: "accepted" };
         } catch (error) {
-          if (error instanceof ApiError && error.status === 409 && !this.abortController) {
-            // The active run finished before the queue request landed; send normally.
-          } else if (this.config.home && error instanceof ApiError && error.status === 409) {
-            // Home run ended mid-request; fall through to durable Home queue.
-          } else {
+          const raceEnd =
+            error instanceof ApiError &&
+            error.status === 409 &&
+            (!this.abortController || this.config.home);
+          if (!raceEnd) {
             this.fail(error);
             return { status: "rejected", error: errorMessage(error) };
           }
@@ -205,16 +192,12 @@ export class RemoteAgent {
     } else if (this.abortController && !this.config.home) {
       throw new Error(i18n._("Agent is already processing."));
     }
-    const showOptimistic = Boolean(promptInput) && !(this.config.home && this.isStreaming);
     const pendingMessage: PendingMessage | undefined =
-      showOptimistic && promptInput
+      promptInput && !(this.config.home && this.isStreaming)
         ? {
             message: {
-              role: "user" as const,
-              content: [
-                { type: "text" as const, text: promptInput.text },
-                ...(promptInput.images ?? []),
-              ],
+              role: "user",
+              content: [{ type: "text", text: promptInput.text }, ...(promptInput.images ?? [])],
               timestamp: Date.now(),
               references: promptInput.references,
             },
@@ -226,9 +209,7 @@ export class RemoteAgent {
     }
     const outcome = await this.submitPrompt(promptInput, pendingMessage);
     if (outcome.status === "rejected" && pendingMessage) {
-      this.state.pendingMessages = this.state.pendingMessages.filter(
-        (message) => message !== pendingMessage,
-      );
+      this.state.pendingMessages = this.state.pendingMessages.filter((m) => m !== pendingMessage);
       this.notify();
     }
     return outcome;
@@ -238,6 +219,7 @@ export class RemoteAgent {
     promptInput: PromptInput | undefined,
     pendingMessage?: PendingMessage,
   ): Promise<PromptOutcome> {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (this.config.home && promptInput) {
       try {
         const response = await apiFetch(
@@ -249,7 +231,7 @@ export class RemoteAgent {
               promptInput,
               modelRefId: this.config.modelRefId,
               thinkingLevel: this.state.thinkingLevel,
-              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              timezone,
             }),
           },
         );
@@ -272,9 +254,6 @@ export class RemoteAgent {
     }
     if (this.abortController) throw new Error(i18n._("Agent is already processing."));
     const controller = this.beginRun();
-    // Set as soon as a server run exists for this submission, and read by the
-    // failure path: after admission the prompt is the server's, whatever the run
-    // then does. `rejection` is the opposite -- proof that it never landed.
     let admitted = false;
     let rejection: string | undefined;
 
@@ -290,7 +269,7 @@ export class RemoteAgent {
               modelRefId: this.config.modelRefId,
               thinkingLevel: this.state.thinkingLevel,
               promptInput,
-              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              timezone,
             }),
             signal: controller.signal,
           },
@@ -298,13 +277,16 @@ export class RemoteAgent {
       } catch (error) {
         if (controller.signal.aborted) throw error;
         this.markReconnecting(error);
-        if (await this.recoverSubmittedRun(controller.signal)) {
+        if (
+          await this.retryWithBackoff<boolean>(controller.signal, async () => ({
+            done: true,
+            value: await this.syncAndWatch(controller.signal, { remember: true }),
+          }))
+        ) {
           admitted = true;
           await this.notifyRunComplete();
           return { status: "accepted" };
         }
-        // The request failed in transit and no run answers for it, so whether
-        // the server received it cannot be settled from here: `unknown`.
         throw error;
       }
       if (response.status === 409) {
@@ -313,9 +295,6 @@ export class RemoteAgent {
           | Partial<ActiveAgentRunSummary>
           | undefined;
         const activeRunId = response.headers.get("x-agent-run-id") ?? summary?.runId;
-        // The session already had a run in flight, so this message was refused.
-        // The client still follows the run that holds the session -- but it is
-        // somebody else's turn, and this prompt was never sent.
         rejection = i18n._(
           "This conversation already has a run in progress; your message was not sent.",
         );
@@ -326,8 +305,6 @@ export class RemoteAgent {
         return { status: "rejected", error: rejection };
       }
       if (!response.ok || !response.body) {
-        // The server answered and started nothing, so the message is still the
-        // caller's to keep.
         const error = await apiError(
           response,
           i18n._("Agent request failed with {status}", { status: response.status }),
@@ -335,7 +312,6 @@ export class RemoteAgent {
         rejection = errorMessage(error);
         throw error;
       }
-
       const admittedRun = (await response.json().catch(() => undefined)) as
         | { runId?: string }
         | undefined;
@@ -371,7 +347,6 @@ export class RemoteAgent {
     if (baseMessages) this.state.messages = [...baseMessages];
     const controller = this.beginRun(afterSequence, progress);
     this.runId = runId;
-
     try {
       await this.watchRun(runId, controller.signal);
       await this.notifyRunComplete();
@@ -386,20 +361,16 @@ export class RemoteAgent {
   }
 
   async continue() {
-    const lastMessage = this.state.messages[this.state.messages.length - 1];
-    if (!lastMessage || lastMessage.role !== "user") {
+    if (this.state.messages.at(-1)?.role !== "user")
       throw new Error(i18n._("Cannot continue from current message state."));
-    }
     this.state.replaceNextUserMessage = true;
     return this.prompt([]);
   }
 
-  /** Resume the stored checkpoint without rewinding or resending any message. */
-  async resume() {
+  resume() {
     return this.prompt([]);
   }
 
-  /** Dismiss the visible run error. */
   dismissError() {
     if (this.state.errorMessage === undefined) return;
     this.state.errorMessage = undefined;
@@ -422,8 +393,6 @@ export class RemoteAgent {
     applyLiveProgress(this.state, progress?.live);
     this.state.queuedInputs = progress?.queuedInputs ?? [];
     this.state.errorMessage = progress?.errorMessage;
-    // Re-derived by every run: the new one may be on a different model, which is
-    // the usual way this condition gets fixed.
     this.state.contextPressure = progress?.contextPressure;
     this.runId = undefined;
     this.lastSequence = afterSequence;
@@ -454,7 +423,6 @@ export class RemoteAgent {
     if (refresh) void this.refreshHome().catch((error) => this.fail(error));
   }
 
-  /** Record the server run and send a stop that arrived before its id did. */
   private rememberRun(runId: string) {
     this.runId = runId;
     if (this.stopRequested) void this.requestAbort(runId);
@@ -464,7 +432,6 @@ export class RemoteAgent {
     try {
       await api.abortAgentRun(runId);
     } catch (error) {
-      // The run finishing on its own before the abort lands is not an error.
       if (error instanceof ApiError && error.status === 404) return;
       this.fail(error);
     }
@@ -474,7 +441,7 @@ export class RemoteAgent {
     signal: AbortSignal,
     options: { expectedRunId?: string; remember: boolean },
   ) {
-    const connection = await this.readConnection(signal);
+    const connection = await api.getSessionConnection(this.config.sessionId, signal);
     this.applyConnectionSnapshot(connection);
     const active = connection.activeRun;
     if (!active || (options.expectedRunId && active.runId !== options.expectedRunId)) return false;
@@ -491,19 +458,19 @@ export class RemoteAgent {
       { done: true; value: T } | { done: false; resetDelay?: boolean } | { fatal: Error }
     >,
   ): Promise<T> {
-    let retryDelayMs = 0;
+    let delayMs = 0;
     while (true) {
       if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-      if (retryDelayMs > 0) await waitForReconnect(retryDelayMs, signal);
+      if (delayMs > 0) await waitForReconnect(delayMs, signal);
       try {
         const result = await step();
         if ("fatal" in result) throw result.fatal;
         if (result.done) return result.value;
-        if (result.resetDelay) retryDelayMs = 0;
+        if (result.resetDelay) delayMs = 0;
       } catch (error) {
         if (signal.aborted || error instanceof FatalStreamError) throw error;
         this.markReconnecting(error);
-        retryDelayMs = retryDelayMs === 0 ? 100 : Math.min(retryDelayMs * 2, 2_000);
+        delayMs = delayMs === 0 ? 100 : Math.min(delayMs * 2, 2_000);
       }
     }
   }
@@ -518,32 +485,23 @@ export class RemoteAgent {
       );
       if (response.status === 404) return { done: true, value: undefined };
       if (response.status === 409) {
-        const connection = await this.readConnection(signal);
+        const connection = await api.getSessionConnection(this.config.sessionId, signal);
         this.applyConnectionSnapshot(connection);
-        if (!connection.activeRun || connection.activeRun.runId !== runId)
-          return { done: true, value: undefined };
+        if (connection.activeRun?.runId !== runId) return { done: true, value: undefined };
         this.lastSequence = connection.activeRun.eventCursor;
         return { done: false, resetDelay: true };
       }
       if (response.status !== 200)
         return { fatal: new FatalStreamError(i18n._("Invalid agent event cursor.")) };
-      this.clearReconnectError();
+      if (this.reconnectError !== undefined) {
+        this.reconnectError = undefined;
+        this.notify();
+      }
       await this.consumeEvents(response.events);
       return this.runFinished
         ? { done: true, value: undefined }
         : { done: false, resetDelay: true };
     });
-  }
-
-  private recoverSubmittedRun(signal: AbortSignal) {
-    return this.retryWithBackoff<boolean>(signal, async () => ({
-      done: true,
-      value: await this.syncAndWatch(signal, { remember: true }),
-    }));
-  }
-
-  private readConnection(signal: AbortSignal): Promise<SessionConnection> {
-    return api.getSessionConnection(this.config.sessionId, signal);
   }
 
   applyConnectionSnapshot(connection: SessionConnection, preserveHistory = true) {
@@ -617,21 +575,19 @@ export class RemoteAgent {
   }
 
   private processEnvelope(envelope: AgentRunEventEnvelope) {
-    if (!Number.isSafeInteger(envelope.sequence) || envelope.sequence < 1 || !envelope.event) {
+    if (!Number.isSafeInteger(envelope.sequence) || envelope.sequence < 1 || !envelope.event)
       throw new Error(i18n._("Invalid agent event envelope."));
-    }
     if (envelope.sequence <= this.lastSequence) return;
-    if (envelope.sequence !== this.lastSequence + 1) {
+    if (envelope.sequence !== this.lastSequence + 1)
       throw new Error(
         i18n._("Agent event sequence gap: expected {value}, received {sequence}.", {
           value: this.lastSequence + 1,
           sequence: envelope.sequence,
         }),
       );
-    }
     this.lastSequence = envelope.sequence;
-    const result = applyRunEvent(this.state, envelope.event, Boolean(this.config.home));
-    if (result.runFinished) this.runFinished = true;
+    if (applyRunEvent(this.state, envelope.event, Boolean(this.config.home)).runFinished)
+      this.runFinished = true;
     this.notify();
   }
 
@@ -639,25 +595,15 @@ export class RemoteAgent {
     this.reconnectError = errorMessage(error);
     this.notify();
   }
-
-  private clearReconnectError() {
-    if (this.reconnectError === undefined) return;
-    this.reconnectError = undefined;
-    this.notify();
-  }
 }
-
-class FatalStreamError extends Error {}
 
 function waitForReconnect(delayMs: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-      return;
-    }
+    const abortReason = () => signal.reason ?? new DOMException("Aborted", "AbortError");
+    if (signal.aborted) return reject(abortReason());
     const onAbort = () => {
       clearTimeout(timeout);
-      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      reject(abortReason());
     };
     const timeout = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);

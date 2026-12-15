@@ -2,10 +2,7 @@ import type { StateTopic } from "@carmel-agent/shared";
 import { createResourceLoader } from "./resource-loader.ts";
 import { updateConnection } from "./update-connection.ts";
 
-export type ResourceSnapshot<T> = {
-  data?: T;
-  error?: string;
-};
+export type ResourceSnapshot<T> = { data?: T; error?: string };
 
 type CacheEntry<T = unknown> = {
   key: string;
@@ -20,24 +17,22 @@ type CacheEntry<T = unknown> = {
   lastTouched: number;
 };
 
-const MAX_UNMOUNTED_ENTRIES = 120;
-const EMPTY_SNAPSHOT: ResourceSnapshot<never> = {};
-
+const MAX_UNMOUNTED = 120;
+const EMPTY: ResourceSnapshot<never> = {};
 const entries = new Map<string, CacheEntry>();
 
 updateConnection.observeInvalidations((topics) => {
   for (const [key, entry] of entries) {
-    if (entry.listeners.size > 0) continue;
-    if (entry.topics.some((topic) => topics.includes(topic))) entries.delete(key);
+    if (!entry.listeners.size && entry.topics.some((t) => topics.includes(t))) entries.delete(key);
   }
 });
 
-function getOrCreateEntry<T>(key: string): CacheEntry<T> {
+function getOrCreate<T>(key: string): CacheEntry<T> {
   let entry = entries.get(key) as CacheEntry<T> | undefined;
   if (!entry) {
     entry = {
       key,
-      snapshot: EMPTY_SNAPSHOT as ResourceSnapshot<T>,
+      snapshot: EMPTY,
       listeners: new Set(),
       topicKey: "",
       topics: [],
@@ -49,50 +44,28 @@ function getOrCreateEntry<T>(key: string): CacheEntry<T> {
   return entry;
 }
 
-function notify(entry: CacheEntry) {
+const notify = (entry: CacheEntry) => {
   for (const listener of entry.listeners) listener();
-}
+};
 
 function pruneUnmounted() {
-  if (entries.size <= MAX_UNMOUNTED_ENTRIES) return;
+  if (entries.size <= MAX_UNMOUNTED) return;
   const idle = [...entries.values()]
-    .filter((entry) => entry.listeners.size === 0)
+    .filter((e) => !e.listeners.size)
     .sort((a, b) => a.lastTouched - b.lastTouched);
-  let excess = entries.size - MAX_UNMOUNTED_ENTRIES;
-  for (const entry of idle) {
-    if (excess <= 0) break;
-    entries.delete(entry.key);
-    excess--;
-  }
+  for (const entry of idle.slice(0, entries.size - MAX_UNMOUNTED)) entries.delete(entry.key);
 }
 
-function syncTopicSubscription(entry: CacheEntry, topicKey: string) {
-  const topics = topicKey ? (topicKey.split(",") as StateTopic[]) : [];
-  entry.topics = topics;
-  if (entry.topicKey === topicKey && entry.unsubscribeTopics) return;
-  entry.unsubscribeTopics?.();
-  entry.unsubscribeTopics = undefined;
-  entry.topicKey = topicKey;
-  if (topics.length > 0 && entry.listeners.size > 0) {
-    entry.unsubscribeTopics = updateConnection.subscribe(topics, () => {
-      entry.loader?.invalidate();
-    });
-  }
-}
-
-export function getResourceSnapshot<T>(key: string): ResourceSnapshot<T> {
-  return (entries.get(key)?.snapshot as ResourceSnapshot<T> | undefined) ?? EMPTY_SNAPSHOT;
-}
+export const getResourceSnapshot = <T>(key: string): ResourceSnapshot<T> =>
+  (entries.get(key)?.snapshot as ResourceSnapshot<T> | undefined) ?? EMPTY;
 
 export function setResourceData<T>(key: string, updater: (current: T | undefined) => T) {
-  const entry = getOrCreateEntry<T>(key);
+  const entry = getOrCreate<T>(key);
   entry.snapshot = { data: updater(entry.snapshot.data) };
   notify(entry as CacheEntry);
 }
 
-export function invalidateResource(key: string) {
-  entries.get(key)?.loader?.invalidate();
-}
+export const invalidateResource = (key: string) => entries.get(key)?.loader?.invalidate();
 
 export function clearResourceCache() {
   for (const entry of entries.values()) {
@@ -109,32 +82,38 @@ export function retainResource<T>(options: {
   topicKey: string;
   onChange: () => void;
 }) {
-  const entry = getOrCreateEntry<T>(options.key);
+  const entry = getOrCreate<T>(options.key);
   entry.load = options.load;
   entry.formatError = options.formatError;
   entry.listeners.add(options.onChange);
 
-  if (!entry.loader) {
-    entry.loader = createResourceLoader<T>(
-      (signal) => entry.load!(signal),
-      (result) => {
-        if ("error" in result) {
-          entry.snapshot = {
-            data: entry.snapshot.data,
-            error: entry.formatError ? entry.formatError(result.error) : String(result.error),
-          };
-        } else {
-          entry.snapshot = { data: result.data };
-        }
-        entry.lastTouched = Date.now();
-        notify(entry as CacheEntry);
-      },
-    );
+  entry.loader ??= createResourceLoader<T>(
+    (signal) => entry.load!(signal),
+    (result) => {
+      entry.snapshot =
+        "error" in result
+          ? {
+              data: entry.snapshot.data,
+              error: entry.formatError?.(result.error) ?? String(result.error),
+            }
+          : { data: result.data };
+      entry.lastTouched = Date.now();
+      notify(entry as CacheEntry);
+    },
+  );
+
+  const topics = options.topicKey ? (options.topicKey.split(",") as StateTopic[]) : [];
+  entry.topics = topics;
+  if (entry.topicKey !== options.topicKey || !entry.unsubscribeTopics) {
+    entry.unsubscribeTopics?.();
+    entry.topicKey = options.topicKey;
+    entry.unsubscribeTopics =
+      topics.length && entry.listeners.size
+        ? updateConnection.subscribe(topics, () => entry.loader?.invalidate())
+        : undefined;
   }
 
-  syncTopicSubscription(entry as CacheEntry, options.topicKey);
   void entry.loader.refresh();
-
   const reconnect = () => {
     if (!document.hidden) void entry.loader?.refresh(true);
   };
@@ -147,7 +126,7 @@ export function retainResource<T>(options: {
       window.removeEventListener("online", reconnect);
       document.removeEventListener("visibilitychange", reconnect);
       entry.listeners.delete(options.onChange);
-      if (entry.listeners.size === 0) {
+      if (!entry.listeners.size) {
         entry.unsubscribeTopics?.();
         entry.unsubscribeTopics = undefined;
         entry.topicKey = "";
