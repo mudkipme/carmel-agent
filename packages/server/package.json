@@ -22,7 +22,7 @@
     "openapi": "DATABASE_URL=:memory: node --import tsx scripts/openapi.ts"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^9.1.0",
+    "@asteasolutions/zod-to-openapi": "^9.2.0",
     "@carmel-agent/shared": "workspace:*",
     "@earendil-works/chord": "catalog:",
     "@earendil-works/pi-agent-core": "catalog:",
@@ -40,12 +40,12 @@
     "cron-parser": "^5.10.7",
     "defuddle": "^0.19.13",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.0",
+    "hono": "^5.0.2",
     "linkedom": "^0.18.15",
     "openid-client": "^6.9.1",
     "qrcode": "^1.5.4",
     "tsx": "catalog:",
-    "ws": "^8.23.1",
+    "ws": "^8.23.2",
     "yaml": "^2.9.1",
     "zod": "catalog:"
   },
