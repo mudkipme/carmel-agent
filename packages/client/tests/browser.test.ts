@@ -890,6 +890,11 @@ test("interactive views run isolated in chat and shares, and only draft messages
   browser("set", "viewport", "1280", "900");
   const frame = ".generative-ui iframe";
   const ready = `Boolean(document.querySelector('${frame}')?.style.height)`;
+  const fillGuests = (guests: string) => {
+    // Chrome ignores scripted focus in a sandboxed frame until the user interacts with it.
+    browser("click", "#guests");
+    browser("fill", "#guests", guests);
+  };
   const probe = () => {
     browser("wait", "--fn", ready);
     browser("frame", frame);
@@ -902,7 +907,7 @@ test("interactive views run isolated in chat and shares, and only draft messages
     })`);
     assert.equal(text.match(/:blocked/g)?.length, 7, text);
     assert.doesNotMatch(text, /ALLOWED/);
-    browser("fill", "#guests", "6");
+    fillGuests("6");
     assert.equal(evaluate("document.getElementById('total').textContent"), "$150");
   };
   const composer = 'textarea[aria-label="Message"]';
@@ -916,7 +921,7 @@ test("interactive views run isolated in chat and shares, and only draft messages
   replaceText(composer, "My own words");
   for (const guests of ["6", "8"]) {
     browser("frame", frame);
-    browser("fill", "#guests", guests);
+    fillGuests(guests);
     browser("click", "#use");
     browser("frame", "main");
     waitForValue(composer, `My own words\n\nPlan for ${guests} guests`);
