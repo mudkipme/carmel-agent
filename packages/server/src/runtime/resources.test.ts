@@ -125,6 +125,7 @@ function makeAgent(workingDir: string, target = workingDir): AgentRecord {
     description: "",
     mcpServers: [],
     codemodeEnabled: false,
+    generativeUiEnabled: false,
     environmentId: environment.id,
     workingDir: target,
     systemPrompt: "",

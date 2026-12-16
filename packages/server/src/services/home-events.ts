@@ -4,7 +4,13 @@ import { defineDoc } from "@earendil-works/pi-durable";
 import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { imInbox as IB, imIntegrations as II } from "../db/im-schema.ts";
-import { agentHomes as AH, collaborations as C, homeEvents as H, sessions } from "../db/schema.ts";
+import {
+  agentHomes as AH,
+  agents,
+  collaborations as C,
+  homeEvents as H,
+  sessions,
+} from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { HttpError, errorMessage } from "../errors.ts";
 import { recordHomeMemoryInput } from "../home-memory/index.ts";
@@ -299,10 +305,16 @@ async function settleHomeEvent(event: HomeEvent, result: Shared.AgentRunResult) 
     const integration = event.integrationId
       ? readActiveIntegration(event.integrationId, session.userId, session.agentId)
       : undefined;
+    const chatReply = byId(agents, session.agentId)?.generativeUiEnabled
+      ? Shared.replaceGenerativeUi(
+          reply,
+          `[Open the interactive view](${Shared.CARMEL_LINK_PLACEHOLDER}/agents/${session.agentId}/home)`,
+        )
+      : reply;
     if (integration && (event.origin !== "background" || integration.proactive))
       enqueueImMessage(
         integration.id,
-        reply.slice(0, 100_000) || "Open Home to see the result.",
+        chatReply.slice(0, 100_000) || "Open Home to see the result.",
         `home-result:${event.id}`,
         event.origin === "background",
         session.id,

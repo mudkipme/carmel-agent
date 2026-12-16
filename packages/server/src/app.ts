@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireAuth, type AuthVariables } from "./auth.ts";
 import { HttpError } from "./errors.ts";
+import { serveGenerativeUiFrame } from "./generative-ui/index.ts";
 import { createApiRoutes } from "./routes/index.ts";
 import { createOpenAIRoutes } from "./routes/openai.ts";
 import { allowedCorsOrigin, rejectCrossOriginMutations, requestHost } from "./security.ts";
@@ -27,6 +28,8 @@ export function createApp() {
   });
 
   app.use("*", compress({ encoding: "gzip", threshold: 1024 }));
+  // Registered ahead of the app's own security headers because it carries a stricter policy.
+  app.get("/api/public/ui-frame", serveGenerativeUiFrame);
   app.use(
     "*",
     secureHeaders({
@@ -37,6 +40,8 @@ export function createApp() {
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'"],
+        // Also stops a generated view from navigating its frame to another site.
+        frameSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],

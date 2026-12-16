@@ -30,10 +30,12 @@ export async function publishSessionShare(sessionId: string) {
   if (!session) throw new HttpError("Session not found.", 404);
   const messages = projectSharedMessages(await readSessionMessageEntries(sessionId));
   if (!messages.length) throw new HttpError("This conversation has no messages to share.", 409);
+  const agent = byId(agents, session.agentId);
   const snapshot = {
     title: session.title,
-    agentName: byId(agents, session.agentId)?.name ?? "",
+    agentName: agent?.name ?? "",
     messages,
+    generativeUiEnabled: agent?.generativeUiEnabled ?? false,
     updatedAt: now(),
   };
   const existing = findOne(sessionShares, eq(sessionShares.sessionId, sessionId));
@@ -63,6 +65,7 @@ export function readSharedConversation(token: string): Shared.SharedConversation
     title: row.title,
     agentName: row.agentName,
     sharedAt: row.updatedAt,
+    generativeUiEnabled: row.generativeUiEnabled,
     messages: row.messages.map((m) => ({
       role: m.role,
       text: m.text,

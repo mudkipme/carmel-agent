@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@carmel-agent/shared/pi";
 import {
+  AppWindowIcon,
   ArchiveIcon,
   BookOpenIcon,
   CodeIcon,
@@ -23,6 +24,7 @@ import { AgentMcpSettings } from "@/components/harness/agent-settings/AgentMcpSe
 import {
   AgentArchivedSessionsSettings,
   AgentCodemodeSettings,
+  AgentGenerativeUiSettings,
   AgentCollaborationSettings,
   AgentKnowledgeSettings,
   AgentPermissionsSettings,
@@ -47,6 +49,7 @@ const allSections = [
   ["collaboration", /*i18n*/ "Collaboration", HandshakeIcon],
   ["permissions", /*i18n*/ "Permissions", ShieldIcon],
   ["codemode", /*i18n*/ "Codemode", CodeIcon],
+  ["generative-ui", /*i18n*/ "Generative UI", AppWindowIcon],
   ["mcp", "MCP", PlugIcon],
   ["integrations", /*i18n*/ "Integrations", MessageCircleIcon],
   ["archived", /*i18n*/ "Archived", ArchiveIcon],
@@ -235,6 +238,12 @@ export function AgentSettingsPage() {
         <AgentCodemodeSettings
           enabled={activeDraft.codemodeEnabled ?? false}
           onChange={(codemodeEnabled) => updateDraft({ codemodeEnabled })}
+        />
+      ),
+      "generative-ui": (
+        <AgentGenerativeUiSettings
+          enabled={activeDraft.generativeUiEnabled ?? false}
+          onChange={(generativeUiEnabled) => updateDraft({ generativeUiEnabled })}
         />
       ),
       mcp: (

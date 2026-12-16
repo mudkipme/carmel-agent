@@ -52,6 +52,7 @@ export interface ApiSchemas {
       network: boolean;
     };
     codemodeEnabled: boolean;
+    generativeUiEnabled: boolean;
     defaultModelRefId: string;
     mcpServers?: Array<ApiSchemas["McpServer"]>;
     defaultThinkingLevel: ApiSchemas["ThinkingLevel"];
@@ -85,6 +86,7 @@ export interface ApiSchemas {
       network: boolean;
     };
     codemodeEnabled: boolean;
+    generativeUiEnabled: boolean;
     mcpServers: Array<{
       id: string;
       enabled: boolean;
@@ -1089,6 +1091,7 @@ export interface ApiSchemas {
     title: string;
     agentName: string;
     sharedAt: number;
+    generativeUiEnabled: boolean;
     messages: Array<{
       role: "user" | "assistant";
       text: string;
@@ -1163,6 +1166,7 @@ export interface ApiInputSchemas {
       network: boolean;
     };
     codemodeEnabled?: boolean;
+    generativeUiEnabled?: boolean;
     mcpServers?: Array<{
       id: string;
       enabled?: boolean;

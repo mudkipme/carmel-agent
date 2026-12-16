@@ -20,6 +20,7 @@ type Fixture = {
   taskSessionId: string;
   taskName: string;
   chatSessionId: string;
+  generativeUiSessionId: string;
   collaborationSessionId: string;
   questionSessionId: string;
   multipleQuestionSessionId: string;
@@ -882,6 +883,55 @@ test("a shared conversation link shows messages and answers without the agent's 
   );
   browser("reload");
   browser("wait", "--text", "Conversation unavailable");
+});
+
+test("interactive views run isolated in chat and shares, and only draft messages", () => {
+  browser("set", "viewport", "1280", "900");
+  const frame = ".generative-ui iframe";
+  const ready = `Boolean(document.querySelector('${frame}')?.style.height)`;
+  const probe = () => {
+    browser("wait", "--fn", ready);
+    browser("frame", frame);
+    // `wait --fn` always runs in the main frame.
+    const text = evaluate<string>(`new Promise(resolve => {
+      const timer = setInterval(() => {
+        const text = document.getElementById('probe').textContent;
+        if (text) { clearInterval(timer); resolve(text); }
+      }, 50);
+    })`);
+    assert.equal(text.match(/:blocked/g)?.length, 7, text);
+    assert.doesNotMatch(text, /ALLOWED/);
+    browser("fill", "#guests", "6");
+    assert.equal(evaluate("document.getElementById('total').textContent"), "$150");
+  };
+  const composer = 'textarea[aria-label="Message"]';
+
+  open(agentPath(`sessions/${fixture.generativeUiSessionId}`));
+  probe();
+  browser("frame", "main");
+  // User-supplied blocks stay code, and the view's unprompted suggestion was ignored.
+  assert.equal(evaluate("document.querySelectorAll('iframe').length"), 1);
+  assert.equal(value(composer), "");
+  replaceText(composer, "My own words");
+  for (const guests of ["6", "8"]) {
+    browser("frame", frame);
+    browser("fill", "#guests", guests);
+    browser("click", "#use");
+    browser("frame", "main");
+    waitForValue(composer, `My own words\n\nPlan for ${guests} guests`);
+  }
+  browser("frame", frame);
+  browser("click", "#docs");
+  browser("frame", "main");
+  browser("wait", "--text", "https://example.com/venue");
+  click("button", "Cancel");
+
+  const token = evaluate<string>(
+    `fetch('/api/sessions/${fixture.generativeUiSessionId}/share', { method: 'PUT' }).then(r => r.json()).then(s => s.token)`,
+  );
+  browser("open", `${fixture.url}/share/${token}`);
+  probe();
+  browser("frame", "main");
 });
 
 test("new chat drafts retain text, references, and images across navigation and reload", () => {

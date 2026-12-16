@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import {
+  createContext,
   isValidElement,
   memo,
   useContext,
@@ -15,7 +16,7 @@ import Markdown, { type Components } from "react-markdown";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import type { Mounted } from "pele";
-import { resolveCarmelLinks } from "@carmel-agent/shared";
+import { GENERATIVE_UI_LANGUAGE, resolveCarmelLinks } from "@carmel-agent/shared";
 import { CopyButton } from "@/components/harness/form-primitives";
 import { api } from "@/lib/api";
 import hljs from "highlight.js/lib/core";
@@ -31,6 +32,8 @@ import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
+import { GenerativeUiFrame, GenerativeUiPlaceholder } from "./GenerativeUi";
+import { GenerativeUiContext } from "./generative-ui-context";
 import { WorkspaceFileLinkAgentContext, WorkspaceFilePathContext } from "./workspace-file-links";
 
 for (const [name, lang] of [
@@ -213,15 +216,37 @@ function MermaidBlock({ code }: { code: string }) {
       {failed ? (
         <CodeBlock code={code} language="mermaid" />
       ) : (
-        <details className="mt-2">
-          <summary className="w-fit cursor-pointer rounded text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
-            <Trans>Source</Trans>
-          </summary>
-          <div className="mt-2">
-            <CodeBlock code={code} language="mermaid" />
-          </div>
-        </details>
+        <SourceDetails code={code} language="mermaid" />
       )}
+    </div>
+  );
+}
+
+function SourceDetails({ code, language }: { code: string; language: string }) {
+  return (
+    <details className="mt-2">
+      <summary className="w-fit cursor-pointer rounded text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <Trans>Source</Trans>
+      </summary>
+      <div className="mt-2">
+        <CodeBlock code={code} language={language} />
+      </div>
+    </details>
+  );
+}
+
+const MarkdownSourceContext = createContext("");
+
+function GenerativeUiBlock({ code, start, end }: { code: string; start?: number; end?: number }) {
+  const view = useContext(GenerativeUiContext);
+  const block = useContext(MarkdownSourceContext).slice(start, end);
+  const finished = /\n[ \t>]*(?:`{3,}|~{3,})\s*$/.test(block);
+  if (!view || (!finished && !view.streaming)) return <CodeBlock code={code} language="html" />;
+  if (!finished) return <GenerativeUiPlaceholder />;
+  return (
+    <div className="generative-ui min-w-0">
+      <GenerativeUiFrame html={code} />
+      <SourceDetails code={code} language="html" />
     </div>
   );
 }
@@ -234,7 +259,7 @@ const components: Components = {
       <table {...props}>{children}</table>
     </div>
   ),
-  pre: ({ children }) => {
+  pre: ({ children, node }) => {
     const code = isValidElement<ComponentPropsWithoutRef<"code">>(children) ? children : null;
     const language = /language-(\w+)/.exec(code?.props.className ?? "")?.[1] ?? "text";
     const source = childrenToText(code?.props.children);
@@ -242,6 +267,12 @@ const components: Components = {
       <div className="mt-2">
         {language.toLowerCase() === "mermaid" ? (
           <MermaidBlock code={source} />
+        ) : language === GENERATIVE_UI_LANGUAGE ? (
+          <GenerativeUiBlock
+            code={source}
+            start={node?.position?.start.offset}
+            end={node?.position?.end.offset}
+          />
         ) : (
           <CodeBlock code={source} language={language} />
         )}
@@ -270,9 +301,11 @@ export const MarkdownContent = memo(function MarkdownContent({
         thinking ? "text-sm italic text-muted-foreground" : "text-foreground",
       )}
     >
-      <Markdown remarkPlugins={[remarkGfm]} components={components}>
-        {source}
-      </Markdown>
+      <MarkdownSourceContext value={source}>
+        <Markdown remarkPlugins={[remarkGfm]} components={components}>
+          {source}
+        </Markdown>
+      </MarkdownSourceContext>
     </div>
   );
 });

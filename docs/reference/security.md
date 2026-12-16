@@ -89,6 +89,20 @@ Secret values are replaced with `[redacted:NAME]` in command output before it is
 
 Redaction is a guard against accidents, **not a containment boundary**. Code that has a secret can always encode or transmit it. A strict guarantee that agent code never sees a value would require a separate credential broker; environment injection deliberately gives the shell the value.
 
+## Generated views
+
+Agents with [Generative UI](/guide/generative-ui) turned on can put HTML and JavaScript in their replies. Carmel Agent treats that code as untrusted and never runs it in the app's own page:
+
+- **Isolated frame.** Each view runs in a sandboxed frame with an opaque origin. It cannot read the conversation, cookies, or storage, call the API with your session, open windows, or navigate the app.
+- **No network.** The frame's own content security policy blocks requests, remote scripts, styles, images, and form submissions, and the app's policy stops the frame from moving to another site. A view contains only what the agent wrote into it.
+- **Three requests.** A view can ask the app to change its height, to open a link after you confirm the address, and to draft a message for you to review. The last two work only while you are interacting with the page.
+
+Only replies from agents with the setting on are rendered. Your own messages, workspace files, and replies from other agents show the same code as text.
+
+A view can still display misleading text, including on a public shared conversation. Do not type passwords into one; agents ask for credentials through a [private form](/guide/questions-and-credentials). Browsers differ in how well they contain a script that never finishes: Chromium keeps the rest of the app responsive, while others may slow the tab.
+
+If a reverse proxy sets its own `Content-Security-Policy`, leave the one on `/api/public/ui-frame` unchanged.
+
 ## Web terminal
 
 The terminal is **owner-only** and requires the Run commands permission. It gives a shell with the environment's secrets and no redaction — nothing in it is saved or sent to a model, and rewriting a live terminal stream would corrupt it. Letting other users of a shared agent open it would let them read the owner's secrets with a single `echo`.

@@ -1,4 +1,4 @@
-import type { SessionSearchResult } from "@carmel-agent/shared";
+import { replaceGenerativeUi, type SessionSearchResult } from "@carmel-agent/shared";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Cursor } from "@earendil-works/pi-durable";
 import { sqlite } from "../db/index.ts";
@@ -75,7 +75,7 @@ async function indexSession(sessionId: string, revision: number): Promise<void> 
             BACKGROUND_CONTEXT,
           );
           for (const entry of displayEntries(page.items, sessionId)) {
-            const text = textOf(entry);
+            const text = replaceGenerativeUi(textOf(entry), "");
             if (text) entries.push({ entryId: entry.id, text });
           }
           if (!(cursor = page.next)) break;

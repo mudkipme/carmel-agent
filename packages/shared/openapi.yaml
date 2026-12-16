@@ -208,6 +208,9 @@ components:
         codemodeEnabled:
           type: boolean
           default: false
+        generativeUiEnabled:
+          type: boolean
+          default: false
         defaultModelRefId:
           type: string
         mcpServers:
@@ -326,6 +329,9 @@ components:
             - bash
             - network
         codemodeEnabled:
+          type: boolean
+          default: false
+        generativeUiEnabled:
           type: boolean
           default: false
         mcpServers:
@@ -3930,6 +3936,8 @@ components:
           type: string
         sharedAt:
           type: number
+        generativeUiEnabled:
+          type: boolean
         messages:
           type: array
           items:
@@ -3966,6 +3974,7 @@ components:
         - title
         - agentName
         - sharedAt
+        - generativeUiEnabled
         - messages
       additionalProperties: false
     UserProfileRequest:

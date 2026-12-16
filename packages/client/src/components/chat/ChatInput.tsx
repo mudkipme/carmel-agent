@@ -111,6 +111,8 @@ function isComposerDraft(value: unknown): value is ComposerDraft {
 
 export type ChatInputHandle = {
   insertText: (text: string, references?: MessageReference[]) => void;
+  /** Adds to the draft without discarding what the user wrote. */
+  suggestText: (text: string) => void;
 };
 
 export function ChatInput({
@@ -180,6 +182,7 @@ export function ChatInput({
       attachments: typeof next === "function" ? next(c.attachments) : next,
     }));
   const valueRef = useRef(value);
+  const suggestionRef = useRef("");
   const referencesRef = useRef(references);
   const [pickerOpen, setPickerOpen] = useState(false);
   const mentionRange = useRef({ start: 0, end: 0 });
@@ -236,6 +239,14 @@ export function ChatInput({
     insertText: (text, refs) => {
       setVal(text);
       if (refs) setRefs(refs);
+      textareaRef.current?.focus();
+    },
+    suggestText: (text) => {
+      const last = suggestionRef.current;
+      const draft = valueRef.current;
+      const kept = (last && draft.endsWith(last) ? draft.slice(0, -last.length) : draft).trimEnd();
+      suggestionRef.current = text;
+      setVal(kept ? `${kept}\n\n${text}` : text);
       textareaRef.current?.focus();
     },
   }));

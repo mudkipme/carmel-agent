@@ -16,14 +16,8 @@ watchOnScreenKeyboard();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider i18n={i18n}>
-      {window.location.pathname.startsWith("/share/") ? (
-        <SharedConversationApp />
-      ) : (
-        <>
-          <App />
-          <ActionDialogs />
-        </>
-      )}
+      {window.location.pathname.startsWith("/share/") ? <SharedConversationApp /> : <App />}
+      <ActionDialogs />
       <Toaster />
     </I18nProvider>
   </StrictMode>,

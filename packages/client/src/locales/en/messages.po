@@ -8,58 +8,58 @@ msgstr ""
 "Language: en\n"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:109
-#: src/components/share/SharedConversationPage.tsx:56
+#: src/App.tsx:160
+#: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
 msgstr "Can't reach Carmel Agent"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:112
+#: src/App.tsx:163
 msgid "We couldn't connect to the server. Check that it's running, then reload this page."
 msgstr "We couldn't connect to the server. Check that it's running, then reload this page."
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:41
+#: src/store/harness-store.ts:106
 msgid "Something went wrong while loading your workspace."
 msgstr "Something went wrong while loading your workspace."
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:53
+#: src/store/harness-store.ts:111
 msgid "Setup failed"
 msgstr "Setup failed"
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:65
+#: src/store/harness-store.ts:113
 msgid "Login failed"
 msgstr "Login failed"
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:46
+#: src/store/harness-store.ts:145
 msgid "Create a model before creating an agent."
 msgstr "Create a model before creating an agent."
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:52
+#: src/store/harness-store.ts:151
 msgid "New agent"
 msgstr "New agent"
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:55
+#: src/store/harness-store.ts:154
 msgid "Personal agent"
 msgstr "Personal agent"
 
 #. js-lingui-explicit-id
 #: src/components/harness/ActionDialogs.tsx:65
-#: src/lib/action-dialogs.ts:30
+#: src/lib/action-dialogs.ts:44
 msgid "Continue"
 msgstr "Continue"
 
 #. js-lingui-explicit-id
 #: src/components/harness/ActionDialogs.tsx:105
-#: src/components/harness/AgentSettingsPage.tsx:272
+#: src/components/harness/AgentSettingsPage.tsx:281
 #: src/components/harness/files/FileEditorView.tsx:179
 #: src/components/harness/files/FileEditorView.tsx:181
-#: src/lib/action-dialogs.ts:47
+#: src/lib/action-dialogs.ts:60
 msgid "Save"
 msgstr "Save"
 
@@ -154,23 +154,23 @@ msgid "Rose"
 msgstr "Rose"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:79
+#: src/lib/api.ts:52
 msgid "Request failed: {status}"
 msgstr "Request failed: {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:137
-#: src/lib/api.ts:174
+#: src/lib/api.ts:154
+#: src/lib/api.ts:191
 msgid "Upload cancelled"
 msgstr "Upload cancelled"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:166
+#: src/lib/api.ts:183
 msgid "Upload failed: {status}"
 msgstr "Upload failed: {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:172
+#: src/lib/api.ts:189
 msgid "Unable to upload {path}"
 msgstr "Unable to upload {path}"
 
@@ -227,7 +227,7 @@ msgid "Upload filenames must not contain a path."
 msgstr "Upload filenames must not contain a path."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:261
+#: src/components/chat/ChatInput.tsx:298
 #: src/lib/chat-attachments.ts:15
 msgid "{name} exceeds the 20MB file limit."
 msgstr "{name} exceeds the 20MB file limit."
@@ -296,20 +296,20 @@ msgid "Connected"
 msgstr "Connected"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:53
+#: src/components/harness/AgentSchedulesPage.tsx:52
 #: src/lib/labels.ts:29
 msgid "Disabled"
 msgstr "Disabled"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:141
-#: src/components/chat/ToolCallView.tsx:263
+#: src/components/chat/ToolCallView.tsx:188
+#: src/components/chat/ToolCallView.tsx:310
 #: src/lib/labels.ts:30
 msgid "Error"
 msgstr "Error"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:145
+#: src/components/chat/ToolCallView.tsx:192
 #: src/lib/labels.ts:31
 msgid "Pending"
 msgstr "Pending"
@@ -325,19 +325,19 @@ msgid "Sent"
 msgstr "Sent"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:97
-#: src/components/tasks/TaskSubtasks.tsx:108
+#: src/components/chat/ChatMessages.tsx:98
+#: src/components/tasks/TaskSubtasks.tsx:107
 #: src/lib/labels.ts:34
-#: src/lib/task-schedule.ts:131
+#: src/lib/task-schedule.ts:116
 msgid "Failed"
 msgstr "Failed"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:98
-#: src/components/chat/ToolCallView.tsx:262
+#: src/components/chat/ChatMessages.tsx:99
+#: src/components/chat/ToolCallView.tsx:309
 #: src/components/harness/tasks/issue-state.ts:26
 #: src/lib/labels.ts:35
-#: src/lib/task-schedule.ts:132
+#: src/lib/task-schedule.ts:117
 msgid "Cancelled"
 msgstr "Cancelled"
 
@@ -367,15 +367,15 @@ msgid "Ready"
 msgstr "Ready"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:96
-#: src/components/chat/ChatMessages.tsx:658
+#: src/components/chat/ChatMessages.tsx:97
+#: src/components/chat/ChatMessages.tsx:670
 #: src/components/chat/UserRequestCards.tsx:160
 #: src/lib/labels.ts:41
 msgid "Answered"
 msgstr "Answered"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:662
+#: src/components/chat/ChatMessages.tsx:674
 #: src/lib/labels.ts:42
 msgid "Expired"
 msgstr "Expired"
@@ -386,291 +386,241 @@ msgid "Feishu"
 msgstr "Feishu"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent-state.ts:282
+#: src/lib/remote-agent-state.ts:239
 msgid "This run did not finish successfully."
 msgstr "This run did not finish successfully."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:206
-#: src/lib/remote-agent.ts:273
-#: src/lib/remote-agent.ts:370
+#: src/lib/remote-agent.ts:193
+#: src/lib/remote-agent.ts:255
+#: src/lib/remote-agent.ts:346
 msgid "Agent is already processing."
 msgstr "Agent is already processing."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:257
+#: src/lib/remote-agent.ts:239
 msgid "Unable to queue this message."
 msgstr "Unable to queue this message."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:319
+#: src/lib/remote-agent.ts:298
 msgid "This conversation already has a run in progress; your message was not sent."
 msgstr "This conversation already has a run in progress; your message was not sent."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:333
+#: src/lib/remote-agent.ts:310
 msgid "Agent request failed with {status}"
 msgstr "Agent request failed with {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:343
+#: src/lib/remote-agent.ts:319
 msgid "Agent response did not identify its server run."
 msgstr "Agent response did not identify its server run."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:391
+#: src/lib/remote-agent.ts:365
 msgid "Cannot continue from current message state."
 msgstr "Cannot continue from current message state."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:529
+#: src/lib/remote-agent.ts:495
 msgid "Invalid agent event cursor."
 msgstr "Invalid agent event cursor."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:621
+#: src/lib/remote-agent.ts:579
 msgid "Invalid agent event envelope."
 msgstr "Invalid agent event envelope."
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:626
+#: src/lib/remote-agent.ts:583
 msgid "Agent event sequence gap: expected {value}, received {sequence}."
 msgstr "Agent event sequence gap: expected {value}, received {sequence}."
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:39
+#: src/lib/session-groups.ts:36
 msgid "Today"
 msgstr "Today"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:40
+#: src/lib/session-groups.ts:37
 msgid "Yesterday"
 msgstr "Yesterday"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:41
+#: src/lib/session-groups.ts:38
 msgid "Previous 7 days"
 msgstr "Previous 7 days"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:42
+#: src/lib/session-groups.ts:39
 msgid "Previous 30 days"
 msgstr "Previous 30 days"
 
 #. js-lingui-explicit-id
 #: src/components/harness/HomeMemoryPanel.tsx:236
-#: src/lib/session-groups.ts:53
+#: src/lib/session-groups.ts:45
 msgid "Pinned"
 msgstr "Pinned"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:37
+#: src/lib/task-schedule.ts:28
 msgid "Unknown time"
 msgstr "Unknown time"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:54
+#: src/lib/task-schedule.ts:44
 msgid "{amount, plural, one {Every week} other {Every # weeks}}"
 msgstr "{amount, plural, one {Every week} other {Every # weeks}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:55
+#: src/lib/task-schedule.ts:45
 msgid "{amount, plural, one {Every day} other {Every # days}}"
 msgstr "{amount, plural, one {Every day} other {Every # days}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:56
+#: src/lib/task-schedule.ts:46
 msgid "{amount, plural, one {Every hour} other {Every # hours}}"
 msgstr "{amount, plural, one {Every hour} other {Every # hours}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:57
+#: src/lib/task-schedule.ts:47
 msgid "{amount, plural, one {Every minute} other {Every # minutes}}"
 msgstr "{amount, plural, one {Every minute} other {Every # minutes}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:63
+#: src/lib/task-schedule.ts:53
 msgid "{amount, plural, one {Every second} other {Every # seconds}}"
 msgstr "{amount, plural, one {Every second} other {Every # seconds}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:68
+#: src/lib/task-schedule.ts:58
 msgid "Once at {value}"
 msgstr "Once at {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:82
+#: src/lib/task-schedule.ts:71
 msgid "Every day at {time}{timezone}"
 msgstr "Every day at {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:84
+#: src/lib/task-schedule.ts:72
 msgid "Every weekday at {time}{timezone}"
 msgstr "Every weekday at {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:86
-#: src/lib/task-schedule.ts:93
+#: src/lib/task-schedule.ts:74
+#: src/lib/task-schedule.ts:81
 msgid "Sunday"
 msgstr "Sunday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:87
+#: src/lib/task-schedule.ts:75
 msgid "Monday"
 msgstr "Monday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:88
+#: src/lib/task-schedule.ts:76
 msgid "Tuesday"
 msgstr "Tuesday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:89
+#: src/lib/task-schedule.ts:77
 msgid "Wednesday"
 msgstr "Wednesday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:90
+#: src/lib/task-schedule.ts:78
 msgid "Thursday"
 msgstr "Thursday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:91
+#: src/lib/task-schedule.ts:79
 msgid "Friday"
 msgstr "Friday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:92
+#: src/lib/task-schedule.ts:80
 msgid "Saturday"
 msgstr "Saturday"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:96
+#: src/lib/task-schedule.ts:84
 msgid "Every {weekday} at {time}{timezone}"
 msgstr "Every {weekday} at {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:102
+#: src/lib/task-schedule.ts:90
 msgid "Cron: {scheduleValue}{timezone}"
 msgstr "Cron: {scheduleValue}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:51
-#: src/lib/task-schedule.ts:109
+#: src/components/harness/AgentSchedulesPage.tsx:50
+#: src/lib/task-schedule.ts:94
 msgid "Paused"
 msgstr "Paused"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:52
-#: src/components/harness/tasks/TaskView.tsx:602
-#: src/components/harness/tasks/TaskView.tsx:851
-#: src/components/tasks/TaskSubtasks.tsx:99
-#: src/lib/task-schedule.ts:110
+#: src/components/harness/AgentSchedulesPage.tsx:51
+#: src/components/harness/tasks/TaskView.tsx:604
+#: src/components/harness/tasks/TaskView.tsx:853
+#: src/components/tasks/TaskSubtasks.tsx:98
+#: src/lib/task-schedule.ts:95
 msgid "Completed"
 msgstr "Completed"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:112
+#: src/lib/task-schedule.ts:97
 msgid "Disabled · {value}"
 msgstr "Disabled · {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:113
+#: src/lib/task-schedule.ts:98
 msgid "Unable to read the schedule"
 msgstr "Unable to read the schedule"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:116
+#: src/lib/task-schedule.ts:101
 msgid "Next run: {value}"
 msgstr "Next run: {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:117
+#: src/lib/task-schedule.ts:102
 msgid "Not scheduled"
 msgstr "Not scheduled"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:119
+#: src/lib/task-schedule.ts:104
 msgid "{next} · Last run: {value} · {value2}"
 msgstr "{next} · Last run: {value} · {value2}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:143
-#: src/components/chat/ToolCallView.tsx:260
-#: src/components/tasks/TaskSubtasks.tsx:101
-#: src/lib/task-schedule.ts:129
+#: src/components/chat/ToolCallView.tsx:190
+#: src/components/chat/ToolCallView.tsx:307
+#: src/components/tasks/TaskSubtasks.tsx:100
+#: src/lib/task-schedule.ts:114
 msgid "Running"
 msgstr "Running"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:130
+#: src/lib/task-schedule.ts:115
 msgid "Succeeded"
 msgstr "Succeeded"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:133
+#: src/lib/task-schedule.ts:118
 msgid "Interrupted"
 msgstr "Interrupted"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:134
+#: src/lib/task-schedule.ts:119
 msgid "Missed"
 msgstr "Missed"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:135
+#: src/lib/task-schedule.ts:120
 msgid "Skipped"
 msgstr "Skipped"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:17
-#: src/lib/tool-presentation.ts:18
-#: src/lib/tool-presentation.ts:19
-msgid "Run command"
-msgstr "Run command"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:20
-#: src/lib/tool-presentation.ts:21
-msgid "Read file"
-msgstr "Read file"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:22
-#: src/lib/tool-presentation.ts:23
-msgid "Write file"
-msgstr "Write file"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:24
-#: src/lib/tool-presentation.ts:25
-msgid "Edit file"
-msgstr "Edit file"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:26
-msgid "Apply patch"
-msgstr "Apply patch"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:27
-msgid "Search content"
-msgstr "Search content"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:28
-msgid "Find files"
-msgstr "Find files"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:29
-msgid "List files"
-msgstr "List files"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:30
-msgid "Run code"
-msgstr "Run code"
 
 #. js-lingui-explicit-id
 #: src/lib/utils.ts:11
@@ -778,8 +728,8 @@ msgid "{count, plural, one {# item} other {# items}}"
 msgstr "{count, plural, one {# item} other {# items}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:147
-#: src/components/harness/settings/ProviderSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:172
+#: src/components/harness/settings/ProviderSettings.tsx:184
 #: src/hooks/use-file-browser.ts:179
 msgid "Delete {label}?"
 msgstr "Delete {label}?"
@@ -795,7 +745,7 @@ msgid "The selected entries will be permanently deleted."
 msgstr "The selected entries will be permanently deleted."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:361
+#: src/components/harness/tasks/TaskView.tsx:363
 #: src/hooks/use-file-browser.ts:184
 msgid "Delete"
 msgstr "Delete"
@@ -887,34 +837,24 @@ msgid "Unable to fork session"
 msgstr "Unable to fork session"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:47
-msgid "Unable to change model"
-msgstr "Unable to change model"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:56
-msgid "Unable to change thinking level"
-msgstr "Unable to change thinking level"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:44
-msgid "Unable to start OAuth login"
-msgstr "Unable to start OAuth login"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:55
-msgid "Unable to submit OAuth login"
-msgstr "Unable to submit OAuth login"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-remote-resource.ts:37
+#: src/hooks/use-remote-resource.ts:38
 msgid "Unable to load data"
 msgstr "Unable to load data"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-session-agent.ts:152
+#: src/hooks/use-session-agent.ts:154
 msgid "Not connected to this conversation yet."
 msgstr "Not connected to this conversation yet."
+
+#. js-lingui-explicit-id
+#: src/hooks/use-session-agent.ts:205
+msgid "Unable to change model"
+msgstr "Unable to change model"
+
+#. js-lingui-explicit-id
+#: src/hooks/use-session-agent.ts:211
+msgid "Unable to change thinking level"
+msgstr "Unable to change thinking level"
 
 #. js-lingui-explicit-id
 #: src/components/PiChat.tsx:170
@@ -927,7 +867,7 @@ msgid "Stop Home"
 msgstr "Stop Home"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:532
+#: src/components/chat/ChatMessages.tsx:544
 #: src/components/PiChat.tsx:255
 msgid "New context"
 msgstr "New context"
@@ -980,83 +920,83 @@ msgid "Unable to load the latest messages"
 msgstr "Unable to load the latest messages"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:486
+#: src/components/PiChat.tsx:487
 msgid "Unable to steer with queued message"
 msgstr "Unable to steer with queued message"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:492
+#: src/components/PiChat.tsx:493
 msgid "Unable to reorder queued message"
 msgstr "Unable to reorder queued message"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:498
+#: src/components/PiChat.tsx:499
 msgid "Unable to cancel queued message"
 msgstr "Unable to cancel queued message"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:596
+#: src/components/PiChat.tsx:597
 msgid "Dismiss error"
 msgstr "Dismiss error"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:623
+#: src/components/PiChat.tsx:624
 msgid "Queued messages"
 msgstr "Queued messages"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:631
+#: src/components/PiChat.tsx:632
 msgid "{count, plural, one {# image} other {# images}}"
 msgstr "{count, plural, one {# image} other {# images}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:636
+#: src/components/PiChat.tsx:637
 msgid "{count, plural, one {# reference} other {# references}}"
 msgstr "{count, plural, one {# reference} other {# references}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:665
+#: src/components/PiChat.tsx:666
 msgid "Steer now"
 msgstr "Steer now"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:674
+#: src/components/PiChat.tsx:675
 msgid "Move up"
 msgstr "Move up"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:683
+#: src/components/PiChat.tsx:684
 msgid "Move down"
 msgstr "Move down"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:690
+#: src/components/PiChat.tsx:691
 msgid "Cancel queued message"
 msgstr "Cancel queued message"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:732
+#: src/components/PiChat.tsx:733
 msgid "Edit assistant message"
 msgstr "Edit assistant message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:859
-#: src/components/PiChat.tsx:733
+#: src/components/chat/ChatMessages.tsx:884
+#: src/components/PiChat.tsx:734
 msgid "Edit message"
 msgstr "Edit message"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:737
+#: src/components/PiChat.tsx:738
 msgid "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn."
 msgstr "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn."
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:740
+#: src/components/PiChat.tsx:741
 msgid "Save updates the message only. Submit saves it and reruns from this point."
 msgstr "Save updates the message only. Submit saves it and reruns from this point."
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:771
+#: src/components/PiChat.tsx:772
 msgid "Remove {label}"
 msgstr "Remove {label}"
 
@@ -1073,75 +1013,75 @@ msgid "Search for a command to run..."
 msgstr "Search for a command to run..."
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:56
+#: src/components/tasks/TaskSubtasks.tsx:55
 msgid "Unable to update subtasks"
 msgstr "Unable to update subtasks"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:425
-#: src/components/harness/tasks/TaskView.tsx:651
-#: src/components/tasks/TaskSubtasks.tsx:60
+#: src/components/harness/tasks/TaskView.tsx:427
+#: src/components/harness/tasks/TaskView.tsx:653
+#: src/components/tasks/TaskSubtasks.tsx:59
 msgid "Subtasks"
 msgstr "Subtasks"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:50
-#: src/components/tasks/TaskSubtasks.tsx:103
+#: src/components/harness/AgentSchedulesPage.tsx:49
+#: src/components/tasks/TaskSubtasks.tsx:102
 msgid "Scheduled"
 msgstr "Scheduled"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:105
+#: src/components/tasks/TaskSubtasks.tsx:104
 msgid "Finishing"
 msgstr "Finishing"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:140
+#: src/components/chat/ToolCallView.tsx:187
 #: src/components/harness/tasks/issue-state.ts:42
-#: src/components/tasks/TaskSubtasks.tsx:107
+#: src/components/tasks/TaskSubtasks.tsx:106
 msgid "Stopped"
 msgstr "Stopped"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:114
+#: src/components/tasks/TaskSubtasks.tsx:113
 msgid "Stop {name}"
 msgstr "Stop {name}"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:196
+#: src/components/tasks/TaskSubtasks.tsx:195
 msgid "Loading subtask"
 msgstr "Loading subtask"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:51
+#: src/components/share/SharedConversationPage.tsx:54
 msgid "Conversation unavailable"
 msgstr "Conversation unavailable"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:52
+#: src/components/share/SharedConversationPage.tsx:55
 msgid "This link was removed or never existed."
 msgstr "This link was removed or never existed."
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:57
+#: src/components/share/SharedConversationPage.tsx:60
 msgid "Check your connection, then reload this page."
 msgstr "Check your connection, then reload this page."
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:66
+#: src/components/share/SharedConversationPage.tsx:69
 msgid "Loading"
 msgstr "Loading"
 
 #. js-lingui-explicit-id
 #: src/components/chat/chat-utils.ts:61
-#: src/components/chat/ChatMessages.tsx:628
-#: src/components/chat/ChatMessages.tsx:629
-#: src/components/chat/ChatMessages.tsx:761
-#: src/components/chat/ChatMessages.tsx:761
-#: src/components/share/SharedConversationPage.tsx:99
-#: src/components/share/SharedConversationPage.tsx:100
-#: src/components/share/SharedConversationPage.tsx:110
-#: src/components/share/SharedConversationPage.tsx:111
+#: src/components/chat/ChatMessages.tsx:640
+#: src/components/chat/ChatMessages.tsx:641
+#: src/components/chat/ChatMessages.tsx:786
+#: src/components/chat/ChatMessages.tsx:786
+#: src/components/share/SharedConversationPage.tsx:102
+#: src/components/share/SharedConversationPage.tsx:103
+#: src/components/share/SharedConversationPage.tsx:117
+#: src/components/share/SharedConversationPage.tsx:118
 msgid "Image"
 msgstr "Image"
 
@@ -1173,7 +1113,7 @@ msgid "Search commands..."
 msgstr "Search commands..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:252
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:282
 #: src/components/harness/AgentCommandPalette.tsx:126
 #: src/components/harness/files/FileEditorView.tsx:141
 msgid "Loading..."
@@ -1206,7 +1146,7 @@ msgstr "Knowledge action failed"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
-#: src/components/harness/AgentSettingsPage.tsx:45
+#: src/components/harness/AgentSettingsPage.tsx:47
 #: src/components/harness/shell/ShellChrome.tsx:190
 #: src/components/harness/shell/ShellChrome.tsx:385
 msgid "Knowledge"
@@ -1301,159 +1241,159 @@ msgid "Preview"
 msgstr "Preview"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:108
+#: src/components/harness/AgentSchedulesPage.tsx:107
 #: src/components/harness/shell/ShellChrome.tsx:182
 #: src/components/harness/shell/ShellChrome.tsx:386
 msgid "Schedules"
 msgstr "Schedules"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:124
+#: src/components/harness/AgentSchedulesPage.tsx:123
 msgid "Unable to load schedules"
 msgstr "Unable to load schedules"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:147
+#: src/components/harness/AgentSchedulesPage.tsx:146
 msgid "Unable to save schedule"
 msgstr "Unable to save schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:147
+#: src/components/harness/AgentSchedulesPage.tsx:146
 msgid "Unable to create schedule"
 msgstr "Unable to create schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:153
+#: src/components/harness/AgentSchedulesPage.tsx:152
 msgid "Loading tasks"
 msgstr "Loading tasks"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:195
+#: src/components/harness/AgentSchedulesPage.tsx:194
 msgid "Run {name} now"
 msgstr "Run {name} now"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:201
+#: src/components/harness/AgentSchedulesPage.tsx:200
 msgid "The task did not run."
 msgstr "The task did not run."
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:204
+#: src/components/harness/AgentSchedulesPage.tsx:203
 msgid "Unable to run task"
 msgstr "Unable to run task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:211
+#: src/components/harness/AgentSchedulesPage.tsx:210
 msgid "Run history for {name}"
 msgstr "Run history for {name}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:218
+#: src/components/harness/AgentSchedulesPage.tsx:217
 msgid "Pause"
 msgstr "Pause"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:218
+#: src/components/harness/AgentSchedulesPage.tsx:217
 msgid "Resume"
 msgstr "Resume"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:226
-#: src/components/harness/tasks/TaskView.tsx:198
+#: src/components/harness/AgentSchedulesPage.tsx:225
+#: src/components/harness/tasks/TaskView.tsx:200
 msgid "Unable to update task"
 msgstr "Unable to update task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:233
+#: src/components/harness/AgentSchedulesPage.tsx:232
 msgid "Edit {name}"
 msgstr "Edit {name}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:240
+#: src/components/harness/AgentSchedulesPage.tsx:239
 msgid "Delete {name}"
 msgstr "Delete {name}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:245
+#: src/components/harness/AgentSchedulesPage.tsx:244
 msgid "Delete “{name}”?"
 msgstr "Delete “{name}”?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:246
+#: src/components/harness/AgentSchedulesPage.tsx:245
 msgid "This deletes the task and its run conversations. Runs moved to your session list are kept."
 msgstr "This deletes the task and its run conversations. Runs moved to your session list are kept."
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:249
+#: src/components/harness/AgentSchedulesPage.tsx:248
 msgid "Delete schedule"
 msgstr "Delete schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:257
-#: src/components/harness/tasks/TaskView.tsx:371
+#: src/components/harness/AgentSchedulesPage.tsx:256
+#: src/components/harness/tasks/TaskView.tsx:373
 msgid "Unable to delete task"
 msgstr "Unable to delete task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:317
+#: src/components/harness/AgentSchedulesPage.tsx:316
 msgid "Edit schedule"
 msgstr "Edit schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:317
+#: src/components/harness/AgentSchedulesPage.tsx:316
 msgid "New schedule"
 msgstr "New schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:370
+#: src/components/harness/AgentSchedulesPage.tsx:369
 msgid "Minutes"
 msgstr "Minutes"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:372
+#: src/components/harness/AgentSchedulesPage.tsx:371
 msgid "When (ISO date and time)"
 msgstr "When (ISO date and time)"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:373
+#: src/components/harness/AgentSchedulesPage.tsx:372
 msgid "Cron expression"
 msgstr "Cron expression"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:377
+#: src/components/harness/AgentSchedulesPage.tsx:376
 msgid "Minute, hour, day of month, month, weekday."
 msgstr "Minute, hour, day of month, month, weekday."
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:378
+#: src/components/harness/AgentSchedulesPage.tsx:377
 msgid "Include a time zone, for example 2026-10-01T09:00:00+08:00."
 msgstr "Include a time zone, for example 2026-10-01T09:00:00+08:00."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:390
-#: src/components/harness/AgentSchedulesPage.tsx:431
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:420
+#: src/components/harness/AgentSchedulesPage.tsx:430
+#: src/components/harness/tasks/NewTaskView.tsx:195
 #: src/components/harness/UnsavedChangesDialog.tsx:102
 msgid "Saving…"
 msgstr "Saving…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:431
+#: src/components/harness/AgentSchedulesPage.tsx:430
 msgid "Save schedule"
 msgstr "Save schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:431
+#: src/components/harness/AgentSchedulesPage.tsx:430
 msgid "Create schedule"
 msgstr "Create schedule"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:475
+#: src/components/harness/AgentSchedulesPage.tsx:474
 msgid "Unable to load run history"
 msgstr "Unable to load run history"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:480
+#: src/components/harness/AgentSchedulesPage.tsx:479
 msgid "Loading run history"
 msgstr "Loading run history"
 
@@ -1463,92 +1403,97 @@ msgid "Import Open WebUI export"
 msgstr "Import Open WebUI export"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:43
+#: src/components/harness/AgentSettingsPage.tsx:45
 #: src/components/harness/HomeMemoryPanel.tsx:228
 msgid "General"
 msgstr "General"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:44
+#: src/components/harness/AgentSettingsPage.tsx:46
 msgid "Environment"
 msgstr "Environment"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:46
+#: src/components/harness/AgentSettingsPage.tsx:48
 msgid "Templates"
 msgstr "Templates"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:47
+#: src/components/harness/AgentSettingsPage.tsx:49
 msgid "Collaboration"
 msgstr "Collaboration"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:48
+#: src/components/harness/AgentSettingsPage.tsx:50
 msgid "Permissions"
 msgstr "Permissions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:49
+#: src/components/harness/AgentSettingsPage.tsx:51
 msgid "Codemode"
 msgstr "Codemode"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:51
+#: src/components/harness/AgentSettingsPage.tsx:52
+msgid "Generative UI"
+msgstr "Generative UI"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSettingsPage.tsx:54
 msgid "Integrations"
 msgstr "Integrations"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:193
-#: src/components/harness/AgentSettingsPage.tsx:52
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:223
+#: src/components/harness/AgentSettingsPage.tsx:55
 msgid "Archived"
 msgstr "Archived"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:160
+#: src/components/harness/AgentSettingsPage.tsx:163
 msgid "Agent saved."
 msgstr "Agent saved."
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:163
+#: src/components/harness/AgentSettingsPage.tsx:166
 msgid "Unable to save agent"
 msgstr "Unable to save agent"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:423
-#: src/components/harness/AgentSettingsPage.tsx:183
+#: src/components/harness/AgentSettingsPage.tsx:186
 msgid "Delete {name}?"
 msgstr "Delete {name}?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:184
+#: src/components/harness/AgentSettingsPage.tsx:187
 msgid "This permanently deletes the agent and all of its sessions."
 msgstr "This permanently deletes the agent and all of its sessions."
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:185
+#: src/components/harness/AgentSettingsPage.tsx:188
 msgid "Delete agent"
 msgstr "Delete agent"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:191
+#: src/components/harness/AgentSettingsPage.tsx:194
 msgid "Unable to delete agent"
 msgstr "Unable to delete agent"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:253
+#: src/components/harness/AgentSettingsPage.tsx:262
 #: src/components/harness/shell/ShellChrome.tsx:499
 msgid "Agent settings"
 msgstr "Agent settings"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:255
+#: src/components/harness/AgentSettingsPage.tsx:264
 msgid "Back to agent"
 msgstr "Back to agent"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:310
-#: src/components/harness/AgentSettingsPage.tsx:272
+#: src/components/harness/AgentSettingsPage.tsx:281
 #: src/components/harness/files/FileEditorView.tsx:145
 #: src/components/harness/files/FileEditorView.tsx:179
 #: src/components/harness/files/FileEditorView.tsx:181
@@ -1994,32 +1939,32 @@ msgid "Save and leave"
 msgstr "Save and leave"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:50
+#: src/components/harness/tasks/NewTaskView.tsx:49
 msgid "Unable to create task"
 msgstr "Unable to create task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:135
+#: src/components/harness/tasks/NewTaskView.tsx:134
 msgid "What needs to change?"
 msgstr "What needs to change?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:151
+#: src/components/harness/tasks/NewTaskView.tsx:150
 msgid "Describe the outcome, context, and constraints."
 msgstr "Describe the outcome, context, and constraints."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:168
+#: src/components/harness/tasks/NewTaskView.tsx:167
 msgid "One criterion per line"
 msgstr "One criterion per line"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/tasks/NewTaskView.tsx:195
 msgid "Save brief"
 msgstr "Save brief"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/tasks/NewTaskView.tsx:195
 msgid "Save to backlog"
 msgstr "Save to backlog"
 
@@ -2039,22 +1984,22 @@ msgid "Unable to refresh conversation"
 msgstr "Unable to refresh conversation"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:79
+#: src/components/harness/tasks/TaskView.tsx:81
 msgid "Loading task"
 msgstr "Loading task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:83
+#: src/components/harness/tasks/TaskView.tsx:85
 msgid "Unable to load task"
 msgstr "Unable to load task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:267
+#: src/components/harness/tasks/TaskView.tsx:269
 msgid "Retry task"
 msgstr "Retry task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:267
+#: src/components/harness/tasks/TaskView.tsx:269
 msgid "Queue task"
 msgstr "Queue task"
 
@@ -2062,7 +2007,7 @@ msgstr "Queue task"
 #: src/components/harness/shell/ShellChrome.tsx:164
 #: src/components/harness/shell/ShellChrome.tsx:381
 #: src/components/harness/shell/ShellChrome.tsx:395
-#: src/components/harness/tasks/TaskView.tsx:279
+#: src/components/harness/tasks/TaskView.tsx:281
 msgid "Home"
 msgstr "Home"
 
@@ -2070,214 +2015,214 @@ msgstr "Home"
 #: src/components/harness/shell/ShellChrome.tsx:176
 #: src/components/harness/shell/ShellChrome.tsx:391
 #: src/components/harness/tasks/TasksOverview.tsx:161
-#: src/components/harness/tasks/TaskView.tsx:279
+#: src/components/harness/tasks/TaskView.tsx:281
 msgid "Tasks"
 msgstr "Tasks"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:311
+#: src/components/harness/tasks/TaskView.tsx:313
 msgid "Task actions"
 msgstr "Task actions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:326
+#: src/components/harness/tasks/TaskView.tsx:328
 msgid "Continue this conversation next run"
 msgstr "Continue this conversation next run"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:327
+#: src/components/harness/tasks/TaskView.tsx:329
 msgid "Use a fresh conversation next run"
 msgstr "Use a fresh conversation next run"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:344
+#: src/components/harness/tasks/TaskView.tsx:346
 msgid "Cancel task?"
 msgstr "Cancel task?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:345
+#: src/components/harness/tasks/TaskView.tsx:347
 msgid "Stop any active run and close this task. You can reopen it later."
 msgstr "Stop any active run and close this task. You can reopen it later."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:346
+#: src/components/harness/tasks/TaskView.tsx:348
 msgid "Cancel task"
 msgstr "Cancel task"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:359
+#: src/components/harness/tasks/TaskView.tsx:361
 msgid "Delete task?"
 msgstr "Delete task?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:360
+#: src/components/harness/tasks/TaskView.tsx:362
 msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "Delete the brief, discussion, saved results, and all conversations."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:410
+#: src/components/harness/tasks/TaskView.tsx:412
 msgid "Task views"
 msgstr "Task views"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:433
+#: src/components/harness/tasks/TaskView.tsx:435
 msgid "{count} running"
 msgstr "{count} running"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:434
+#: src/components/harness/tasks/TaskView.tsx:436
 msgid "{count, plural, one {# subtask} other {# subtasks}}"
 msgstr "{count, plural, one {# subtask} other {# subtasks}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:444
+#: src/components/harness/tasks/TaskView.tsx:446
 msgid "Details"
 msgstr "Details"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:458
+#: src/components/harness/tasks/TaskView.tsx:460
 msgid "Connection lost"
 msgstr "Connection lost"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:476
+#: src/components/harness/tasks/TaskView.tsx:478
 msgid "Run stopped"
 msgstr "Run stopped"
 
 #. js-lingui-explicit-id
 #: src/components/harness/tasks/issue-state.ts:43
-#: src/components/harness/tasks/TaskView.tsx:477
+#: src/components/harness/tasks/TaskView.tsx:479
 msgid "Run failed"
 msgstr "Run failed"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:478
+#: src/components/harness/tasks/TaskView.tsx:480
 msgid "Needs your input"
 msgstr "Needs your input"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:486
+#: src/components/harness/tasks/TaskView.tsx:488
 msgid "Queue this task to continue."
 msgstr "Queue this task to continue."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:487
+#: src/components/harness/tasks/TaskView.tsx:489
 msgid "Retry this task to continue."
 msgstr "Retry this task to continue."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:498
+#: src/components/harness/tasks/TaskView.tsx:500
 msgid "This task will start when the agent is available."
 msgstr "This task will start when the agent is available."
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:525
+#: src/components/harness/tasks/TaskView.tsx:527
 msgid "Task reply"
 msgstr "Task reply"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:387
-#: src/components/harness/tasks/TaskView.tsx:535
+#: src/components/chat/ChatInput.tsx:424
+#: src/components/harness/tasks/TaskView.tsx:537
 msgid "Message"
 msgstr "Message"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:541
+#: src/components/harness/tasks/TaskView.tsx:543
 msgid "Leave a note…"
 msgstr "Leave a note…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:543
+#: src/components/harness/tasks/TaskView.tsx:545
 msgid "Answer the agent’s question…"
 msgstr "Answer the agent’s question…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:545
+#: src/components/harness/tasks/TaskView.tsx:547
 msgid "Describe what should change…"
 msgstr "Describe what should change…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:546
+#: src/components/harness/tasks/TaskView.tsx:548
 msgid "Reply to the agent…"
 msgstr "Reply to the agent…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:559
+#: src/components/harness/tasks/TaskView.tsx:561
 msgid "Reply options"
 msgstr "Reply options"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:578
+#: src/components/harness/tasks/TaskView.tsx:580
 msgid "Send update"
 msgstr "Send update"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:580
+#: src/components/harness/tasks/TaskView.tsx:582
 msgid "Request changes"
 msgstr "Request changes"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:581
+#: src/components/harness/tasks/TaskView.tsx:583
 msgid "Send & queue"
 msgstr "Send & queue"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:582
+#: src/components/harness/tasks/TaskView.tsx:584
 msgid "Save note"
 msgstr "Save note"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:651
+#: src/components/harness/tasks/TaskView.tsx:653
 msgid "Task details"
 msgstr "Task details"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:720
+#: src/components/harness/tasks/TaskView.tsx:722
 msgid "Close {value}"
 msgstr "Close {value}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:784
+#: src/components/harness/tasks/TaskView.tsx:786
 msgid "Before this run"
 msgstr "Before this run"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:784
+#: src/components/harness/tasks/TaskView.tsx:786
 msgid "After this run"
 msgstr "After this run"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:790
+#: src/components/harness/tasks/TaskView.tsx:792
 msgid "File did not exist"
 msgstr "File did not exist"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:791
+#: src/components/harness/tasks/TaskView.tsx:793
 msgid "File deleted"
 msgstr "File deleted"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:847
+#: src/components/harness/tasks/TaskView.tsx:849
 msgid "Run {number} · {value}"
 msgstr "Run {number} · {value}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:855
+#: src/components/harness/tasks/TaskView.tsx:857
 msgid "Note"
 msgstr "Note"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:856
+#: src/components/harness/tasks/TaskView.tsx:858
 msgid "Task updated"
 msgstr "Task updated"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:875
+#: src/components/harness/tasks/TaskView.tsx:877
 msgid "View result for run {number}"
 msgstr "View result for run {number}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:882
+#: src/components/harness/tasks/TaskView.tsx:884
 msgid "Open conversation for run {number}"
 msgstr "Open conversation for run {number}"
 
@@ -2370,14 +2315,14 @@ msgid "Loading issues"
 msgstr "Loading issues"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:94
+#: src/components/chat/ChatMessages.tsx:95
 #: src/components/harness/tasks/issue-state.ts:19
 msgid "Queued"
 msgstr "Queued"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:95
-#: src/components/chat/ChatMessages.tsx:399
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/chat/ChatMessages.tsx:411
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "Working"
@@ -2434,7 +2379,7 @@ msgid "Archived sessions are listed in agent settings."
 msgstr "Archived sessions are listed in agent settings."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:202
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:232
 #: src/components/harness/shell/SessionList.tsx:178
 msgid "Unable to restore session"
 msgstr "Unable to restore session"
@@ -2475,26 +2420,26 @@ msgid "Unable to rename session"
 msgstr "Unable to rename session"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:172
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:202
 #: src/components/harness/shell/SessionList.tsx:254
 msgid "Delete “{title}”?"
 msgstr "Delete “{title}”?"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:173
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:203
 #: src/components/harness/shell/SessionList.tsx:255
 msgid "This session and its message history will be permanently deleted."
 msgstr "This session and its message history will be permanently deleted."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:174
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:207
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:204
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:237
 #: src/components/harness/shell/SessionList.tsx:258
 msgid "Delete session"
 msgstr "Delete session"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:176
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:206
 #: src/components/harness/shell/SessionList.tsx:263
 msgid "Unable to delete session"
 msgstr "Unable to delete session"
@@ -2556,7 +2501,7 @@ msgid "Collapse sidebar"
 msgstr "Collapse sidebar"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:653
+#: src/components/chat/ChatInput.tsx:690
 #: src/components/harness/shell/ShellChrome.tsx:156
 msgid "Agents"
 msgstr "Agents"
@@ -2838,7 +2783,7 @@ msgid "Unable to revoke API key"
 msgstr "Unable to revoke API key"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:105
+#: src/components/chat/MarkdownContent.tsx:153
 #: src/components/harness/settings/ApiKeySettings.tsx:47
 msgid "Copy"
 msgstr "Copy"
@@ -2864,188 +2809,198 @@ msgid "System"
 msgstr "System"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:148
+#: src/components/harness/settings/ModelSettings.tsx:173
 msgid "Agents and sessions using it will fall back to another available model."
 msgstr "Agents and sessions using it will fall back to another available model."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:149
-#: src/components/harness/settings/ModelSettings.tsx:240
+#: src/components/harness/settings/ModelSettings.tsx:174
+#: src/components/harness/settings/ModelSettings.tsx:265
 msgid "Delete model"
 msgstr "Delete model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:152
+#: src/components/harness/settings/ModelSettings.tsx:177
 msgid "Unable to delete model"
 msgstr "Unable to delete model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:164
+#: src/components/harness/settings/ModelSettings.tsx:189
 msgid "Fast task model"
 msgstr "Fast task model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:165
+#: src/components/harness/settings/ModelSettings.tsx:190
 msgid "Used for lightweight background tasks such as session title generation."
 msgstr "Used for lightweight background tasks such as session title generation."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:178
+#: src/components/harness/settings/ModelSettings.tsx:203
 msgid "Saving fast task model..."
 msgstr "Saving fast task model..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:179
+#: src/components/harness/settings/ModelSettings.tsx:204
 msgid "Fast task model saved."
 msgstr "Fast task model saved."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:180
+#: src/components/harness/settings/ModelSettings.tsx:205
 msgid "Unable to save fast task model"
 msgstr "Unable to save fast task model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:199
+#: src/components/harness/settings/ModelSettings.tsx:224
 msgid "Model management"
 msgstr "Model management"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:243
 msgid "Shared provider"
 msgstr "Shared provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:228
+#: src/components/harness/settings/ModelSettings.tsx:253
 msgid "Saving model sharing..."
 msgstr "Saving model sharing..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:254
 msgid "Model sharing saved."
 msgstr "Model sharing saved."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:230
+#: src/components/harness/settings/ModelSettings.tsx:255
 msgid "Unable to save model sharing"
 msgstr "Unable to save model sharing"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:172
-#: src/components/harness/settings/ModelSettings.tsx:235
+#: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "Shared"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:235
+#: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Share"
 msgstr "Share"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:258
-#: src/components/harness/settings/ModelSettings.tsx:385
+#: src/components/harness/settings/ModelSettings.tsx:283
+#: src/components/harness/settings/ModelSettings.tsx:410
 msgid "Add model"
 msgstr "Add model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:282
+#: src/components/harness/settings/ModelSettings.tsx:307
 msgid "Model provider"
 msgstr "Model provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:283
-#: src/components/harness/settings/ProviderSettings.tsx:245
+#: src/components/harness/settings/ModelSettings.tsx:308
+#: src/components/harness/settings/ProviderSettings.tsx:303
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:375
+#: src/components/harness/settings/ModelSettings.tsx:400
 msgid "Refreshing..."
 msgstr "Refreshing..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:375
+#: src/components/harness/settings/ModelSettings.tsx:400
 msgid "Refresh models"
 msgstr "Refresh models"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:385
+#: src/components/harness/settings/ModelSettings.tsx:410
 msgid "Already configured"
 msgstr "Already configured"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:419
+#: src/components/harness/settings/ModelSettings.tsx:444
 msgid "Search models"
 msgstr "Search models"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:420
+#: src/components/harness/settings/ModelSettings.tsx:445
 msgid "Search {length} models..."
 msgstr "Search {length} models..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:118
+#: src/components/harness/settings/ProviderSettings.tsx:87
+msgid "Unable to start OAuth login"
+msgstr "Unable to start OAuth login"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:97
+msgid "Unable to submit OAuth login"
+msgstr "Unable to submit OAuth login"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:176
 msgid "Unable to save provider"
 msgstr "Unable to save provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:127
+#: src/components/harness/settings/ProviderSettings.tsx:185
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:131
-#: src/components/harness/settings/ProviderSettings.tsx:204
+#: src/components/harness/settings/ProviderSettings.tsx:189
+#: src/components/harness/settings/ProviderSettings.tsx:262
 msgid "Delete provider"
 msgstr "Delete provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:137
+#: src/components/harness/settings/ProviderSettings.tsx:195
 msgid "Unable to delete provider"
 msgstr "Unable to delete provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:170
+#: src/components/harness/settings/ProviderSettings.tsx:228
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, one {# model} other {# models}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:224
+#: src/components/harness/settings/ProviderSettings.tsx:282
 msgid "Edit provider"
 msgstr "Edit provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:224
-#: src/components/harness/settings/ProviderSettings.tsx:426
+#: src/components/harness/settings/ProviderSettings.tsx:282
+#: src/components/harness/settings/ProviderSettings.tsx:484
 msgid "Add provider"
 msgstr "Add provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:289
+#: src/components/harness/settings/ProviderSettings.tsx:347
 msgid "Saved · enter a new key to replace it"
 msgstr "Saved · enter a new key to replace it"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:291
+#: src/components/harness/settings/ProviderSettings.tsx:349
 msgid "Optional"
 msgstr "Optional"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:394
+#: src/components/harness/settings/ProviderSettings.tsx:452
 msgid "Provider default"
 msgstr "Provider default"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:423
+#: src/components/harness/settings/ProviderSettings.tsx:481
 msgid "Add and sign in"
 msgstr "Add and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:424
+#: src/components/harness/settings/ProviderSettings.tsx:482
 msgid "Save and sign in"
 msgstr "Save and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:427
+#: src/components/harness/settings/ProviderSettings.tsx:485
 msgid "Save changes"
 msgstr "Save changes"
 
@@ -3297,7 +3252,7 @@ msgid "Renamed"
 msgstr "Renamed"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:839
+#: src/components/chat/ChatMessages.tsx:864
 #: src/components/harness/changes/ChangesView.tsx:47
 msgid "Copied"
 msgstr "Copied"
@@ -3796,57 +3751,57 @@ msgid "Web access"
 msgstr "Web access"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:127
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:157
 msgid "Delete template"
 msgstr "Delete template"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:192
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:222
 msgid "Archived {value} ago"
 msgstr "Archived {value} ago"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:217
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:247
 msgid "Consultations"
 msgstr "Consultations"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:218
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:248
 msgid "Create tasks"
 msgstr "Create tasks"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:219
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:249
 msgid "Run tasks with this agent's permissions"
 msgstr "Run tasks with this agent's permissions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:243
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:273
 msgid "Allow this agent to contact the agents below. Configure calls back on the other agent. Consultations are read-only; tasks use the receiving agent's permissions and credentials."
 msgstr "Allow this agent to contact the agents below. Configure calls back on the other agent. Consultations are read-only; tasks use the receiving agent's permissions and credentials."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:299
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:329
 msgid "Knowledge settings saved."
 msgstr "Knowledge settings saved."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:301
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:331
 msgid "Unable to save knowledge settings"
 msgstr "Unable to save knowledge settings"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:308
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:338
 msgid "Loading knowledge settings"
 msgstr "Loading knowledge settings"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:368
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:398
 msgid "Automatic"
 msgstr "Automatic"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:390
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:420
 msgid "Save settings"
 msgstr "Save settings"
 
@@ -3888,311 +3843,327 @@ msgid "The agent needs your help in the browser."
 msgstr "The agent needs your help in the browser."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:221
+#: src/components/chat/ChatInput.tsx:258
 msgid "This model does not support images. Remove them or choose another model."
 msgstr "This model does not support images. Remove them or choose another model."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:247
-#: src/components/chat/ChatInput.tsx:542
+#: src/components/chat/ChatInput.tsx:284
+#: src/components/chat/ChatInput.tsx:579
 msgid "Maximum {MAX_FILES} attachments and references allowed."
 msgstr "Maximum {MAX_FILES} attachments and references allowed."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:257
+#: src/components/chat/ChatInput.tsx:294
 msgid "Enable read and write permissions for this agent to upload workspace files."
 msgstr "Enable read and write permissions for this agent to upload workspace files."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:259
+#: src/components/chat/ChatInput.tsx:296
 msgid "This model does not support images."
 msgstr "This model does not support images."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:275
+#: src/components/chat/ChatInput.tsx:312
 msgid "{name} was uploaded, but the message already has {MAX_FILES} references."
 msgstr "{name} was uploaded, but the message already has {MAX_FILES} references."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:288
+#: src/components/chat/ChatInput.tsx:325
 msgid "Unable to attach file"
 msgstr "Unable to attach file"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:328
+#: src/components/chat/ChatInput.tsx:365
 msgid "Drop files here"
 msgstr "Drop files here"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:328
+#: src/components/chat/ChatInput.tsx:365
 msgid "Drop images here"
 msgstr "Drop images here"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:353
+#: src/components/chat/ChatInput.tsx:390
 msgid "Remove {fileName}"
 msgstr "Remove {fileName}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:361
+#: src/components/chat/ChatInput.tsx:398
 msgid "Selected references"
 msgstr "Selected references"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:371
+#: src/components/chat/ChatInput.tsx:408
 msgid "Remove reference {value}"
 msgstr "Remove reference {value}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:386
+#: src/components/chat/ChatInput.tsx:423
 msgid "Type a message..."
 msgstr "Type a message..."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:447
-#: src/components/chat/ChatInput.tsx:623
+#: src/components/chat/ChatInput.tsx:484
+#: src/components/chat/ChatInput.tsx:660
 msgid "Mention a reference"
 msgstr "Mention a reference"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:448
+#: src/components/chat/ChatInput.tsx:485
 msgid "Mention a file, folder, or conversation"
 msgstr "Mention a file, folder, or conversation"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:466
-#: src/components/chat/ChatInput.tsx:469
+#: src/components/chat/ChatInput.tsx:503
+#: src/components/chat/ChatInput.tsx:506
 msgid "Attach files"
 msgstr "Attach files"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:471
+#: src/components/chat/ChatInput.tsx:508
 msgid "Attach images"
 msgstr "Attach images"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:472
+#: src/components/chat/ChatInput.tsx:509
 msgid "Enable read and write permissions to upload files"
 msgstr "Enable read and write permissions to upload files"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:486
+#: src/components/chat/ChatInput.tsx:523
 msgid "Thinking level"
 msgstr "Thinking level"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:508
+#: src/components/chat/ChatInput.tsx:545
 msgid "Choose model ({id})"
 msgstr "Choose model ({id})"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:518
+#: src/components/chat/ChatInput.tsx:555
 msgid "Abort"
 msgstr "Abort"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:525
+#: src/components/chat/ChatInput.tsx:562
 msgid "Queue message"
 msgstr "Queue message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:525
+#: src/components/chat/ChatInput.tsx:562
 msgid "Send"
 msgstr "Send"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:624
+#: src/components/chat/ChatInput.tsx:661
 msgid "Choose an agent to collaborate with, or a file, folder, or conversation to reference."
 msgstr "Choose an agent to collaborate with, or a file, folder, or conversation to reference."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:631
+#: src/components/chat/ChatInput.tsx:668
 msgid "Search agents, conversations, or type a file path…"
 msgstr "Search agents, conversations, or type a file path…"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:633
+#: src/components/chat/ChatInput.tsx:670
 msgid "References"
 msgstr "References"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:649
+#: src/components/chat/ChatInput.tsx:686
 msgid "Agents unavailable: {error}"
 msgstr "Agents unavailable: {error}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:668
+#: src/components/chat/ChatInput.tsx:705
 msgid "Workspace files and folders"
 msgstr "Workspace files and folders"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:717
+#: src/components/chat/ChatInput.tsx:754
 msgid "Conversations"
 msgstr "Conversations"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:366
+#: src/components/chat/ChatMessages.tsx:378
 msgid "{count, plural, one {# tool call} other {# tool calls}}"
 msgstr "{count, plural, one {# tool call} other {# tool calls}}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:368
+#: src/components/chat/ChatMessages.tsx:380
 msgid "thinking"
 msgstr "thinking"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:398
+#: src/components/chat/ChatMessages.tsx:410
 msgid "Working · {currentTool}"
 msgstr "Working · {currentTool}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:401
+#: src/components/chat/ChatMessages.tsx:413
 msgid "Hide work"
 msgstr "Hide work"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:402
+#: src/components/chat/ChatMessages.tsx:414
 msgid "Show work"
 msgstr "Show work"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:504
+#: src/components/chat/ChatMessages.tsx:516
 msgid "Open task: {title}"
 msgstr "Open task: {title}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:657
+#: src/components/chat/ChatMessages.tsx:669
 msgid "Credential provided"
 msgstr "Credential provided"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:660
+#: src/components/chat/ChatMessages.tsx:672
 msgid "Declined"
 msgstr "Declined"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:663
+#: src/components/chat/ChatMessages.tsx:675
 msgid "Unavailable"
 msgstr "Unavailable"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:672
+#: src/components/chat/ChatMessages.tsx:684
 msgid "Answer sent"
 msgstr "Answer sent"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:674
+#: src/components/chat/ChatMessages.tsx:686
 msgid "Question response"
 msgstr "Question response"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:682
+#: src/components/chat/ChatMessages.tsx:694
 msgid "Saved for reuse across sessions in this environment."
 msgstr "Saved for reuse across sessions in this environment."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:684
+#: src/components/chat/ChatMessages.tsx:696
 msgid "Provided for this session only."
 msgstr "Provided for this session only."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:687
+#: src/components/chat/ChatMessages.tsx:699
 msgid "This request did not make a credential available to the agent."
 msgstr "This request did not make a credential available to the agent."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:839
+#: src/components/chat/ChatMessages.tsx:864
 msgid "Copy message"
 msgstr "Copy message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:844
+#: src/components/chat/ChatMessages.tsx:869
 msgid "Unable to copy message"
 msgstr "Unable to copy message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:848
+#: src/components/chat/ChatMessages.tsx:873
 msgid "Link copied"
 msgstr "Link copied"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:848
+#: src/components/chat/ChatMessages.tsx:873
 msgid "Copy link"
 msgstr "Copy link"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:853
+#: src/components/chat/ChatMessages.tsx:878
 msgid "Unable to copy link"
 msgstr "Unable to copy link"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:855
+#: src/components/chat/ChatMessages.tsx:880
 msgid "Fork from this message"
 msgstr "Fork from this message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:864
+#: src/components/chat/ChatMessages.tsx:889
 msgid "Retry from this message"
 msgstr "Retry from this message"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:884
+#: src/components/chat/ChatMessages.tsx:909
 msgid "Message references"
 msgstr "Message references"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:940
-#: src/components/chat/ChatMessages.tsx:1008
+#: src/components/chat/ChatMessages.tsx:965
+#: src/components/chat/ChatMessages.tsx:1033
 msgid "Agent"
 msgstr "Agent"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:948
+#: src/components/chat/ChatMessages.tsx:973
 msgid "Open task"
 msgstr "Open task"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:948
+#: src/components/chat/ChatMessages.tsx:973
 msgid "Open conversation"
 msgstr "Open conversation"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:972
+#: src/components/chat/ChatMessages.tsx:997
 msgid "Show less"
 msgstr "Show less"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:972
+#: src/components/chat/ChatMessages.tsx:997
 msgid "Show more"
 msgstr "Show more"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1017
+#: src/components/chat/ChatMessages.tsx:1042
+#: src/components/chat/GenerativeUi.tsx:65
 msgid "Open"
 msgstr "Open"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1028
+#: src/components/chat/ChatMessages.tsx:1053
 msgid "Unable to stop collaboration"
 msgstr "Unable to stop collaboration"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1031
+#: src/components/chat/ChatMessages.tsx:1056
 msgid "Stop"
 msgstr "Stop"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:95
+#: src/components/chat/GenerativeUi.tsx:63
+msgid "Open this link?"
+msgstr "Open this link?"
+
+#. js-lingui-explicit-id
+#: src/components/chat/GenerativeUi.tsx:115
+msgid "Interactive view"
+msgstr "Interactive view"
+
+#. js-lingui-explicit-id
+#: src/components/chat/GenerativeUi.tsx:128
+msgid "Preparing interactive view"
+msgstr "Preparing interactive view"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MarkdownContent.tsx:143
 msgid "Copy {value}"
 msgstr "Copy {value}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:96
+#: src/components/chat/MarkdownContent.tsx:144
 msgid "Copy code"
 msgstr "Copy code"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:106
+#: src/components/chat/MarkdownContent.tsx:154
 msgid "Copied!"
 msgstr "Copied!"
 
@@ -4212,38 +4183,38 @@ msgid "Search configured models..."
 msgstr "Search configured models..."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:55
+#: src/components/chat/ToolCallView.tsx:102
 msgid "Zoom {value}"
 msgstr "Zoom {value}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:142
-#: src/components/chat/ToolCallView.tsx:261
+#: src/components/chat/ToolCallView.tsx:189
+#: src/components/chat/ToolCallView.tsx:308
 msgid "Complete"
 msgstr "Complete"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:144
+#: src/components/chat/ToolCallView.tsx:191
 msgid "Preparing"
 msgstr "Preparing"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:220
+#: src/components/chat/ToolCallView.tsx:267
 msgid "Input"
 msgstr "Input"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:230
+#: src/components/chat/ToolCallView.tsx:277
 msgid "Output"
 msgstr "Output"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:231
+#: src/components/chat/ToolCallView.tsx:278
 msgid "Tool call aborted."
 msgstr "Tool call aborted."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:239
+#: src/components/chat/ToolCallView.tsx:286
 msgid "Tool result"
 msgstr "Tool result"
 
@@ -4387,7 +4358,7 @@ msgstr "Failed to read file."
 msgid "{fileName} has no image content."
 msgstr "{fileName} has no image content."
 
-#: src/components/harness/tasks/NewTaskView.tsx:145
+#: src/components/harness/tasks/NewTaskView.tsx:144
 msgid "(optional)"
 msgstr "(optional)"
 
@@ -4403,7 +4374,7 @@ msgid "{0} (you)"
 msgstr "{0} (you)"
 
 #. placeholder {0}: agent.name
-#: src/components/harness/tasks/NewTaskView.tsx:58
+#: src/components/harness/tasks/NewTaskView.tsx:57
 msgid "{0} / Tasks"
 msgstr "{0} / Tasks"
 
@@ -4427,12 +4398,12 @@ msgstr "{0} included · {1} excluded"
 #. placeholder {0}: platformLabel(d.platform)
 #. placeholder {1}: statusLabel(d.status)
 #. placeholder {2}: d.error ? ` · ${d.error}` : ""
-#: src/components/harness/AgentSchedulesPage.tsx:510
+#: src/components/harness/AgentSchedulesPage.tsx:509
 msgid "{0} notification: {1}{2}"
 msgstr "{0} notification: {1}{2}"
 
 #. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:298
+#: src/components/harness/tasks/TaskView.tsx:300
 msgid "{0} priority"
 msgstr "{0} priority"
 
@@ -4446,7 +4417,7 @@ msgstr "{0} selected"
 msgid "{0}Open"
 msgstr "{0}Open"
 
-#: src/components/chat/ChatMessages.tsx:407
+#: src/components/chat/ChatMessages.tsx:419
 msgid "{failedTools} failed"
 msgstr "{failedTools} failed"
 
@@ -4454,25 +4425,25 @@ msgstr "{failedTools} failed"
 msgid "A shared agent runs here. Anyone who can run it runs commands with these secrets in their environment."
 msgstr "A shared agent runs here. Anyone who can run it runs commands with these secrets in their environment."
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:365
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:395
 #: src/components/harness/RetrievalIndexPanel.tsx:201
 msgid "Acceleration"
 msgstr "Acceleration"
 
-#: src/components/harness/tasks/TaskView.tsx:250
+#: src/components/harness/tasks/TaskView.tsx:252
 msgid "Accept result"
 msgstr "Accept result"
 
-#: src/components/harness/tasks/NewTaskView.tsx:166
-#: src/components/harness/tasks/TaskView.tsx:386
+#: src/components/harness/tasks/NewTaskView.tsx:165
+#: src/components/harness/tasks/TaskView.tsx:388
 msgid "Acceptance criteria"
 msgstr "Acceptance criteria"
 
-#: src/components/harness/tasks/NewTaskView.tsx:155
+#: src/components/harness/tasks/NewTaskView.tsx:154
 msgid "Acceptance criteria & priority"
 msgstr "Acceptance criteria & priority"
 
-#: src/components/harness/tasks/TaskView.tsx:418
+#: src/components/harness/tasks/TaskView.tsx:420
 msgid "Activity"
 msgstr "Activity"
 
@@ -4489,11 +4460,11 @@ msgstr "Add a Markdown directory from this agent's workspace or mounts."
 msgid "Add a model in Settings to start chatting."
 msgstr "Add a model in Settings to start chatting."
 
-#: src/components/harness/settings/ModelSettings.tsx:262
+#: src/components/harness/settings/ModelSettings.tsx:287
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "Add a provider in <0>Providers</0> first."
 
-#: src/components/harness/settings/ProviderSettings.tsx:198
+#: src/components/harness/settings/ProviderSettings.tsx:256
 msgid "Add models"
 msgstr "Add models"
 
@@ -4501,8 +4472,8 @@ msgstr "Add models"
 msgid "Add mount"
 msgstr "Add mount"
 
-#: src/components/harness/settings/ProviderSettings.tsx:155
-#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:213
+#: src/components/harness/settings/ProviderSettings.tsx:272
 msgid "Add provider"
 msgstr "Add provider"
 
@@ -4516,7 +4487,7 @@ msgstr "Add secret"
 msgid "Add source"
 msgstr "Add source"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:150
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:180
 msgid "Add template"
 msgstr "Add template"
 
@@ -4548,12 +4519,12 @@ msgstr "An IM delivery needs attention. Check Integrations for its status before
 msgid "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 msgstr "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 
-#: src/components/harness/settings/ProviderSettings.tsx:400
+#: src/components/harness/settings/ProviderSettings.tsx:458
 msgid "API"
 msgstr "API"
 
-#: src/components/harness/settings/ProviderSettings.tsx:276
-#: src/components/harness/settings/ProviderSettings.tsx:285
+#: src/components/harness/settings/ProviderSettings.tsx:334
+#: src/components/harness/settings/ProviderSettings.tsx:343
 msgid "API key"
 msgstr "API key"
 
@@ -4577,7 +4548,7 @@ msgstr "Arguments"
 msgid "Available to this session’s shell. The submitted value is stored separately and is not sent as a chat message."
 msgstr "Available to this session’s shell. The submitted value is stored separately and is not sent as a chat message."
 
-#: src/components/chat/ChatInput.tsx:680
+#: src/components/chat/ChatInput.tsx:717
 msgid "Back"
 msgstr "Back"
 
@@ -4585,12 +4556,12 @@ msgstr "Back"
 msgid "Back to issue"
 msgstr "Back to issue"
 
-#: src/components/harness/tasks/TaskView.tsx:89
+#: src/components/harness/tasks/TaskView.tsx:91
 msgid "Back to tasks"
 msgstr "Back to tasks"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:62
-#: src/components/harness/settings/ProviderSettings.tsx:390
+#: src/components/harness/settings/ProviderSettings.tsx:448
 msgid "Base URL"
 msgstr "Base URL"
 
@@ -4598,7 +4569,7 @@ msgstr "Base URL"
 msgid "Bash is disabled for this agent. Enable it in the agent's permissions to open a terminal."
 msgstr "Bash is disabled for this agent. Enable it in the agent's permissions to open a terminal."
 
-#: src/components/harness/tasks/TaskView.tsx:777
+#: src/components/harness/tasks/TaskView.tsx:779
 msgid "Binary content was not captured."
 msgstr "Binary content was not captured."
 
@@ -4606,11 +4577,11 @@ msgstr "Binary content was not captured."
 msgid "Bot token"
 msgstr "Bot token"
 
-#: src/components/harness/tasks/TaskView.tsx:894
+#: src/components/harness/tasks/TaskView.tsx:896
 msgid "Brief used for this run"
 msgstr "Brief used for this run"
 
-#: src/components/chat/ChatInput.tsx:710
+#: src/components/chat/ChatInput.tsx:747
 msgid "Browse"
 msgstr "Browse"
 
@@ -4637,10 +4608,10 @@ msgstr "Build embeddings"
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/HomeMemoryPanel.tsx:510
 #: src/components/harness/settings/FieldList.tsx:181
-#: src/components/harness/settings/ProviderSettings.tsx:413
+#: src/components/harness/settings/ProviderSettings.tsx:471
 #: src/components/harness/shell/ShellChrome.tsx:976
 #: src/components/harness/UnsavedChangesDialog.tsx:92
-#: src/components/PiChat.tsx:782
+#: src/components/PiChat.tsx:783
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -4648,11 +4619,11 @@ msgstr "Cancel"
 msgid "Cancel setup"
 msgstr "Cancel setup"
 
-#: src/components/harness/tasks/TaskView.tsx:339
+#: src/components/harness/tasks/TaskView.tsx:341
 msgid "Cancel task"
 msgstr "Cancel task"
 
-#: src/components/harness/settings/ProviderSettings.tsx:403
+#: src/components/harness/settings/ProviderSettings.tsx:461
 msgid "Chat Completions"
 msgstr "Chat Completions"
 
@@ -4672,7 +4643,7 @@ msgstr "Clear filter"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 
-#: src/components/harness/settings/ProviderSettings.tsx:413
+#: src/components/harness/settings/ProviderSettings.tsx:471
 #: src/components/ui/dialog.tsx:70
 msgid "Close"
 msgstr "Close"
@@ -4689,11 +4660,11 @@ msgstr "Color"
 msgid "Command"
 msgstr "Command"
 
-#: src/components/harness/settings/ProviderSettings.tsx:149
+#: src/components/harness/settings/ProviderSettings.tsx:207
 msgid "Connect a model provider, then add its models in Models."
 msgstr "Connect a model provider, then add its models in Models."
 
-#: src/components/harness/AgentSchedulesPage.tsx:414
+#: src/components/harness/AgentSchedulesPage.tsx:413
 msgid "Connect your bot in this agent's Integrations settings first. Describe when to notify you in the prompt, including any conditions."
 msgstr "Connect your bot in this agent's Integrations settings first. Describe when to notify you in the prompt, including any conditions."
 
@@ -4717,16 +4688,16 @@ msgstr "Container path"
 msgid "Context"
 msgstr "Context"
 
-#: src/components/harness/settings/ModelSettings.tsx:326
+#: src/components/harness/settings/ModelSettings.tsx:351
 msgid "Context window"
 msgstr "Context window"
 
-#: src/components/harness/settings/ProviderSettings.tsx:376
+#: src/components/harness/settings/ProviderSettings.tsx:434
 msgid "Continue"
 msgstr "Continue"
 
-#: src/components/harness/tasks/TaskView.tsx:412
-#: src/components/tasks/TaskSubtasks.tsx:207
+#: src/components/harness/tasks/TaskView.tsx:414
+#: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "Conversation"
 
@@ -4763,7 +4734,7 @@ msgstr "Core"
 msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "Core loads on every Home turn. Topics load when relevant."
 
-#: src/components/harness/AgentSchedulesPage.tsx:160
+#: src/components/harness/AgentSchedulesPage.tsx:159
 msgid "Create a task to run this agent on a schedule, even while the app is closed."
 msgstr "Create a task to run this agent on a schedule, even while the app is closed."
 
@@ -4839,7 +4810,7 @@ msgstr "Delete agent"
 msgid "Delete note"
 msgstr "Delete note"
 
-#: src/components/harness/tasks/TaskView.tsx:353
+#: src/components/harness/tasks/TaskView.tsx:355
 msgid "Delete task"
 msgstr "Delete task"
 
@@ -4848,8 +4819,8 @@ msgstr "Delete task"
 msgid "Description"
 msgstr "Description"
 
-#: src/components/harness/tasks/NewTaskView.tsx:143
-#: src/components/harness/tasks/TaskView.tsx:449
+#: src/components/harness/tasks/NewTaskView.tsx:142
+#: src/components/harness/tasks/TaskView.tsx:451
 msgid "Details"
 msgstr "Details"
 
@@ -4878,7 +4849,7 @@ msgid "Dismiss"
 msgstr "Dismiss"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:417
+#: src/components/harness/settings/ProviderSettings.tsx:475
 msgid "Done"
 msgstr "Done"
 
@@ -4896,20 +4867,20 @@ msgstr "Download this folder"
 msgid "Drop to upload into {0}"
 msgstr "Drop to upload into {0}"
 
-#: src/components/chat/AutoScrollTranscript.tsx:137
-#: src/components/tasks/TaskSubtasks.tsx:171
+#: src/components/chat/AutoScrollTranscript.tsx:197
+#: src/components/tasks/TaskSubtasks.tsx:170
 msgid "Earlier messages"
 msgstr "Earlier messages"
 
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:162
-#: src/components/harness/AgentSchedulesPage.tsx:232
+#: src/components/harness/AgentSchedulesPage.tsx:231
 #: src/components/harness/files/FileEditorView.tsx:217
 #: src/components/harness/HomeMemoryPanel.tsx:171
 msgid "Edit"
 msgstr "Edit"
 
-#: src/components/harness/tasks/TaskView.tsx:315
-#: src/components/harness/tasks/TaskView.tsx:688
+#: src/components/harness/tasks/TaskView.tsx:317
+#: src/components/harness/tasks/TaskView.tsx:690
 msgid "Edit brief"
 msgstr "Edit brief"
 
@@ -4919,13 +4890,17 @@ msgstr "Edit brief"
 msgid "Email"
 msgstr "Email"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:379
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:409
 msgid "Embedding model"
 msgstr "Embedding model"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:82
 msgid "Enable codemode"
 msgstr "Enable codemode"
+
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:112
+msgid "Enable generative UI"
+msgstr "Enable generative UI"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:314
 msgid "Enable the bot, publish the app, and subscribe to message events using a long connection."
@@ -4939,7 +4914,7 @@ msgstr "Enabled"
 msgid "Environment"
 msgstr "Environment"
 
-#: src/components/harness/AgentSchedulesPage.tsx:350
+#: src/components/harness/AgentSchedulesPage.tsx:349
 msgid "Every N minutes"
 msgstr "Every N minutes"
 
@@ -4968,15 +4943,15 @@ msgstr "Fact"
 msgid "Fast"
 msgstr "Fast"
 
-#: src/components/harness/AgentSchedulesPage.tsx:410
+#: src/components/harness/AgentSchedulesPage.tsx:409
 msgid "Feishu"
 msgstr "Feishu"
 
-#: src/components/harness/tasks/TaskView.tsx:765
+#: src/components/harness/tasks/TaskView.tsx:767
 msgid "Files"
 msgstr "Files"
 
-#: src/components/chat/ChatInput.tsx:641
+#: src/components/chat/ChatInput.tsx:678
 msgid "Files unavailable: {error}"
 msgstr "Files unavailable: {error}"
 
@@ -4993,7 +4968,7 @@ msgstr "Forget"
 msgid "Forget all memory"
 msgstr "Forget all memory"
 
-#: src/components/harness/tasks/TaskView.tsx:572
+#: src/components/harness/tasks/TaskView.tsx:574
 msgid "Fresh conversation"
 msgstr "Fresh conversation"
 
@@ -5005,7 +4980,7 @@ msgstr "Get this from @BotFather. Carmel stores it encrypted and never shows it 
 msgid "Go"
 msgstr "Go"
 
-#: src/components/harness/AgentSchedulesPage.tsx:210
+#: src/components/harness/AgentSchedulesPage.tsx:209
 #: src/components/harness/HomeMemoryPanel.tsx:199
 #: src/components/harness/HomeMemoryPanel.tsx:659
 msgid "History"
@@ -5035,11 +5010,11 @@ msgstr "Icon"
 msgid "Ignore patterns"
 msgstr "Ignore patterns"
 
-#: src/components/harness/settings/ModelSettings.tsx:350
+#: src/components/harness/settings/ModelSettings.tsx:375
 msgid "Image input"
 msgstr "Image input"
 
-#: src/components/chat/ToolCallView.tsx:237
+#: src/components/chat/ToolCallView.tsx:284
 msgid "Images"
 msgstr "Images"
 
@@ -5059,7 +5034,7 @@ msgstr "Import sessions"
 msgid "Index needs attention"
 msgstr "Index needs attention"
 
-#: src/components/chat/ChatMessages.tsx:434
+#: src/components/chat/ChatMessages.tsx:446
 msgid "Interrupted"
 msgstr "Interrupted"
 
@@ -5075,7 +5050,7 @@ msgstr "Keyboard"
 msgid "Kind"
 msgstr "Kind"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:353
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:383
 msgid "Knowledge"
 msgstr "Knowledge"
 
@@ -5095,12 +5070,12 @@ msgstr "Last check"
 msgid "Last tidy"
 msgstr "Last tidy"
 
-#: src/components/chat/AutoScrollTranscript.tsx:153
-#: src/components/tasks/TaskSubtasks.tsx:176
+#: src/components/chat/AutoScrollTranscript.tsx:213
+#: src/components/tasks/TaskSubtasks.tsx:175
 msgid "Latest messages"
 msgstr "Latest messages"
 
-#: src/components/harness/tasks/TaskView.tsx:614
+#: src/components/harness/tasks/TaskView.tsx:616
 msgid "Latest result"
 msgstr "Latest result"
 
@@ -5116,6 +5091,10 @@ msgstr "Learn useful details from future Home messages using your Home model. Ba
 msgid "Learned"
 msgstr "Learned"
 
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:114
+msgid "Lets this agent show interactive views in its replies. Views run in an isolated frame without network access."
+msgstr "Lets this agent show interactive views in its replies. Views run in an isolated frame without network access."
+
 #: src/components/harness/SettingsPage.tsx:43
 msgid "Light"
 msgstr "Light"
@@ -5124,7 +5103,7 @@ msgstr "Light"
 msgid "Loading {view}…"
 msgstr "Loading {view}…"
 
-#: src/components/harness/AgentSettingsPage.tsx:297
+#: src/components/harness/AgentSettingsPage.tsx:306
 msgid "Loading agent settings..."
 msgstr "Loading agent settings..."
 
@@ -5132,7 +5111,7 @@ msgstr "Loading agent settings..."
 msgid "Loading Carmel Agent"
 msgstr "Loading Carmel Agent"
 
-#: src/components/PiChat.tsx:544
+#: src/components/PiChat.tsx:545
 msgid "Loading chat..."
 msgstr "Loading chat..."
 
@@ -5148,7 +5127,7 @@ msgstr "Loading environment..."
 msgid "Loading files..."
 msgstr "Loading files..."
 
-#: src/components/chat/ChatInput.tsx:636
+#: src/components/chat/ChatInput.tsx:673
 msgid "Loading files…"
 msgstr "Loading files…"
 
@@ -5160,7 +5139,7 @@ msgstr "Loading Markdown…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/components/harness/settings/ModelSettings.tsx:335
+#: src/components/harness/settings/ModelSettings.tsx:360
 msgid "Max output tokens"
 msgstr "Max output tokens"
 
@@ -5174,15 +5153,15 @@ msgid "Memory indexing"
 msgstr "Memory indexing"
 
 #. placeholder {0}: directory ? `${directory}/` : "workspace folder"
-#: src/components/chat/ChatInput.tsx:690
+#: src/components/chat/ChatInput.tsx:727
 msgid "Mention {0}"
 msgstr "Mention {0}"
 
-#: src/components/harness/settings/ModelSettings.tsx:171
+#: src/components/harness/settings/ModelSettings.tsx:196
 msgid "Model"
 msgstr "Model"
 
-#: src/components/harness/settings/ModelSettings.tsx:311
+#: src/components/harness/settings/ModelSettings.tsx:336
 msgid "Model ID"
 msgstr "Model ID"
 
@@ -5208,15 +5187,15 @@ msgstr "Move to topics"
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:448
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:98
 #: src/components/harness/AgentKnowledgePage.tsx:433
-#: src/components/harness/AgentSchedulesPage.tsx:325
+#: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/settings/ApiKeySettings.tsx:116
-#: src/components/harness/settings/ProviderSettings.tsx:263
+#: src/components/harness/settings/ProviderSettings.tsx:321
 msgid "Name"
 msgstr "Name"
 
 #. placeholder {0}: calls?.length ?? slots.length
-#: src/components/chat/ToolCallView.tsx:268
+#: src/components/chat/ToolCallView.tsx:315
 msgid "Nested tool calls ({0})"
 msgstr "Nested tool calls ({0})"
 
@@ -5228,7 +5207,7 @@ msgstr "New agent"
 msgid "New agent in this environment"
 msgstr "New agent in this environment"
 
-#: src/components/chat/ChatMessages.tsx:537
+#: src/components/chat/ChatMessages.tsx:549
 msgid "New context"
 msgstr "New context"
 
@@ -5244,7 +5223,7 @@ msgstr "New password (optional)"
 msgid "New password must be at least 8 characters."
 msgstr "New password must be at least 8 characters."
 
-#: src/components/harness/AgentSchedulesPage.tsx:116
+#: src/components/harness/AgentSchedulesPage.tsx:115
 msgid "New schedule"
 msgstr "New schedule"
 
@@ -5252,7 +5231,7 @@ msgstr "New schedule"
 msgid "New session"
 msgstr "New session"
 
-#: src/components/harness/tasks/NewTaskView.tsx:61
+#: src/components/harness/tasks/NewTaskView.tsx:60
 #: src/components/harness/tasks/TasksOverview.tsx:167
 msgid "New task"
 msgstr "New task"
@@ -5265,11 +5244,11 @@ msgstr "Next"
 msgid "Next lines"
 msgstr "Next lines"
 
-#: src/components/harness/tasks/TaskView.tsx:909
+#: src/components/harness/tasks/TaskView.tsx:911
 msgid "No activity yet."
 msgstr "No activity yet."
 
-#: src/components/harness/settings/ProviderSettings.tsx:187
+#: src/components/harness/settings/ProviderSettings.tsx:245
 msgid "No API key"
 msgstr "No API key"
 
@@ -5277,7 +5256,7 @@ msgstr "No API key"
 msgid "No API keys yet."
 msgstr "No API keys yet."
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:183
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:213
 msgid "No archived sessions."
 msgstr "No archived sessions."
 
@@ -5289,7 +5268,7 @@ msgstr "No configured models found."
 msgid "No matches"
 msgstr "No matches"
 
-#: src/components/chat/ChatInput.tsx:645
+#: src/components/chat/ChatInput.tsx:682
 msgid "No matching references."
 msgstr "No matching references."
 
@@ -5297,23 +5276,23 @@ msgstr "No matching references."
 msgid "No memories"
 msgstr "No memories"
 
-#: src/components/harness/settings/ModelSettings.tsx:443
+#: src/components/harness/settings/ModelSettings.tsx:468
 msgid "No models found."
 msgstr "No models found."
 
-#: src/components/harness/settings/ModelSettings.tsx:270
+#: src/components/harness/settings/ModelSettings.tsx:295
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "No providers are set up yet. Ask an administrator to add one."
 
-#: src/components/harness/settings/ProviderSettings.tsx:148
+#: src/components/harness/settings/ProviderSettings.tsx:206
 msgid "No providers yet"
 msgstr "No providers yet"
 
-#: src/components/harness/AgentSchedulesPage.tsx:483
+#: src/components/harness/AgentSchedulesPage.tsx:482
 msgid "No runs yet."
 msgstr "No runs yet."
 
-#: src/components/harness/AgentSchedulesPage.tsx:158
+#: src/components/harness/AgentSchedulesPage.tsx:157
 msgid "No schedules"
 msgstr "No schedules"
 
@@ -5333,8 +5312,8 @@ msgstr "No sources yet"
 msgid "No uncommitted changes."
 msgstr "No uncommitted changes."
 
-#: src/components/harness/settings/ProviderSettings.tsx:185
-#: src/components/harness/settings/ProviderSettings.tsx:310
+#: src/components/harness/settings/ProviderSettings.tsx:243
+#: src/components/harness/settings/ProviderSettings.tsx:368
 msgid "Not signed in"
 msgstr "Not signed in"
 
@@ -5346,24 +5325,24 @@ msgstr "nothing new"
 msgid "nothing saved"
 msgstr "nothing saved"
 
-#: src/components/harness/AgentSchedulesPage.tsx:400
+#: src/components/harness/AgentSchedulesPage.tsx:399
 msgid "Notification destination"
 msgstr "Notification destination"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:357
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:387
 #: src/components/harness/HomeMemoryPanel.tsx:315
 msgid "Off"
 msgstr "Off"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:358
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:388
 msgid "On"
 msgstr "On"
 
-#: src/components/harness/AgentSchedulesPage.tsx:349
+#: src/components/harness/AgentSchedulesPage.tsx:348
 msgid "On a cron schedule"
 msgstr "On a cron schedule"
 
-#: src/components/harness/AgentSchedulesPage.tsx:351
+#: src/components/harness/AgentSchedulesPage.tsx:350
 msgid "Once, at a time"
 msgstr "Once, at a time"
 
@@ -5384,8 +5363,8 @@ msgid "Open bot"
 msgstr "Open bot"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:245
-#: src/components/harness/AgentSchedulesPage.tsx:522
-#: src/components/harness/tasks/TaskView.tsx:887
+#: src/components/harness/AgentSchedulesPage.tsx:521
+#: src/components/harness/tasks/TaskView.tsx:889
 msgid "Open conversation"
 msgstr "Open conversation"
 
@@ -5393,7 +5372,7 @@ msgstr "Open conversation"
 msgid "Open file"
 msgstr "Open file"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:394
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:424
 msgid "Open knowledge"
 msgstr "Open knowledge"
 
@@ -5405,7 +5384,7 @@ msgstr "Open message"
 msgid "Open session"
 msgstr "Open session"
 
-#: src/components/harness/settings/ProviderSettings.tsx:329
+#: src/components/harness/settings/ProviderSettings.tsx:387
 msgid "Open sign-in page"
 msgstr "Open sign-in page"
 
@@ -5463,12 +5442,12 @@ msgstr "Preview"
 msgid "Previous"
 msgstr "Previous"
 
-#: src/components/harness/tasks/NewTaskView.tsx:174
+#: src/components/harness/tasks/NewTaskView.tsx:173
 msgid "Priority"
 msgstr "Priority"
 
 #. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:693
+#: src/components/harness/tasks/TaskView.tsx:695
 msgid "Priority · {0}"
 msgstr "Priority · {0}"
 
@@ -5476,19 +5455,19 @@ msgstr "Priority · {0}"
 msgid "Private to you and this agent. New context keeps these notes."
 msgstr "Private to you and this agent. New context keeps these notes."
 
-#: src/components/harness/AgentSchedulesPage.tsx:333
+#: src/components/harness/AgentSchedulesPage.tsx:332
 msgid "Prompt"
 msgstr "Prompt"
 
-#: src/components/harness/settings/ProviderSettings.tsx:243
+#: src/components/harness/settings/ProviderSettings.tsx:301
 msgid "Provider"
 msgstr "Provider"
 
-#: src/components/harness/tasks/NewTaskView.tsx:201
+#: src/components/harness/tasks/NewTaskView.tsx:200
 msgid "Queue work"
 msgstr "Queue work"
 
-#: src/components/harness/tasks/TaskView.tsx:496
+#: src/components/harness/tasks/TaskView.tsx:498
 msgid "Queued"
 msgstr "Queued"
 
@@ -5496,7 +5475,7 @@ msgstr "Queued"
 msgid "Read source"
 msgstr "Read source"
 
-#: src/components/harness/settings/ModelSettings.tsx:346
+#: src/components/harness/settings/ModelSettings.tsx:371
 msgid "Reasoning"
 msgstr "Reasoning"
 
@@ -5529,7 +5508,7 @@ msgstr "Remote HTTP"
 msgid "Remove"
 msgstr "Remove"
 
-#: src/components/harness/tasks/TaskView.tsx:332
+#: src/components/harness/tasks/TaskView.tsx:334
 msgid "Remove from queue"
 msgstr "Remove from queue"
 
@@ -5538,11 +5517,11 @@ msgstr "Remove from queue"
 msgid "Rename"
 msgstr "Rename"
 
-#: src/components/harness/tasks/TaskView.tsx:237
+#: src/components/harness/tasks/TaskView.tsx:239
 msgid "Reopen task"
 msgstr "Reopen task"
 
-#: src/components/harness/AgentSchedulesPage.tsx:346
+#: src/components/harness/AgentSchedulesPage.tsx:345
 msgid "Repeats"
 msgstr "Repeats"
 
@@ -5550,15 +5529,15 @@ msgstr "Repeats"
 msgid "Replace credentials"
 msgstr "Replace credentials"
 
-#: src/components/harness/tasks/TaskView.tsx:259
+#: src/components/harness/tasks/TaskView.tsx:261
 msgid "Reply to agent"
 msgstr "Reply to agent"
 
-#: src/components/chat/ChatMessages.tsx:790
+#: src/components/chat/ChatMessages.tsx:815
 msgid "Request aborted"
 msgstr "Request aborted"
 
-#: src/components/harness/tasks/TaskView.tsx:244
+#: src/components/harness/tasks/TaskView.tsx:246
 msgid "Request changes"
 msgstr "Request changes"
 
@@ -5566,7 +5545,7 @@ msgstr "Request changes"
 msgid "Request timeout (seconds)"
 msgstr "Request timeout (seconds)"
 
-#: src/components/harness/settings/ProviderSettings.tsx:404
+#: src/components/harness/settings/ProviderSettings.tsx:462
 msgid "Responses"
 msgstr "Responses"
 
@@ -5574,17 +5553,17 @@ msgstr "Responses"
 msgid "Restart"
 msgstr "Restart"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:199
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:229
 #: src/components/harness/HomeMemoryPanel.tsx:680
 msgid "Restore"
 msgstr "Restore"
 
-#: src/components/harness/tasks/TaskView.tsx:415
+#: src/components/harness/tasks/TaskView.tsx:417
 msgid "Result"
 msgstr "Result"
 
 #: src/components/PiChat.tsx:392
-#: src/components/tasks/TaskSubtasks.tsx:75
+#: src/components/tasks/TaskSubtasks.tsx:74
 msgid "Resume"
 msgstr "Resume"
 
@@ -5610,16 +5589,16 @@ msgstr "Role"
 
 #. placeholder {0}: issue.attempts.length - issue.attempts.indexOf(attempt)
 #. placeholder {1}: attempt.outcome === "succeeded" ? i18n._("Completed") : describeTaskOutcome(attempt.outcome)
-#: src/components/harness/tasks/TaskView.tsx:599
+#: src/components/harness/tasks/TaskView.tsx:601
 msgid "Run {0} · {1}"
 msgstr "Run {0} · {1}"
 
-#: src/components/harness/AgentSchedulesPage.tsx:470
+#: src/components/harness/AgentSchedulesPage.tsx:469
 #: src/components/harness/HarnessShell.tsx:461
 msgid "Run history"
 msgstr "Run history"
 
-#: src/components/harness/AgentSchedulesPage.tsx:194
+#: src/components/harness/AgentSchedulesPage.tsx:193
 msgid "Run now"
 msgstr "Run now"
 
@@ -5635,7 +5614,7 @@ msgstr "Sampled"
 msgid "Sandbox stdio"
 msgstr "Sandbox stdio"
 
-#: src/components/PiChat.tsx:789
+#: src/components/PiChat.tsx:790
 msgid "Save"
 msgstr "Save"
 
@@ -5643,7 +5622,7 @@ msgstr "Save"
 msgid "Save appearance"
 msgstr "Save appearance"
 
-#: src/components/harness/tasks/TaskView.tsx:563
+#: src/components/harness/tasks/TaskView.tsx:565
 msgid "Save as note"
 msgstr "Save as note"
 
@@ -5723,7 +5702,7 @@ msgstr "Select an agent to browse files."
 
 #. placeholder {0}: selected.name
 #. placeholder {1}: selected.id
-#: src/components/harness/settings/ModelSettings.tsx:450
+#: src/components/harness/settings/ModelSettings.tsx:475
 msgid "Selected: {0} · {1}"
 msgstr "Selected: {0} · {1}"
 
@@ -5769,7 +5748,7 @@ msgstr "Share across my agents"
 msgid "Share conversation"
 msgstr "Share conversation"
 
-#: src/components/harness/settings/ModelSettings.tsx:213
+#: src/components/harness/settings/ModelSettings.tsx:238
 msgid "shared"
 msgstr "shared"
 
@@ -5781,7 +5760,7 @@ msgstr "Shared"
 msgid "Shared across agents"
 msgstr "Shared across agents"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:383
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:413
 msgid "Shared by all agents. The server administrator configures this model."
 msgstr "Shared by all agents. The server administrator configures this model."
 
@@ -5795,11 +5774,11 @@ msgstr "Shared with {0}. Changes here apply to them too."
 msgid "Show {0} more"
 msgstr "Show {0} more"
 
-#: src/components/harness/settings/ProviderSettings.tsx:317
+#: src/components/harness/settings/ProviderSettings.tsx:375
 msgid "Sign in again"
 msgstr "Sign in again"
 
-#: src/components/harness/settings/ProviderSettings.tsx:277
+#: src/components/harness/settings/ProviderSettings.tsx:335
 msgid "Sign in with account"
 msgstr "Sign in with account"
 
@@ -5807,7 +5786,7 @@ msgstr "Sign in with account"
 msgid "Sign out"
 msgstr "Sign out"
 
-#: src/components/harness/settings/ProviderSettings.tsx:305
+#: src/components/harness/settings/ProviderSettings.tsx:363
 msgid "Signed in"
 msgstr "Signed in"
 
@@ -5826,7 +5805,7 @@ msgstr "Size"
 msgid "Sort by {0}{1}"
 msgstr "Sort by {0}{1}"
 
-#: src/components/chat/MarkdownContent.tsx:173
+#: src/components/chat/MarkdownContent.tsx:229
 #: src/components/harness/HomeMemoryPanel.tsx:265
 msgid "Source"
 msgstr "Source"
@@ -5839,7 +5818,7 @@ msgstr "Sources"
 msgid "Stop"
 msgstr "Stop"
 
-#: src/components/harness/tasks/TaskView.tsx:229
+#: src/components/harness/tasks/TaskView.tsx:231
 msgid "Stop run"
 msgstr "Stop run"
 
@@ -5847,11 +5826,11 @@ msgstr "Stop run"
 msgid "Stop sharing"
 msgstr "Stop sharing"
 
-#: src/components/PiChat.tsx:793
+#: src/components/PiChat.tsx:794
 msgid "Submit"
 msgstr "Submit"
 
-#: src/components/tasks/TaskSubtasks.tsx:63
+#: src/components/tasks/TaskSubtasks.tsx:62
 msgid "Subtasks"
 msgstr "Subtasks"
 
@@ -5873,7 +5852,7 @@ msgstr "System prompt"
 msgid "Target: {0} · {1}"
 msgstr "Target: {0} · {1}"
 
-#: src/components/harness/AgentSchedulesPage.tsx:408
+#: src/components/harness/AgentSchedulesPage.tsx:407
 msgid "Task history only"
 msgstr "Task history only"
 
@@ -5881,15 +5860,15 @@ msgstr "Task history only"
 msgid "Task run ·"
 msgstr "Task run ·"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:136
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:166
 msgid "Template name"
 msgstr "Template name"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:141
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:171
 msgid "Template text"
 msgstr "Template text"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:118
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:148
 msgid "Templates appear in this agent's chat command palette."
 msgstr "Templates appear in this agent's chat command palette."
 
@@ -5901,7 +5880,7 @@ msgstr "The list was cut off; there are more changes than it shows. An untracked
 msgid "Theme"
 msgstr "Theme"
 
-#: src/components/chat/ChatMessages.tsx:808
+#: src/components/chat/ChatMessages.tsx:833
 msgid "Thinking"
 msgstr "Thinking"
 
@@ -5917,12 +5896,12 @@ msgstr "This conversation has unfinished work. Resume or stop it before retrying
 msgid "Tidy"
 msgstr "Tidy"
 
-#: src/components/harness/AgentSchedulesPage.tsx:394
+#: src/components/harness/AgentSchedulesPage.tsx:393
 msgid "Time zone"
 msgstr "Time zone"
 
 #: src/components/harness/HomeMemoryPanel.tsx:423
-#: src/components/harness/tasks/NewTaskView.tsx:131
+#: src/components/harness/tasks/NewTaskView.tsx:130
 msgid "Title"
 msgstr "Title"
 
@@ -5975,7 +5954,7 @@ msgstr "Update link"
 #. placeholder {0}: new Date(status.lastUpdatedAt).toLocaleString(i18n.locale)
 #: src/components/harness/RetrievalIndexPanel.tsx:130
 #: src/components/harness/shell/ShareSessionDialog.tsx:94
-#: src/components/harness/tasks/TaskView.tsx:302
+#: src/components/harness/tasks/TaskView.tsx:304
 msgid "Updated {0}"
 msgstr "Updated {0}"
 
@@ -5995,7 +5974,7 @@ msgstr "Upload folder"
 msgid "Use as core"
 msgstr "Use as core"
 
-#: src/components/harness/settings/ModelSettings.tsx:189
+#: src/components/harness/settings/ModelSettings.tsx:214
 msgid "Use current session model"
 msgstr "Use current session model"
 
@@ -6016,7 +5995,7 @@ msgstr "User"
 msgid "Username"
 msgstr "Username"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:371
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:401
 msgid "Uses GPUs exposed to the runner. Vulkan works with compatible NVIDIA and AMD drivers."
 msgstr "Uses GPUs exposed to the runner. Vulkan works with compatible NVIDIA and AMD drivers."
 
@@ -6026,8 +6005,8 @@ msgstr "Uses this agent's permitted workspace, shell, network, MCP, and session 
 
 #. placeholder {0}: message.skill
 #. placeholder {0}: skill.name
-#: src/components/chat/ChatMessages.tsx:610
-#: src/components/share/SharedConversationPage.tsx:93
+#: src/components/chat/ChatMessages.tsx:622
+#: src/components/share/SharedConversationPage.tsx:96
 msgid "Using skill: {0}"
 msgstr "Using skill: {0}"
 
@@ -6035,7 +6014,7 @@ msgstr "Using skill: {0}"
 msgid "Value"
 msgstr "Value"
 
-#: src/components/harness/tasks/TaskView.tsx:757
+#: src/components/harness/tasks/TaskView.tsx:759
 msgid "Verification & evidence"
 msgstr "Verification & evidence"
 
@@ -6047,20 +6026,20 @@ msgstr "via reply text"
 msgid "via tool call"
 msgstr "via tool call"
 
-#: src/components/harness/tasks/TaskView.tsx:622
-#: src/components/harness/tasks/TaskView.tsx:628
+#: src/components/harness/tasks/TaskView.tsx:624
+#: src/components/harness/tasks/TaskView.tsx:630
 msgid "View conversation"
 msgstr "View conversation"
 
-#: src/components/harness/tasks/TaskView.tsx:874
+#: src/components/harness/tasks/TaskView.tsx:876
 msgid "View result"
 msgstr "View result"
 
-#: src/components/chat/ChatMessages.tsx:553
+#: src/components/chat/ChatMessages.tsx:565
 msgid "View subtask result"
 msgstr "View subtask result"
 
-#: src/components/harness/settings/ProviderSettings.tsx:308
+#: src/components/harness/settings/ProviderSettings.tsx:366
 msgid "Waiting for sign-in…"
 msgstr "Waiting for sign-in…"
 

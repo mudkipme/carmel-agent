@@ -4,6 +4,7 @@ import type { SharedConversation } from "@carmel-agent/shared";
 import { Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useParams } from "react-router-dom";
+import { GenerativeUiContext } from "@/components/chat/generative-ui-context";
 import { MarkdownContent } from "@/components/chat/MarkdownContent";
 import { ImagePreviewList } from "@/components/chat/ToolCallView";
 import { Splash } from "@/components/harness/Splash";
@@ -25,6 +26,8 @@ function LeaveSharedConversation() {
   useEffect(() => window.location.reload(), []);
   return null;
 }
+
+const sharedView = { streaming: false };
 
 function SharedConversationPage() {
   const { i18n } = useLingui();
@@ -104,7 +107,11 @@ function SharedConversationPage() {
               </div>
             ) : (
               <div key={i} className="flex min-w-0 flex-col gap-3 px-3 text-sm">
-                {message.text && <MarkdownContent content={message.text} />}
+                {message.text && (
+                  <GenerativeUiContext value={data.generativeUiEnabled ? sharedView : null}>
+                    <MarkdownContent content={message.text} />
+                  </GenerativeUiContext>
+                )}
                 <ImagePreviewList
                   images={message.images}
                   alt={i18n._("Image")}

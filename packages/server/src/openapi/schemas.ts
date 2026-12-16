@@ -67,6 +67,7 @@ export const AgentConfigSchema = strict("AgentConfig", {
   promptTemplates: arr(S.promptTemplateSchema),
   permissions: S.agentPermissionsSchema,
   codemodeEnabled: bool.meta({ default: false }).optional(),
+  generativeUiEnabled: bool.meta({ default: false }).optional(),
   defaultModelRefId: str,
   mcpServers: arr(McpServerSchema).max(20).optional(),
   defaultThinkingLevel: ThinkingLevelSchema,
@@ -414,7 +415,7 @@ export const SessionShareSchema = strict("SessionShare", {
   ...ts,
 });
 export const SharedConversationSchema = strict("SharedConversation", {
-  ...p("title agentName sharedAt:n"),
+  ...p("title agentName sharedAt:n generativeUiEnabled:b"),
   messages: arr(
     srec({
       role: ew("user assistant"),

@@ -140,6 +140,7 @@ db.update(users)
 db.update(agents)
   .set({
     name: "Browser test agent",
+    generativeUiEnabled: true,
     permissions: { read: true, write: true, edit: true, bash: true, network: false },
   })
   .where(eq(agents.id, fixture.agentId))
@@ -365,6 +366,50 @@ await replacePiSessionMessages(chatSessionId, [
   })),
   fauxAssistantMessage(
     "## A clearer path to deployment\n\nThe guide now separates **initial setup** from **everyday updates**, with a short checklist for each.\n\n- Start with the required environment variables.\n- Install dependencies and run the checks.\n- Build the app, then start the server.\n\n```bash\npnpm install --frozen-lockfile\npnpm check\npnpm build\n```\n\nThe local checks passed. The documentation search was unavailable, so I used the repository’s guide.",
+  ),
+]);
+
+const generativeUiSessionId = "browser-generative-ui-session";
+seedSession(generativeUiSessionId, "Plan a party budget");
+const viewSource = (body: string) => ["```ui", body, "```"].join("\n");
+await replacePiSessionMessages(generativeUiSessionId, [
+  {
+    role: "user",
+    content: `Can you run this?\n\n${viewSource("<b>User-supplied markup</b>")}`,
+    timestamp,
+  },
+  fauxAssistantMessage(
+    `Each guest costs $25.\n\n${viewSource(`<label>Guests <input id="guests" type="number" value="4"></label>
+<p>Total: <strong id="total"></strong></p>
+<button id="use">Use this</button>
+<a id="docs" href="https://example.com/venue">Venue</a>
+<pre id="probe"></pre>
+<script>
+  const guests = document.getElementById("guests");
+  const update = () => { document.getElementById("total").textContent = "$" + guests.value * 25; };
+  guests.addEventListener("input", update);
+  update();
+  document.getElementById("use").addEventListener("click", () => chat.suggestMessage("Plan for " + guests.value + " guests"));
+  chat.suggestMessage("Sent without a click");
+  (async () => {
+    const blocked = async (action) => { try { await action(); return false; } catch { return true; } };
+    const results = {
+      page: await blocked(() => parent.document.title),
+      cookies: await blocked(() => document.cookie),
+      storage: await blocked(() => localStorage.length),
+      api: await blocked(() => fetch("/api/health")),
+      popup: await blocked(() => { if (!window.open("/")) throw new Error(); }),
+      topNavigation: await blocked(() => { top.location = "/api/health"; }),
+      image: await blocked(() => new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = new URL("/favicon.ico", document.baseURI).href;
+      })),
+    };
+    document.getElementById("probe").textContent = Object.entries(results).map(([name, ok]) => name + ":" + (ok ? "blocked" : "ALLOWED")).join(" ");
+  })();
+</script>`)}\n\nChange the number to see the total.`,
   ),
 ]);
 
@@ -696,6 +741,7 @@ const server = serve(
         taskSessionId,
         taskName,
         chatSessionId,
+        generativeUiSessionId,
         collaborationSessionId,
         questionSessionId,
         multipleQuestionSessionId,

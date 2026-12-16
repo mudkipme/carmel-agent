@@ -59,6 +59,7 @@ export default defineConfig({
             { text: "Skills and templates", link: "/guide/skills-and-templates" },
             { text: "MCP servers", link: "/guide/mcp" },
             { text: "Codemode", link: "/guide/codemode" },
+            { text: "Generative UI", link: "/guide/generative-ui" },
           ],
         },
       ],

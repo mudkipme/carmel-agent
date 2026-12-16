@@ -14,7 +14,7 @@ The agent's thinking, tool calls, and intermediate commentary fold under **Show 
 
 ![Show work expanded, listing the agent's thinking, a failed command that reproduced the bug, a search, file reads, and file edits](/screenshots/chat-show-work.webp){.screenshot}
 
-Answers render Markdown, including code blocks you can copy and Mermaid diagrams. Links to files in the agent's workspace open in the [workspace pane](/guide/workspace).
+Answers render Markdown, including code blocks you can copy and Mermaid diagrams. Agents with [Generative UI](/guide/generative-ui) turned on can also include interactive views. Links to files in the agent's workspace open in the [workspace pane](/guide/workspace).
 
 ![An answer that explains a request flow with a rendered Mermaid sequence diagram](/screenshots/chat-diagram.webp){.screenshot}
 

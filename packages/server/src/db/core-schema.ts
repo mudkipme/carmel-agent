@@ -215,6 +215,9 @@ export const agents = sqliteTable(
     promptTemplates: text("prompt_templates", { mode: "json" }).$type<PromptTemplate[]>().notNull(),
     permissions: text("permissions", { mode: "json" }).$type<AgentPermissions>().notNull(),
     codemodeEnabled: integer("codemode_enabled", { mode: "boolean" }).notNull().default(false),
+    generativeUiEnabled: integer("generative_ui_enabled", { mode: "boolean" })
+      .notNull()
+      .default(false),
     mcpServers: text("mcp_servers", { mode: "json" })
       .$type<AgentMcpServer[]>()
       .notNull()

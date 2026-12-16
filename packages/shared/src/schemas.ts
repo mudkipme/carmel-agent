@@ -242,6 +242,7 @@ export const agentConfigRequestSchema = z
     promptTemplates: z.array(promptTemplateSchema),
     permissions: agentPermissionsSchema,
     codemodeEnabled: z.boolean().default(false),
+    generativeUiEnabled: z.boolean().default(false),
     mcpServers: agentMcpServersSchema.default([]),
     defaultModelRefId: z.string(),
     defaultThinkingLevel: thinkingLevelSchema.default("off"),

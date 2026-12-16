@@ -8,58 +8,58 @@ msgstr ""
 "Language: ja\n"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:109
-#: src/components/share/SharedConversationPage.tsx:56
+#: src/App.tsx:160
+#: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
 msgstr "Carmel Agent に接続できません"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:112
+#: src/App.tsx:163
 msgid "We couldn't connect to the server. Check that it's running, then reload this page."
 msgstr "サーバーに接続できませんでした。サーバーが起動していることを確認して、ページを再読み込みしてください。"
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:41
+#: src/store/harness-store.ts:106
 msgid "Something went wrong while loading your workspace."
 msgstr "ワークスペースの読み込み中にエラーが発生しました。"
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:53
+#: src/store/harness-store.ts:111
 msgid "Setup failed"
 msgstr "セットアップに失敗しました"
 
 #. js-lingui-explicit-id
-#: src/store/slices/auth-slice.ts:65
+#: src/store/harness-store.ts:113
 msgid "Login failed"
 msgstr "ログインに失敗しました"
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:46
+#: src/store/harness-store.ts:145
 msgid "Create a model before creating an agent."
 msgstr "エージェントを作成する前に、まずモデルを追加してください。"
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:52
+#: src/store/harness-store.ts:151
 msgid "New agent"
 msgstr "新しいエージェント"
 
 #. js-lingui-explicit-id
-#: src/store/slices/resource-slice.ts:55
+#: src/store/harness-store.ts:154
 msgid "Personal agent"
 msgstr "個人用エージェント"
 
 #. js-lingui-explicit-id
 #: src/components/harness/ActionDialogs.tsx:65
-#: src/lib/action-dialogs.ts:30
+#: src/lib/action-dialogs.ts:44
 msgid "Continue"
 msgstr "続行"
 
 #. js-lingui-explicit-id
 #: src/components/harness/ActionDialogs.tsx:105
-#: src/components/harness/AgentSettingsPage.tsx:272
+#: src/components/harness/AgentSettingsPage.tsx:281
 #: src/components/harness/files/FileEditorView.tsx:179
 #: src/components/harness/files/FileEditorView.tsx:181
-#: src/lib/action-dialogs.ts:47
+#: src/lib/action-dialogs.ts:60
 msgid "Save"
 msgstr "保存"
 
@@ -154,23 +154,23 @@ msgid "Rose"
 msgstr "ローズ"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:79
+#: src/lib/api.ts:52
 msgid "Request failed: {status}"
 msgstr "リクエストに失敗しました: {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:137
-#: src/lib/api.ts:174
+#: src/lib/api.ts:154
+#: src/lib/api.ts:191
 msgid "Upload cancelled"
 msgstr "アップロードがキャンセルされました"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:166
+#: src/lib/api.ts:183
 msgid "Upload failed: {status}"
 msgstr "アップロードに失敗しました: {status}"
 
 #. js-lingui-explicit-id
-#: src/lib/api.ts:172
+#: src/lib/api.ts:189
 msgid "Unable to upload {path}"
 msgstr "{path} をアップロードできません"
 
@@ -227,7 +227,7 @@ msgid "Upload filenames must not contain a path."
 msgstr "アップロードするファイル名にパスを含めることはできません。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:261
+#: src/components/chat/ChatInput.tsx:298
 #: src/lib/chat-attachments.ts:15
 msgid "{name} exceeds the 20MB file limit."
 msgstr "{name} は 20MB のファイルサイズ上限を超えています。"
@@ -296,20 +296,20 @@ msgid "Connected"
 msgstr "接続済み"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:53
+#: src/components/harness/AgentSchedulesPage.tsx:52
 #: src/lib/labels.ts:29
 msgid "Disabled"
 msgstr "無効"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:141
-#: src/components/chat/ToolCallView.tsx:263
+#: src/components/chat/ToolCallView.tsx:188
+#: src/components/chat/ToolCallView.tsx:310
 #: src/lib/labels.ts:30
 msgid "Error"
 msgstr "エラー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:145
+#: src/components/chat/ToolCallView.tsx:192
 #: src/lib/labels.ts:31
 msgid "Pending"
 msgstr "保留中"
@@ -325,19 +325,19 @@ msgid "Sent"
 msgstr "送信済み"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:97
-#: src/components/tasks/TaskSubtasks.tsx:108
+#: src/components/chat/ChatMessages.tsx:98
+#: src/components/tasks/TaskSubtasks.tsx:107
 #: src/lib/labels.ts:34
-#: src/lib/task-schedule.ts:131
+#: src/lib/task-schedule.ts:116
 msgid "Failed"
 msgstr "失敗"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:98
-#: src/components/chat/ToolCallView.tsx:262
+#: src/components/chat/ChatMessages.tsx:99
+#: src/components/chat/ToolCallView.tsx:309
 #: src/components/harness/tasks/issue-state.ts:26
 #: src/lib/labels.ts:35
-#: src/lib/task-schedule.ts:132
+#: src/lib/task-schedule.ts:117
 msgid "Cancelled"
 msgstr "キャンセル済み"
 
@@ -367,15 +367,15 @@ msgid "Ready"
 msgstr "準備完了"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:96
-#: src/components/chat/ChatMessages.tsx:658
+#: src/components/chat/ChatMessages.tsx:97
+#: src/components/chat/ChatMessages.tsx:670
 #: src/components/chat/UserRequestCards.tsx:160
 #: src/lib/labels.ts:41
 msgid "Answered"
 msgstr "回答済み"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:662
+#: src/components/chat/ChatMessages.tsx:674
 #: src/lib/labels.ts:42
 msgid "Expired"
 msgstr "期限切れ"
@@ -386,291 +386,241 @@ msgid "Feishu"
 msgstr "Feishu"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent-state.ts:282
+#: src/lib/remote-agent-state.ts:239
 msgid "This run did not finish successfully."
 msgstr "この実行は正常に完了しませんでした。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:206
-#: src/lib/remote-agent.ts:273
-#: src/lib/remote-agent.ts:370
+#: src/lib/remote-agent.ts:193
+#: src/lib/remote-agent.ts:255
+#: src/lib/remote-agent.ts:346
 msgid "Agent is already processing."
 msgstr "エージェントはすでに処理中です。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:257
+#: src/lib/remote-agent.ts:239
 msgid "Unable to queue this message."
 msgstr "このメッセージをキューに追加できません。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:319
+#: src/lib/remote-agent.ts:298
 msgid "This conversation already has a run in progress; your message was not sent."
 msgstr "この会話ではすでに実行が進行中のため、メッセージは送信されませんでした。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:333
+#: src/lib/remote-agent.ts:310
 msgid "Agent request failed with {status}"
 msgstr "エージェントリクエストが失敗しました（{status}）"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:343
+#: src/lib/remote-agent.ts:319
 msgid "Agent response did not identify its server run."
 msgstr "エージェントの応答にサーバー実行の識別子が含まれていませんでした。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:391
+#: src/lib/remote-agent.ts:365
 msgid "Cannot continue from current message state."
 msgstr "現在のメッセージ状態から続行できません。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:529
+#: src/lib/remote-agent.ts:495
 msgid "Invalid agent event cursor."
 msgstr "無効なエージェントイベントカーソルです。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:621
+#: src/lib/remote-agent.ts:579
 msgid "Invalid agent event envelope."
 msgstr "無効なエージェントイベントエンベロープです。"
 
 #. js-lingui-explicit-id
-#: src/lib/remote-agent.ts:626
+#: src/lib/remote-agent.ts:583
 msgid "Agent event sequence gap: expected {value}, received {sequence}."
 msgstr "エージェントイベントのシーケンスに欠落があります: 期待値 {value}、受信値 {sequence}。"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:39
+#: src/lib/session-groups.ts:36
 msgid "Today"
 msgstr "今日"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:40
+#: src/lib/session-groups.ts:37
 msgid "Yesterday"
 msgstr "昨日"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:41
+#: src/lib/session-groups.ts:38
 msgid "Previous 7 days"
 msgstr "過去 7 日間"
 
 #. js-lingui-explicit-id
-#: src/lib/session-groups.ts:42
+#: src/lib/session-groups.ts:39
 msgid "Previous 30 days"
 msgstr "過去 30 日間"
 
 #. js-lingui-explicit-id
 #: src/components/harness/HomeMemoryPanel.tsx:236
-#: src/lib/session-groups.ts:53
+#: src/lib/session-groups.ts:45
 msgid "Pinned"
 msgstr "ピン留め済み"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:37
+#: src/lib/task-schedule.ts:28
 msgid "Unknown time"
 msgstr "不明な時刻"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:54
+#: src/lib/task-schedule.ts:44
 msgid "{amount, plural, one {Every week} other {Every # weeks}}"
 msgstr "{amount, plural, =1 {毎週} other {#週間ごと}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:55
+#: src/lib/task-schedule.ts:45
 msgid "{amount, plural, one {Every day} other {Every # days}}"
 msgstr "{amount, plural, =1 {毎日} other {#日ごと}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:56
+#: src/lib/task-schedule.ts:46
 msgid "{amount, plural, one {Every hour} other {Every # hours}}"
 msgstr "{amount, plural, =1 {毎時} other {#時間ごと}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:57
+#: src/lib/task-schedule.ts:47
 msgid "{amount, plural, one {Every minute} other {Every # minutes}}"
 msgstr "{amount, plural, =1 {毎分} other {#分ごと}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:63
+#: src/lib/task-schedule.ts:53
 msgid "{amount, plural, one {Every second} other {Every # seconds}}"
 msgstr "{amount, plural, =1 {毎秒} other {#秒ごと}}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:68
+#: src/lib/task-schedule.ts:58
 msgid "Once at {value}"
 msgstr "1回のみ: {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:82
+#: src/lib/task-schedule.ts:71
 msgid "Every day at {time}{timezone}"
 msgstr "毎日 {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:84
+#: src/lib/task-schedule.ts:72
 msgid "Every weekday at {time}{timezone}"
 msgstr "平日 {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:86
-#: src/lib/task-schedule.ts:93
+#: src/lib/task-schedule.ts:74
+#: src/lib/task-schedule.ts:81
 msgid "Sunday"
 msgstr "日曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:87
+#: src/lib/task-schedule.ts:75
 msgid "Monday"
 msgstr "月曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:88
+#: src/lib/task-schedule.ts:76
 msgid "Tuesday"
 msgstr "火曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:89
+#: src/lib/task-schedule.ts:77
 msgid "Wednesday"
 msgstr "水曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:90
+#: src/lib/task-schedule.ts:78
 msgid "Thursday"
 msgstr "木曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:91
+#: src/lib/task-schedule.ts:79
 msgid "Friday"
 msgstr "金曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:92
+#: src/lib/task-schedule.ts:80
 msgid "Saturday"
 msgstr "土曜日"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:96
+#: src/lib/task-schedule.ts:84
 msgid "Every {weekday} at {time}{timezone}"
 msgstr "毎週{weekday} {time}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:102
+#: src/lib/task-schedule.ts:90
 msgid "Cron: {scheduleValue}{timezone}"
 msgstr "Cron: {scheduleValue}{timezone}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:51
-#: src/lib/task-schedule.ts:109
+#: src/components/harness/AgentSchedulesPage.tsx:50
+#: src/lib/task-schedule.ts:94
 msgid "Paused"
 msgstr "一時停止中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:52
-#: src/components/harness/tasks/TaskView.tsx:602
-#: src/components/harness/tasks/TaskView.tsx:851
-#: src/components/tasks/TaskSubtasks.tsx:99
-#: src/lib/task-schedule.ts:110
+#: src/components/harness/AgentSchedulesPage.tsx:51
+#: src/components/harness/tasks/TaskView.tsx:604
+#: src/components/harness/tasks/TaskView.tsx:853
+#: src/components/tasks/TaskSubtasks.tsx:98
+#: src/lib/task-schedule.ts:95
 msgid "Completed"
 msgstr "完了"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:112
+#: src/lib/task-schedule.ts:97
 msgid "Disabled · {value}"
 msgstr "無効 · {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:113
+#: src/lib/task-schedule.ts:98
 msgid "Unable to read the schedule"
 msgstr "スケジュールを読み取れません"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:116
+#: src/lib/task-schedule.ts:101
 msgid "Next run: {value}"
 msgstr "次回実行: {value}"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:117
+#: src/lib/task-schedule.ts:102
 msgid "Not scheduled"
 msgstr "未スケジュール"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:119
+#: src/lib/task-schedule.ts:104
 msgid "{next} · Last run: {value} · {value2}"
 msgstr "{next} · 前回の実行: {value} · {value2}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:143
-#: src/components/chat/ToolCallView.tsx:260
-#: src/components/tasks/TaskSubtasks.tsx:101
-#: src/lib/task-schedule.ts:129
+#: src/components/chat/ToolCallView.tsx:190
+#: src/components/chat/ToolCallView.tsx:307
+#: src/components/tasks/TaskSubtasks.tsx:100
+#: src/lib/task-schedule.ts:114
 msgid "Running"
 msgstr "実行中"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:130
+#: src/lib/task-schedule.ts:115
 msgid "Succeeded"
 msgstr "成功"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:133
+#: src/lib/task-schedule.ts:118
 msgid "Interrupted"
 msgstr "中断"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:134
+#: src/lib/task-schedule.ts:119
 msgid "Missed"
 msgstr "未実行"
 
 #. js-lingui-explicit-id
-#: src/lib/task-schedule.ts:135
+#: src/lib/task-schedule.ts:120
 msgid "Skipped"
 msgstr "スキップ"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:17
-#: src/lib/tool-presentation.ts:18
-#: src/lib/tool-presentation.ts:19
-msgid "Run command"
-msgstr "コマンドを実行"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:20
-#: src/lib/tool-presentation.ts:21
-msgid "Read file"
-msgstr "ファイルを読み取る"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:22
-#: src/lib/tool-presentation.ts:23
-msgid "Write file"
-msgstr "ファイルに書き込む"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:24
-#: src/lib/tool-presentation.ts:25
-msgid "Edit file"
-msgstr "ファイルを編集"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:26
-msgid "Apply patch"
-msgstr "パッチを適用"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:27
-msgid "Search content"
-msgstr "内容を検索"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:28
-msgid "Find files"
-msgstr "ファイルを検索"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:29
-msgid "List files"
-msgstr "ファイル一覧を表示"
-
-#. js-lingui-explicit-id
-#: src/lib/tool-presentation.ts:30
-msgid "Run code"
-msgstr "コードを実行"
 
 #. js-lingui-explicit-id
 #: src/lib/utils.ts:11
@@ -778,8 +728,8 @@ msgid "{count, plural, one {# item} other {# items}}"
 msgstr "{count, plural, other {#件の項目}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:147
-#: src/components/harness/settings/ProviderSettings.tsx:126
+#: src/components/harness/settings/ModelSettings.tsx:172
+#: src/components/harness/settings/ProviderSettings.tsx:184
 #: src/hooks/use-file-browser.ts:179
 msgid "Delete {label}?"
 msgstr "「{label}」を削除しますか？"
@@ -795,7 +745,7 @@ msgid "The selected entries will be permanently deleted."
 msgstr "選択した項目は完全に削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:361
+#: src/components/harness/tasks/TaskView.tsx:363
 #: src/hooks/use-file-browser.ts:184
 msgid "Delete"
 msgstr "削除"
@@ -887,34 +837,24 @@ msgid "Unable to fork session"
 msgstr "セッションをフォークできません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:47
-msgid "Unable to change model"
-msgstr "モデルを変更できません"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-model-selection.ts:56
-msgid "Unable to change thinking level"
-msgstr "思考レベルを変更できません"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:44
-msgid "Unable to start OAuth login"
-msgstr "OAuth ログインを開始できません"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-provider-oauth.ts:55
-msgid "Unable to submit OAuth login"
-msgstr "OAuth ログインを送信できません"
-
-#. js-lingui-explicit-id
-#: src/hooks/use-remote-resource.ts:37
+#: src/hooks/use-remote-resource.ts:38
 msgid "Unable to load data"
 msgstr "データを読み込めません"
 
 #. js-lingui-explicit-id
-#: src/hooks/use-session-agent.ts:152
+#: src/hooks/use-session-agent.ts:154
 msgid "Not connected to this conversation yet."
 msgstr "まだこの会話に接続されていません。"
+
+#. js-lingui-explicit-id
+#: src/hooks/use-session-agent.ts:205
+msgid "Unable to change model"
+msgstr "モデルを変更できません"
+
+#. js-lingui-explicit-id
+#: src/hooks/use-session-agent.ts:211
+msgid "Unable to change thinking level"
+msgstr "思考レベルを変更できません"
 
 #. js-lingui-explicit-id
 #: src/components/PiChat.tsx:170
@@ -927,7 +867,7 @@ msgid "Stop Home"
 msgstr "ホームを停止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:532
+#: src/components/chat/ChatMessages.tsx:544
 #: src/components/PiChat.tsx:255
 msgid "New context"
 msgstr "新しいコンテキスト"
@@ -980,83 +920,83 @@ msgid "Unable to load the latest messages"
 msgstr "最新のメッセージを読み込めません"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:486
+#: src/components/PiChat.tsx:487
 msgid "Unable to steer with queued message"
 msgstr "待機中のメッセージで誘導できません"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:492
+#: src/components/PiChat.tsx:493
 msgid "Unable to reorder queued message"
 msgstr "待機中のメッセージの順序を変更できません"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:498
+#: src/components/PiChat.tsx:499
 msgid "Unable to cancel queued message"
 msgstr "待機中のメッセージをキャンセルできません"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:596
+#: src/components/PiChat.tsx:597
 msgid "Dismiss error"
 msgstr "エラーを閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:623
+#: src/components/PiChat.tsx:624
 msgid "Queued messages"
 msgstr "待機中のメッセージ"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:631
+#: src/components/PiChat.tsx:632
 msgid "{count, plural, one {# image} other {# images}}"
 msgstr "{count, plural, other {画像 # 件}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:636
+#: src/components/PiChat.tsx:637
 msgid "{count, plural, one {# reference} other {# references}}"
 msgstr "{count, plural, other {参照 # 件}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:665
+#: src/components/PiChat.tsx:666
 msgid "Steer now"
 msgstr "今すぐ誘導"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:674
+#: src/components/PiChat.tsx:675
 msgid "Move up"
 msgstr "上へ移動"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:683
+#: src/components/PiChat.tsx:684
 msgid "Move down"
 msgstr "下へ移動"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:690
+#: src/components/PiChat.tsx:691
 msgid "Cancel queued message"
 msgstr "待機中のメッセージをキャンセル"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:732
+#: src/components/PiChat.tsx:733
 msgid "Edit assistant message"
 msgstr "アシスタントメッセージを編集"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:859
-#: src/components/PiChat.tsx:733
+#: src/components/chat/ChatMessages.tsx:884
+#: src/components/PiChat.tsx:734
 msgid "Edit message"
 msgstr "メッセージを編集"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:737
+#: src/components/PiChat.tsx:738
 msgid "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn."
 msgstr "このアシスタントメッセージをその場で書き換えます。再実行は行われず、次のターン以降にのみ影響します。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:740
+#: src/components/PiChat.tsx:741
 msgid "Save updates the message only. Submit saves it and reruns from this point."
 msgstr "「保存」はメッセージの更新のみを行います。「送信」は保存してこの時点から再実行します。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:771
+#: src/components/PiChat.tsx:772
 msgid "Remove {label}"
 msgstr "{label} を削除"
 
@@ -1073,75 +1013,75 @@ msgid "Search for a command to run..."
 msgstr "実行するコマンドを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:56
+#: src/components/tasks/TaskSubtasks.tsx:55
 msgid "Unable to update subtasks"
 msgstr "サブタスクを更新できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:425
-#: src/components/harness/tasks/TaskView.tsx:651
-#: src/components/tasks/TaskSubtasks.tsx:60
+#: src/components/harness/tasks/TaskView.tsx:427
+#: src/components/harness/tasks/TaskView.tsx:653
+#: src/components/tasks/TaskSubtasks.tsx:59
 msgid "Subtasks"
 msgstr "サブタスク"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:50
-#: src/components/tasks/TaskSubtasks.tsx:103
+#: src/components/harness/AgentSchedulesPage.tsx:49
+#: src/components/tasks/TaskSubtasks.tsx:102
 msgid "Scheduled"
 msgstr "スケジュール済み"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:105
+#: src/components/tasks/TaskSubtasks.tsx:104
 msgid "Finishing"
 msgstr "完了処理中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:140
+#: src/components/chat/ToolCallView.tsx:187
 #: src/components/harness/tasks/issue-state.ts:42
-#: src/components/tasks/TaskSubtasks.tsx:107
+#: src/components/tasks/TaskSubtasks.tsx:106
 msgid "Stopped"
 msgstr "停止済み"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:114
+#: src/components/tasks/TaskSubtasks.tsx:113
 msgid "Stop {name}"
 msgstr "{name} を停止"
 
 #. js-lingui-explicit-id
-#: src/components/tasks/TaskSubtasks.tsx:196
+#: src/components/tasks/TaskSubtasks.tsx:195
 msgid "Loading subtask"
 msgstr "サブタスクを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:51
+#: src/components/share/SharedConversationPage.tsx:54
 msgid "Conversation unavailable"
 msgstr "会話を表示できません"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:52
+#: src/components/share/SharedConversationPage.tsx:55
 msgid "This link was removed or never existed."
 msgstr "このリンクは削除されたか、存在しません。"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:57
+#: src/components/share/SharedConversationPage.tsx:60
 msgid "Check your connection, then reload this page."
 msgstr "接続を確認してから、このページを再読み込みしてください。"
 
 #. js-lingui-explicit-id
-#: src/components/share/SharedConversationPage.tsx:66
+#: src/components/share/SharedConversationPage.tsx:69
 msgid "Loading"
 msgstr "読み込み中"
 
 #. js-lingui-explicit-id
 #: src/components/chat/chat-utils.ts:61
-#: src/components/chat/ChatMessages.tsx:628
-#: src/components/chat/ChatMessages.tsx:629
-#: src/components/chat/ChatMessages.tsx:761
-#: src/components/chat/ChatMessages.tsx:761
-#: src/components/share/SharedConversationPage.tsx:99
-#: src/components/share/SharedConversationPage.tsx:100
-#: src/components/share/SharedConversationPage.tsx:110
-#: src/components/share/SharedConversationPage.tsx:111
+#: src/components/chat/ChatMessages.tsx:640
+#: src/components/chat/ChatMessages.tsx:641
+#: src/components/chat/ChatMessages.tsx:786
+#: src/components/chat/ChatMessages.tsx:786
+#: src/components/share/SharedConversationPage.tsx:102
+#: src/components/share/SharedConversationPage.tsx:103
+#: src/components/share/SharedConversationPage.tsx:117
+#: src/components/share/SharedConversationPage.tsx:118
 msgid "Image"
 msgstr "画像"
 
@@ -1173,7 +1113,7 @@ msgid "Search commands..."
 msgstr "コマンドを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:252
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:282
 #: src/components/harness/AgentCommandPalette.tsx:126
 #: src/components/harness/files/FileEditorView.tsx:141
 msgid "Loading..."
@@ -1206,7 +1146,7 @@ msgstr "ナレッジ操作に失敗しました"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
-#: src/components/harness/AgentSettingsPage.tsx:45
+#: src/components/harness/AgentSettingsPage.tsx:47
 #: src/components/harness/shell/ShellChrome.tsx:190
 #: src/components/harness/shell/ShellChrome.tsx:385
 msgid "Knowledge"
@@ -1301,159 +1241,159 @@ msgid "Preview"
 msgstr "プレビュー"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:108
+#: src/components/harness/AgentSchedulesPage.tsx:107
 #: src/components/harness/shell/ShellChrome.tsx:182
 #: src/components/harness/shell/ShellChrome.tsx:386
 msgid "Schedules"
 msgstr "スケジュール"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:124
+#: src/components/harness/AgentSchedulesPage.tsx:123
 msgid "Unable to load schedules"
 msgstr "スケジュールを読み込めません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:147
+#: src/components/harness/AgentSchedulesPage.tsx:146
 msgid "Unable to save schedule"
 msgstr "スケジュールを保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:147
+#: src/components/harness/AgentSchedulesPage.tsx:146
 msgid "Unable to create schedule"
 msgstr "スケジュールを作成できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:153
+#: src/components/harness/AgentSchedulesPage.tsx:152
 msgid "Loading tasks"
 msgstr "タスクを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:195
+#: src/components/harness/AgentSchedulesPage.tsx:194
 msgid "Run {name} now"
 msgstr "{name} を今すぐ実行"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:201
+#: src/components/harness/AgentSchedulesPage.tsx:200
 msgid "The task did not run."
 msgstr "タスクは実行されませんでした。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:204
+#: src/components/harness/AgentSchedulesPage.tsx:203
 msgid "Unable to run task"
 msgstr "タスクを実行できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:211
+#: src/components/harness/AgentSchedulesPage.tsx:210
 msgid "Run history for {name}"
 msgstr "{name} の実行履歴"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:218
+#: src/components/harness/AgentSchedulesPage.tsx:217
 msgid "Pause"
 msgstr "一時停止"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:218
+#: src/components/harness/AgentSchedulesPage.tsx:217
 msgid "Resume"
 msgstr "再開"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:226
-#: src/components/harness/tasks/TaskView.tsx:198
+#: src/components/harness/AgentSchedulesPage.tsx:225
+#: src/components/harness/tasks/TaskView.tsx:200
 msgid "Unable to update task"
 msgstr "タスクを更新できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:233
+#: src/components/harness/AgentSchedulesPage.tsx:232
 msgid "Edit {name}"
 msgstr "{name} を編集"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:240
+#: src/components/harness/AgentSchedulesPage.tsx:239
 msgid "Delete {name}"
 msgstr "{name} を削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:245
+#: src/components/harness/AgentSchedulesPage.tsx:244
 msgid "Delete “{name}”?"
 msgstr "「{name}」を削除しますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:246
+#: src/components/harness/AgentSchedulesPage.tsx:245
 msgid "This deletes the task and its run conversations. Runs moved to your session list are kept."
 msgstr "タスクとその実行履歴の会話が削除されます。セッション一覧に移動した実行は保持されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:249
+#: src/components/harness/AgentSchedulesPage.tsx:248
 msgid "Delete schedule"
 msgstr "スケジュールを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:257
-#: src/components/harness/tasks/TaskView.tsx:371
+#: src/components/harness/AgentSchedulesPage.tsx:256
+#: src/components/harness/tasks/TaskView.tsx:373
 msgid "Unable to delete task"
 msgstr "タスクを削除できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:317
+#: src/components/harness/AgentSchedulesPage.tsx:316
 msgid "Edit schedule"
 msgstr "スケジュールを編集"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:317
+#: src/components/harness/AgentSchedulesPage.tsx:316
 msgid "New schedule"
 msgstr "新しいスケジュール"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:370
+#: src/components/harness/AgentSchedulesPage.tsx:369
 msgid "Minutes"
 msgstr "分"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:372
+#: src/components/harness/AgentSchedulesPage.tsx:371
 msgid "When (ISO date and time)"
 msgstr "実行日時（ISO 日時）"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:373
+#: src/components/harness/AgentSchedulesPage.tsx:372
 msgid "Cron expression"
 msgstr "Cron 式"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:377
+#: src/components/harness/AgentSchedulesPage.tsx:376
 msgid "Minute, hour, day of month, month, weekday."
 msgstr "分、時、日、月、曜日。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:378
+#: src/components/harness/AgentSchedulesPage.tsx:377
 msgid "Include a time zone, for example 2026-10-01T09:00:00+08:00."
 msgstr "タイムゾーンを含めてください（例: 2026-10-01T09:00:00+09:00）。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:390
-#: src/components/harness/AgentSchedulesPage.tsx:431
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:420
+#: src/components/harness/AgentSchedulesPage.tsx:430
+#: src/components/harness/tasks/NewTaskView.tsx:195
 #: src/components/harness/UnsavedChangesDialog.tsx:102
 msgid "Saving…"
 msgstr "保存中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:431
+#: src/components/harness/AgentSchedulesPage.tsx:430
 msgid "Save schedule"
 msgstr "スケジュールを保存"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:431
+#: src/components/harness/AgentSchedulesPage.tsx:430
 msgid "Create schedule"
 msgstr "スケジュールを作成"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:475
+#: src/components/harness/AgentSchedulesPage.tsx:474
 msgid "Unable to load run history"
 msgstr "実行履歴を読み込めません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:480
+#: src/components/harness/AgentSchedulesPage.tsx:479
 msgid "Loading run history"
 msgstr "実行履歴を読み込み中"
 
@@ -1463,92 +1403,97 @@ msgid "Import Open WebUI export"
 msgstr "Open WebUI エクスポートをインポート"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:43
+#: src/components/harness/AgentSettingsPage.tsx:45
 #: src/components/harness/HomeMemoryPanel.tsx:228
 msgid "General"
 msgstr "一般"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:44
+#: src/components/harness/AgentSettingsPage.tsx:46
 msgid "Environment"
 msgstr "環境"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:46
+#: src/components/harness/AgentSettingsPage.tsx:48
 msgid "Templates"
 msgstr "テンプレート"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:47
+#: src/components/harness/AgentSettingsPage.tsx:49
 msgid "Collaboration"
 msgstr "コラボレーション"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:48
+#: src/components/harness/AgentSettingsPage.tsx:50
 msgid "Permissions"
 msgstr "権限"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:49
+#: src/components/harness/AgentSettingsPage.tsx:51
 msgid "Codemode"
 msgstr "コードモード"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:51
+#: src/components/harness/AgentSettingsPage.tsx:52
+msgid "Generative UI"
+msgstr "生成 UI"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSettingsPage.tsx:54
 msgid "Integrations"
 msgstr "外部連携"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:193
-#: src/components/harness/AgentSettingsPage.tsx:52
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:223
+#: src/components/harness/AgentSettingsPage.tsx:55
 msgid "Archived"
 msgstr "アーカイブ済み"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:160
+#: src/components/harness/AgentSettingsPage.tsx:163
 msgid "Agent saved."
 msgstr "エージェントを保存しました。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:163
+#: src/components/harness/AgentSettingsPage.tsx:166
 msgid "Unable to save agent"
 msgstr "エージェントを保存できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:423
-#: src/components/harness/AgentSettingsPage.tsx:183
+#: src/components/harness/AgentSettingsPage.tsx:186
 msgid "Delete {name}?"
 msgstr "「{name}」を削除しますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:184
+#: src/components/harness/AgentSettingsPage.tsx:187
 msgid "This permanently deletes the agent and all of its sessions."
 msgstr "エージェントとすべてのセッションが完全に削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:185
+#: src/components/harness/AgentSettingsPage.tsx:188
 msgid "Delete agent"
 msgstr "エージェントを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:191
+#: src/components/harness/AgentSettingsPage.tsx:194
 msgid "Unable to delete agent"
 msgstr "エージェントを削除できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:253
+#: src/components/harness/AgentSettingsPage.tsx:262
 #: src/components/harness/shell/ShellChrome.tsx:499
 msgid "Agent settings"
 msgstr "エージェント設定"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSettingsPage.tsx:255
+#: src/components/harness/AgentSettingsPage.tsx:264
 msgid "Back to agent"
 msgstr "エージェントに戻る"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:310
-#: src/components/harness/AgentSettingsPage.tsx:272
+#: src/components/harness/AgentSettingsPage.tsx:281
 #: src/components/harness/files/FileEditorView.tsx:145
 #: src/components/harness/files/FileEditorView.tsx:179
 #: src/components/harness/files/FileEditorView.tsx:181
@@ -1994,32 +1939,32 @@ msgid "Save and leave"
 msgstr "保存して移動"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:50
+#: src/components/harness/tasks/NewTaskView.tsx:49
 msgid "Unable to create task"
 msgstr "タスクを作成できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:135
+#: src/components/harness/tasks/NewTaskView.tsx:134
 msgid "What needs to change?"
 msgstr "何を変更する必要がありますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:151
+#: src/components/harness/tasks/NewTaskView.tsx:150
 msgid "Describe the outcome, context, and constraints."
 msgstr "期待する結果、背景、制約事項を記述してください。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:168
+#: src/components/harness/tasks/NewTaskView.tsx:167
 msgid "One criterion per line"
 msgstr "1行につき1つの基準を入力"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/tasks/NewTaskView.tsx:195
 msgid "Save brief"
 msgstr "概要を保存"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/NewTaskView.tsx:196
+#: src/components/harness/tasks/NewTaskView.tsx:195
 msgid "Save to backlog"
 msgstr "バックログに保存"
 
@@ -2039,22 +1984,22 @@ msgid "Unable to refresh conversation"
 msgstr "会話を更新できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:79
+#: src/components/harness/tasks/TaskView.tsx:81
 msgid "Loading task"
 msgstr "タスクを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:83
+#: src/components/harness/tasks/TaskView.tsx:85
 msgid "Unable to load task"
 msgstr "タスクを読み込めません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:267
+#: src/components/harness/tasks/TaskView.tsx:269
 msgid "Retry task"
 msgstr "タスクを再試行"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:267
+#: src/components/harness/tasks/TaskView.tsx:269
 msgid "Queue task"
 msgstr "タスクをキューに追加"
 
@@ -2062,7 +2007,7 @@ msgstr "タスクをキューに追加"
 #: src/components/harness/shell/ShellChrome.tsx:164
 #: src/components/harness/shell/ShellChrome.tsx:381
 #: src/components/harness/shell/ShellChrome.tsx:395
-#: src/components/harness/tasks/TaskView.tsx:279
+#: src/components/harness/tasks/TaskView.tsx:281
 msgid "Home"
 msgstr "ホーム"
 
@@ -2070,214 +2015,214 @@ msgstr "ホーム"
 #: src/components/harness/shell/ShellChrome.tsx:176
 #: src/components/harness/shell/ShellChrome.tsx:391
 #: src/components/harness/tasks/TasksOverview.tsx:161
-#: src/components/harness/tasks/TaskView.tsx:279
+#: src/components/harness/tasks/TaskView.tsx:281
 msgid "Tasks"
 msgstr "タスク"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:311
+#: src/components/harness/tasks/TaskView.tsx:313
 msgid "Task actions"
 msgstr "タスク操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:326
+#: src/components/harness/tasks/TaskView.tsx:328
 msgid "Continue this conversation next run"
 msgstr "次回の実行でこの会話を引き継ぐ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:327
+#: src/components/harness/tasks/TaskView.tsx:329
 msgid "Use a fresh conversation next run"
 msgstr "次回の実行で新しい会話を使う"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:344
+#: src/components/harness/tasks/TaskView.tsx:346
 msgid "Cancel task?"
 msgstr "タスクをキャンセルしますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:345
+#: src/components/harness/tasks/TaskView.tsx:347
 msgid "Stop any active run and close this task. You can reopen it later."
 msgstr "実行中の処理をすべて停止し、このタスクを閉じます。後から再開できます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:346
+#: src/components/harness/tasks/TaskView.tsx:348
 msgid "Cancel task"
 msgstr "タスクをキャンセル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:359
+#: src/components/harness/tasks/TaskView.tsx:361
 msgid "Delete task?"
 msgstr "タスクを削除しますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:360
+#: src/components/harness/tasks/TaskView.tsx:362
 msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "概要、ディスカッション、保存された結果、すべての会話が削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:410
+#: src/components/harness/tasks/TaskView.tsx:412
 msgid "Task views"
 msgstr "タスク表示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:433
+#: src/components/harness/tasks/TaskView.tsx:435
 msgid "{count} running"
 msgstr "{count} 件実行中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:434
+#: src/components/harness/tasks/TaskView.tsx:436
 msgid "{count, plural, one {# subtask} other {# subtasks}}"
 msgstr "{count, plural, other {#件のサブタスク}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:444
+#: src/components/harness/tasks/TaskView.tsx:446
 msgid "Details"
 msgstr "詳細"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:458
+#: src/components/harness/tasks/TaskView.tsx:460
 msgid "Connection lost"
 msgstr "接続が切断されました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:476
+#: src/components/harness/tasks/TaskView.tsx:478
 msgid "Run stopped"
 msgstr "実行が停止されました"
 
 #. js-lingui-explicit-id
 #: src/components/harness/tasks/issue-state.ts:43
-#: src/components/harness/tasks/TaskView.tsx:477
+#: src/components/harness/tasks/TaskView.tsx:479
 msgid "Run failed"
 msgstr "実行に失敗しました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:478
+#: src/components/harness/tasks/TaskView.tsx:480
 msgid "Needs your input"
 msgstr "あなたの入力が必要です"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:486
+#: src/components/harness/tasks/TaskView.tsx:488
 msgid "Queue this task to continue."
 msgstr "続行するにはこのタスクをキューに追加してください。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:487
+#: src/components/harness/tasks/TaskView.tsx:489
 msgid "Retry this task to continue."
 msgstr "続行するにはこのタスクを再試行してください。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:498
+#: src/components/harness/tasks/TaskView.tsx:500
 msgid "This task will start when the agent is available."
 msgstr "エージェントが利用可能になり次第、このタスクが開始されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:525
+#: src/components/harness/tasks/TaskView.tsx:527
 msgid "Task reply"
 msgstr "タスクへの返信"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:387
-#: src/components/harness/tasks/TaskView.tsx:535
+#: src/components/chat/ChatInput.tsx:424
+#: src/components/harness/tasks/TaskView.tsx:537
 msgid "Message"
 msgstr "メッセージ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:541
+#: src/components/harness/tasks/TaskView.tsx:543
 msgid "Leave a note…"
 msgstr "メモを残す…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:543
+#: src/components/harness/tasks/TaskView.tsx:545
 msgid "Answer the agent’s question…"
 msgstr "エージェントの質問に回答…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:545
+#: src/components/harness/tasks/TaskView.tsx:547
 msgid "Describe what should change…"
 msgstr "変更すべき内容を記述…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:546
+#: src/components/harness/tasks/TaskView.tsx:548
 msgid "Reply to the agent…"
 msgstr "エージェントに返信…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:559
+#: src/components/harness/tasks/TaskView.tsx:561
 msgid "Reply options"
 msgstr "返信オプション"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:578
+#: src/components/harness/tasks/TaskView.tsx:580
 msgid "Send update"
 msgstr "更新を送信"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:580
+#: src/components/harness/tasks/TaskView.tsx:582
 msgid "Request changes"
 msgstr "変更をリクエスト"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:581
+#: src/components/harness/tasks/TaskView.tsx:583
 msgid "Send & queue"
 msgstr "送信してキューに追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:582
+#: src/components/harness/tasks/TaskView.tsx:584
 msgid "Save note"
 msgstr "メモを保存"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:651
+#: src/components/harness/tasks/TaskView.tsx:653
 msgid "Task details"
 msgstr "タスク詳細"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:720
+#: src/components/harness/tasks/TaskView.tsx:722
 msgid "Close {value}"
 msgstr "{value} を閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:784
+#: src/components/harness/tasks/TaskView.tsx:786
 msgid "Before this run"
 msgstr "この実行の前"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:784
+#: src/components/harness/tasks/TaskView.tsx:786
 msgid "After this run"
 msgstr "この実行の後"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:790
+#: src/components/harness/tasks/TaskView.tsx:792
 msgid "File did not exist"
 msgstr "ファイルは存在しませんでした"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:791
+#: src/components/harness/tasks/TaskView.tsx:793
 msgid "File deleted"
 msgstr "ファイルは削除されました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:847
+#: src/components/harness/tasks/TaskView.tsx:849
 msgid "Run {number} · {value}"
 msgstr "実行 {number} · {value}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:855
+#: src/components/harness/tasks/TaskView.tsx:857
 msgid "Note"
 msgstr "メモ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:856
+#: src/components/harness/tasks/TaskView.tsx:858
 msgid "Task updated"
 msgstr "タスクが更新されました"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:875
+#: src/components/harness/tasks/TaskView.tsx:877
 msgid "View result for run {number}"
 msgstr "実行 {number} の結果を表示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:882
+#: src/components/harness/tasks/TaskView.tsx:884
 msgid "Open conversation for run {number}"
 msgstr "実行 {number} の会話を開く"
 
@@ -2370,14 +2315,14 @@ msgid "Loading issues"
 msgstr "イシューを読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:94
+#: src/components/chat/ChatMessages.tsx:95
 #: src/components/harness/tasks/issue-state.ts:19
 msgid "Queued"
 msgstr "待機中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:95
-#: src/components/chat/ChatMessages.tsx:399
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/chat/ChatMessages.tsx:411
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "作業中"
@@ -2434,7 +2379,7 @@ msgid "Archived sessions are listed in agent settings."
 msgstr "アーカイブされたセッションはエージェント設定に表示されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:202
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:232
 #: src/components/harness/shell/SessionList.tsx:178
 msgid "Unable to restore session"
 msgstr "セッションを復元できません"
@@ -2475,26 +2420,26 @@ msgid "Unable to rename session"
 msgstr "セッション名を変更できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:172
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:202
 #: src/components/harness/shell/SessionList.tsx:254
 msgid "Delete “{title}”?"
 msgstr "「{title}」を削除しますか？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:173
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:203
 #: src/components/harness/shell/SessionList.tsx:255
 msgid "This session and its message history will be permanently deleted."
 msgstr "このセッションとメッセージ履歴は完全に削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:174
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:207
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:204
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:237
 #: src/components/harness/shell/SessionList.tsx:258
 msgid "Delete session"
 msgstr "セッションを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:176
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:206
 #: src/components/harness/shell/SessionList.tsx:263
 msgid "Unable to delete session"
 msgstr "セッションを削除できません"
@@ -2556,7 +2501,7 @@ msgid "Collapse sidebar"
 msgstr "サイドバーを折りたたむ"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:653
+#: src/components/chat/ChatInput.tsx:690
 #: src/components/harness/shell/ShellChrome.tsx:156
 msgid "Agents"
 msgstr "エージェント"
@@ -2838,7 +2783,7 @@ msgid "Unable to revoke API key"
 msgstr "API キーを取り消せません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:105
+#: src/components/chat/MarkdownContent.tsx:153
 #: src/components/harness/settings/ApiKeySettings.tsx:47
 msgid "Copy"
 msgstr "コピー"
@@ -2864,188 +2809,198 @@ msgid "System"
 msgstr "システム"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:148
+#: src/components/harness/settings/ModelSettings.tsx:173
 msgid "Agents and sessions using it will fall back to another available model."
 msgstr "これを使用しているエージェントやセッションは、利用可能な別のモデルにフォールバックします。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:149
-#: src/components/harness/settings/ModelSettings.tsx:240
+#: src/components/harness/settings/ModelSettings.tsx:174
+#: src/components/harness/settings/ModelSettings.tsx:265
 msgid "Delete model"
 msgstr "モデルを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:152
+#: src/components/harness/settings/ModelSettings.tsx:177
 msgid "Unable to delete model"
 msgstr "モデルを削除できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:164
+#: src/components/harness/settings/ModelSettings.tsx:189
 msgid "Fast task model"
 msgstr "高速タスクモデル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:165
+#: src/components/harness/settings/ModelSettings.tsx:190
 msgid "Used for lightweight background tasks such as session title generation."
 msgstr "セッションタイトルの生成など、軽量なバックグラウンドタスクに使用されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:178
+#: src/components/harness/settings/ModelSettings.tsx:203
 msgid "Saving fast task model..."
 msgstr "高速タスクモデルを保存中..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:179
+#: src/components/harness/settings/ModelSettings.tsx:204
 msgid "Fast task model saved."
 msgstr "高速タスクモデルを保存しました。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:180
+#: src/components/harness/settings/ModelSettings.tsx:205
 msgid "Unable to save fast task model"
 msgstr "高速タスクモデルを保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:199
+#: src/components/harness/settings/ModelSettings.tsx:224
 msgid "Model management"
 msgstr "モデル管理"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:218
+#: src/components/harness/settings/ModelSettings.tsx:243
 msgid "Shared provider"
 msgstr "共有プロバイダー"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:228
+#: src/components/harness/settings/ModelSettings.tsx:253
 msgid "Saving model sharing..."
 msgstr "モデル共有設定を保存中..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:229
+#: src/components/harness/settings/ModelSettings.tsx:254
 msgid "Model sharing saved."
 msgstr "モデル共有設定を保存しました。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:230
+#: src/components/harness/settings/ModelSettings.tsx:255
 msgid "Unable to save model sharing"
 msgstr "モデル共有設定を保存できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:172
-#: src/components/harness/settings/ModelSettings.tsx:235
+#: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "共有中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:235
+#: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Share"
 msgstr "共有"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:258
-#: src/components/harness/settings/ModelSettings.tsx:385
+#: src/components/harness/settings/ModelSettings.tsx:283
+#: src/components/harness/settings/ModelSettings.tsx:410
 msgid "Add model"
 msgstr "モデルを追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:282
+#: src/components/harness/settings/ModelSettings.tsx:307
 msgid "Model provider"
 msgstr "モデルプロバイダー"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:283
-#: src/components/harness/settings/ProviderSettings.tsx:245
+#: src/components/harness/settings/ModelSettings.tsx:308
+#: src/components/harness/settings/ProviderSettings.tsx:303
 msgid "Choose a provider"
 msgstr "プロバイダーを選択"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:375
+#: src/components/harness/settings/ModelSettings.tsx:400
 msgid "Refreshing..."
 msgstr "更新中..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:375
+#: src/components/harness/settings/ModelSettings.tsx:400
 msgid "Refresh models"
 msgstr "モデルを更新"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:385
+#: src/components/harness/settings/ModelSettings.tsx:410
 msgid "Already configured"
 msgstr "設定済み"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:419
+#: src/components/harness/settings/ModelSettings.tsx:444
 msgid "Search models"
 msgstr "モデルを検索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ModelSettings.tsx:420
+#: src/components/harness/settings/ModelSettings.tsx:445
 msgid "Search {length} models..."
 msgstr "{length} 件のモデルを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:118
+#: src/components/harness/settings/ProviderSettings.tsx:87
+msgid "Unable to start OAuth login"
+msgstr "OAuth ログインを開始できません"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:97
+msgid "Unable to submit OAuth login"
+msgstr "OAuth ログインを送信できません"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ProviderSettings.tsx:176
 msgid "Unable to save provider"
 msgstr "プロバイダーを保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:127
+#: src/components/harness/settings/ProviderSettings.tsx:185
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "これにより {length} 件のモデル登録も削除されます。影響を受けるエージェントやセッションは自動的にフォールバックします。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:131
-#: src/components/harness/settings/ProviderSettings.tsx:204
+#: src/components/harness/settings/ProviderSettings.tsx:189
+#: src/components/harness/settings/ProviderSettings.tsx:262
 msgid "Delete provider"
 msgstr "プロバイダーを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:137
+#: src/components/harness/settings/ProviderSettings.tsx:195
 msgid "Unable to delete provider"
 msgstr "プロバイダーを削除できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:170
+#: src/components/harness/settings/ProviderSettings.tsx:228
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, other {# 個のモデル}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:224
+#: src/components/harness/settings/ProviderSettings.tsx:282
 msgid "Edit provider"
 msgstr "プロバイダーを編集"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:224
-#: src/components/harness/settings/ProviderSettings.tsx:426
+#: src/components/harness/settings/ProviderSettings.tsx:282
+#: src/components/harness/settings/ProviderSettings.tsx:484
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:289
+#: src/components/harness/settings/ProviderSettings.tsx:347
 msgid "Saved · enter a new key to replace it"
 msgstr "保存済み · 置き換えるには新しいキーを入力"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:291
+#: src/components/harness/settings/ProviderSettings.tsx:349
 msgid "Optional"
 msgstr "任意"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:394
+#: src/components/harness/settings/ProviderSettings.tsx:452
 msgid "Provider default"
 msgstr "プロバイダーの既定値"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:423
+#: src/components/harness/settings/ProviderSettings.tsx:481
 msgid "Add and sign in"
 msgstr "追加してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:424
+#: src/components/harness/settings/ProviderSettings.tsx:482
 msgid "Save and sign in"
 msgstr "保存してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:427
+#: src/components/harness/settings/ProviderSettings.tsx:485
 msgid "Save changes"
 msgstr "変更を保存"
 
@@ -3297,7 +3252,7 @@ msgid "Renamed"
 msgstr "名前変更"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:839
+#: src/components/chat/ChatMessages.tsx:864
 #: src/components/harness/changes/ChangesView.tsx:47
 msgid "Copied"
 msgstr "コピー済み"
@@ -3796,57 +3751,57 @@ msgid "Web access"
 msgstr "Web アクセス"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:127
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:157
 msgid "Delete template"
 msgstr "テンプレートを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:192
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:222
 msgid "Archived {value} ago"
 msgstr "{value}前にアーカイブ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:217
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:247
 msgid "Consultations"
 msgstr "相談"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:218
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:248
 msgid "Create tasks"
 msgstr "タスクを作成"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:219
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:249
 msgid "Run tasks with this agent's permissions"
 msgstr "このエージェントの権限でタスクを実行"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:243
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:273
 msgid "Allow this agent to contact the agents below. Configure calls back on the other agent. Consultations are read-only; tasks use the receiving agent's permissions and credentials."
 msgstr "このエージェントから以下のエージェントへの呼び出しを許可します。逆方向の呼び出しは相手のエージェント側で設定してください。相談は読み取り専用で、タスクでは受信側エージェントの権限と認証情報が使用されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:299
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:329
 msgid "Knowledge settings saved."
 msgstr "ナレッジ設定を保存しました。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:301
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:331
 msgid "Unable to save knowledge settings"
 msgstr "ナレッジ設定を保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:308
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:338
 msgid "Loading knowledge settings"
 msgstr "ナレッジ設定を読み込み中"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:368
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:398
 msgid "Automatic"
 msgstr "自動"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:390
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:420
 msgid "Save settings"
 msgstr "設定を保存"
 
@@ -3888,311 +3843,327 @@ msgid "The agent needs your help in the browser."
 msgstr "エージェントがブラウザー上でのあなたの操作を必要としています。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:221
+#: src/components/chat/ChatInput.tsx:258
 msgid "This model does not support images. Remove them or choose another model."
 msgstr "このモデルは画像に対応していません。画像を削除するか、別のモデルを選択してください。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:247
-#: src/components/chat/ChatInput.tsx:542
+#: src/components/chat/ChatInput.tsx:284
+#: src/components/chat/ChatInput.tsx:579
 msgid "Maximum {MAX_FILES} attachments and references allowed."
 msgstr "添付ファイルと参照は合計最大 {MAX_FILES} 件までです。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:257
+#: src/components/chat/ChatInput.tsx:294
 msgid "Enable read and write permissions for this agent to upload workspace files."
 msgstr "ワークスペースにファイルをアップロードするには、このエージェントの読み取り・書き込み権限を有効にしてください。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:259
+#: src/components/chat/ChatInput.tsx:296
 msgid "This model does not support images."
 msgstr "このモデルは画像に対応していません。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:275
+#: src/components/chat/ChatInput.tsx:312
 msgid "{name} was uploaded, but the message already has {MAX_FILES} references."
 msgstr "{name} をアップロードしましたが、メッセージにはすでに {MAX_FILES} 件の参照が含まれています。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:288
+#: src/components/chat/ChatInput.tsx:325
 msgid "Unable to attach file"
 msgstr "ファイルを添付できません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:328
+#: src/components/chat/ChatInput.tsx:365
 msgid "Drop files here"
 msgstr "ここにファイルをドロップ"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:328
+#: src/components/chat/ChatInput.tsx:365
 msgid "Drop images here"
 msgstr "ここに画像をドロップ"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:353
+#: src/components/chat/ChatInput.tsx:390
 msgid "Remove {fileName}"
 msgstr "{fileName} を削除"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:361
+#: src/components/chat/ChatInput.tsx:398
 msgid "Selected references"
 msgstr "選択中の参照"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:371
+#: src/components/chat/ChatInput.tsx:408
 msgid "Remove reference {value}"
 msgstr "参照 {value} を削除"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:386
+#: src/components/chat/ChatInput.tsx:423
 msgid "Type a message..."
 msgstr "メッセージを入力..."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:447
-#: src/components/chat/ChatInput.tsx:623
+#: src/components/chat/ChatInput.tsx:484
+#: src/components/chat/ChatInput.tsx:660
 msgid "Mention a reference"
 msgstr "参照をメンション"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:448
+#: src/components/chat/ChatInput.tsx:485
 msgid "Mention a file, folder, or conversation"
 msgstr "ファイル、フォルダー、または会話をメンション"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:466
-#: src/components/chat/ChatInput.tsx:469
+#: src/components/chat/ChatInput.tsx:503
+#: src/components/chat/ChatInput.tsx:506
 msgid "Attach files"
 msgstr "ファイルを添付"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:471
+#: src/components/chat/ChatInput.tsx:508
 msgid "Attach images"
 msgstr "画像を添付"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:472
+#: src/components/chat/ChatInput.tsx:509
 msgid "Enable read and write permissions to upload files"
 msgstr "ファイルをアップロードするには読み取り・書き込み権限を有効にしてください"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:486
+#: src/components/chat/ChatInput.tsx:523
 msgid "Thinking level"
 msgstr "思考レベル"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:508
+#: src/components/chat/ChatInput.tsx:545
 msgid "Choose model ({id})"
 msgstr "モデルを選択 ({id})"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:518
+#: src/components/chat/ChatInput.tsx:555
 msgid "Abort"
 msgstr "中止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:525
+#: src/components/chat/ChatInput.tsx:562
 msgid "Queue message"
 msgstr "メッセージをキューに追加"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:525
+#: src/components/chat/ChatInput.tsx:562
 msgid "Send"
 msgstr "送信"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:624
+#: src/components/chat/ChatInput.tsx:661
 msgid "Choose an agent to collaborate with, or a file, folder, or conversation to reference."
 msgstr "連携するエージェント、または参照するファイル・フォルダー・会話を選択してください。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:631
+#: src/components/chat/ChatInput.tsx:668
 msgid "Search agents, conversations, or type a file path…"
 msgstr "エージェントや会話を検索、またはファイルパスを入力…"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:633
+#: src/components/chat/ChatInput.tsx:670
 msgid "References"
 msgstr "参照"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:649
+#: src/components/chat/ChatInput.tsx:686
 msgid "Agents unavailable: {error}"
 msgstr "エージェントを取得できません: {error}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:668
+#: src/components/chat/ChatInput.tsx:705
 msgid "Workspace files and folders"
 msgstr "ワークスペースのファイルとフォルダー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:717
+#: src/components/chat/ChatInput.tsx:754
 msgid "Conversations"
 msgstr "会話"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:366
+#: src/components/chat/ChatMessages.tsx:378
 msgid "{count, plural, one {# tool call} other {# tool calls}}"
 msgstr "{count, plural, other {#回のツール呼び出し}}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:368
+#: src/components/chat/ChatMessages.tsx:380
 msgid "thinking"
 msgstr "思考"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:398
+#: src/components/chat/ChatMessages.tsx:410
 msgid "Working · {currentTool}"
 msgstr "作業中 · {currentTool}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:401
+#: src/components/chat/ChatMessages.tsx:413
 msgid "Hide work"
 msgstr "作業を隠す"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:402
+#: src/components/chat/ChatMessages.tsx:414
 msgid "Show work"
 msgstr "作業を表示"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:504
+#: src/components/chat/ChatMessages.tsx:516
 msgid "Open task: {title}"
 msgstr "タスクを開く: {title}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:657
+#: src/components/chat/ChatMessages.tsx:669
 msgid "Credential provided"
 msgstr "認証情報を提供しました"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:660
+#: src/components/chat/ChatMessages.tsx:672
 msgid "Declined"
 msgstr "拒否"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:663
+#: src/components/chat/ChatMessages.tsx:675
 msgid "Unavailable"
 msgstr "利用不可"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:672
+#: src/components/chat/ChatMessages.tsx:684
 msgid "Answer sent"
 msgstr "回答を送信しました"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:674
+#: src/components/chat/ChatMessages.tsx:686
 msgid "Question response"
 msgstr "質問への回答"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:682
+#: src/components/chat/ChatMessages.tsx:694
 msgid "Saved for reuse across sessions in this environment."
 msgstr "この環境のセッション全体で再利用できるよう保存されました。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:684
+#: src/components/chat/ChatMessages.tsx:696
 msgid "Provided for this session only."
 msgstr "このセッション限りで提供されました。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:687
+#: src/components/chat/ChatMessages.tsx:699
 msgid "This request did not make a credential available to the agent."
 msgstr "このリクエストでは認証情報がエージェントに提供されませんでした。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:839
+#: src/components/chat/ChatMessages.tsx:864
 msgid "Copy message"
 msgstr "メッセージをコピー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:844
+#: src/components/chat/ChatMessages.tsx:869
 msgid "Unable to copy message"
 msgstr "メッセージをコピーできません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:848
+#: src/components/chat/ChatMessages.tsx:873
 msgid "Link copied"
 msgstr "リンクをコピーしました"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:848
+#: src/components/chat/ChatMessages.tsx:873
 msgid "Copy link"
 msgstr "リンクをコピー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:853
+#: src/components/chat/ChatMessages.tsx:878
 msgid "Unable to copy link"
 msgstr "リンクをコピーできません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:855
+#: src/components/chat/ChatMessages.tsx:880
 msgid "Fork from this message"
 msgstr "このメッセージから分岐"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:864
+#: src/components/chat/ChatMessages.tsx:889
 msgid "Retry from this message"
 msgstr "このメッセージから再試行"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:884
+#: src/components/chat/ChatMessages.tsx:909
 msgid "Message references"
 msgstr "メッセージの参照"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:940
-#: src/components/chat/ChatMessages.tsx:1008
+#: src/components/chat/ChatMessages.tsx:965
+#: src/components/chat/ChatMessages.tsx:1033
 msgid "Agent"
 msgstr "エージェント"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:948
+#: src/components/chat/ChatMessages.tsx:973
 msgid "Open task"
 msgstr "タスクを開く"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:948
+#: src/components/chat/ChatMessages.tsx:973
 msgid "Open conversation"
 msgstr "会話を開く"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:972
+#: src/components/chat/ChatMessages.tsx:997
 msgid "Show less"
 msgstr "折りたたむ"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:972
+#: src/components/chat/ChatMessages.tsx:997
 msgid "Show more"
 msgstr "もっと見る"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1017
+#: src/components/chat/ChatMessages.tsx:1042
+#: src/components/chat/GenerativeUi.tsx:65
 msgid "Open"
 msgstr "開く"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1028
+#: src/components/chat/ChatMessages.tsx:1053
 msgid "Unable to stop collaboration"
 msgstr "コラボレーションを停止できません"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1031
+#: src/components/chat/ChatMessages.tsx:1056
 msgid "Stop"
 msgstr "停止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:95
+#: src/components/chat/GenerativeUi.tsx:63
+msgid "Open this link?"
+msgstr "このリンクを開きますか？"
+
+#. js-lingui-explicit-id
+#: src/components/chat/GenerativeUi.tsx:115
+msgid "Interactive view"
+msgstr "インタラクティブビュー"
+
+#. js-lingui-explicit-id
+#: src/components/chat/GenerativeUi.tsx:128
+msgid "Preparing interactive view"
+msgstr "インタラクティブビューを準備中"
+
+#. js-lingui-explicit-id
+#: src/components/chat/MarkdownContent.tsx:143
 msgid "Copy {value}"
 msgstr "{value} をコピー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:96
+#: src/components/chat/MarkdownContent.tsx:144
 msgid "Copy code"
 msgstr "コードをコピー"
 
 #. js-lingui-explicit-id
-#: src/components/chat/MarkdownContent.tsx:106
+#: src/components/chat/MarkdownContent.tsx:154
 msgid "Copied!"
 msgstr "コピーしました！"
 
@@ -4212,38 +4183,38 @@ msgid "Search configured models..."
 msgstr "設定済みのモデルを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:55
+#: src/components/chat/ToolCallView.tsx:102
 msgid "Zoom {value}"
 msgstr "{value} を拡大"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:142
-#: src/components/chat/ToolCallView.tsx:261
+#: src/components/chat/ToolCallView.tsx:189
+#: src/components/chat/ToolCallView.tsx:308
 msgid "Complete"
 msgstr "完了"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:144
+#: src/components/chat/ToolCallView.tsx:191
 msgid "Preparing"
 msgstr "準備中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:220
+#: src/components/chat/ToolCallView.tsx:267
 msgid "Input"
 msgstr "入力"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:230
+#: src/components/chat/ToolCallView.tsx:277
 msgid "Output"
 msgstr "出力"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:231
+#: src/components/chat/ToolCallView.tsx:278
 msgid "Tool call aborted."
 msgstr "ツール呼び出しが中止されました。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ToolCallView.tsx:239
+#: src/components/chat/ToolCallView.tsx:286
 msgid "Tool result"
 msgstr "ツール結果"
 
@@ -4387,7 +4358,7 @@ msgstr "ファイルの読み取りに失敗しました。"
 msgid "{fileName} has no image content."
 msgstr "{fileName} には画像コンテンツがありません。"
 
-#: src/components/harness/tasks/NewTaskView.tsx:145
+#: src/components/harness/tasks/NewTaskView.tsx:144
 msgid "(optional)"
 msgstr "(任意)"
 
@@ -4403,7 +4374,7 @@ msgid "{0} (you)"
 msgstr "{0}（あなた）"
 
 #. placeholder {0}: agent.name
-#: src/components/harness/tasks/NewTaskView.tsx:58
+#: src/components/harness/tasks/NewTaskView.tsx:57
 msgid "{0} / Tasks"
 msgstr "{0} / タスク"
 
@@ -4427,12 +4398,12 @@ msgstr "対象 {0} 件 · 除外 {1} 件"
 #. placeholder {0}: platformLabel(d.platform)
 #. placeholder {1}: statusLabel(d.status)
 #. placeholder {2}: d.error ? ` · ${d.error}` : ""
-#: src/components/harness/AgentSchedulesPage.tsx:510
+#: src/components/harness/AgentSchedulesPage.tsx:509
 msgid "{0} notification: {1}{2}"
 msgstr "{0} 通知: {1}{2}"
 
 #. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:298
+#: src/components/harness/tasks/TaskView.tsx:300
 msgid "{0} priority"
 msgstr "優先度: {0}"
 
@@ -4446,7 +4417,7 @@ msgstr "{0} 件選択中"
 msgid "{0}Open"
 msgstr "{0}開く"
 
-#: src/components/chat/ChatMessages.tsx:407
+#: src/components/chat/ChatMessages.tsx:419
 msgid "{failedTools} failed"
 msgstr "{failedTools} 件失敗"
 
@@ -4454,25 +4425,25 @@ msgstr "{failedTools} 件失敗"
 msgid "A shared agent runs here. Anyone who can run it runs commands with these secrets in their environment."
 msgstr "共有エージェントがこの環境で動作しています。実行権限のあるユーザーは、これらのシークレットを環境変数に含めた状態でコマンドを実行できます。"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:365
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:395
 #: src/components/harness/RetrievalIndexPanel.tsx:201
 msgid "Acceleration"
 msgstr "アクセラレーション"
 
-#: src/components/harness/tasks/TaskView.tsx:250
+#: src/components/harness/tasks/TaskView.tsx:252
 msgid "Accept result"
 msgstr "結果を承認"
 
-#: src/components/harness/tasks/NewTaskView.tsx:166
-#: src/components/harness/tasks/TaskView.tsx:386
+#: src/components/harness/tasks/NewTaskView.tsx:165
+#: src/components/harness/tasks/TaskView.tsx:388
 msgid "Acceptance criteria"
 msgstr "受け入れ基準"
 
-#: src/components/harness/tasks/NewTaskView.tsx:155
+#: src/components/harness/tasks/NewTaskView.tsx:154
 msgid "Acceptance criteria & priority"
 msgstr "受け入れ基準と優先度"
 
-#: src/components/harness/tasks/TaskView.tsx:418
+#: src/components/harness/tasks/TaskView.tsx:420
 msgid "Activity"
 msgstr "アクティビティ"
 
@@ -4489,11 +4460,11 @@ msgstr "このエージェントのワークスペースまたはマウントか
 msgid "Add a model in Settings to start chatting."
 msgstr "チャットを始めるには、設定からモデルを追加してください。"
 
-#: src/components/harness/settings/ModelSettings.tsx:262
+#: src/components/harness/settings/ModelSettings.tsx:287
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "先に<0>プロバイダー</0>でプロバイダーを追加してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:198
+#: src/components/harness/settings/ProviderSettings.tsx:256
 msgid "Add models"
 msgstr "モデルを追加"
 
@@ -4501,8 +4472,8 @@ msgstr "モデルを追加"
 msgid "Add mount"
 msgstr "マウントを追加"
 
-#: src/components/harness/settings/ProviderSettings.tsx:155
-#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:213
+#: src/components/harness/settings/ProviderSettings.tsx:272
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
@@ -4516,7 +4487,7 @@ msgstr "シークレットを追加"
 msgid "Add source"
 msgstr "ソースを追加"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:150
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:180
 msgid "Add template"
 msgstr "テンプレートを追加"
 
@@ -4548,12 +4519,12 @@ msgstr "IM 配信に確認が必要です。再送する前に「外部連携」
 msgid "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 msgstr "リンクを知っている人は誰でもメッセージと回答を閲覧できますが、エージェントの作業内容は表示されません。以降のメッセージは、リンクを更新したときにのみ追加されます。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:400
+#: src/components/harness/settings/ProviderSettings.tsx:458
 msgid "API"
 msgstr "API"
 
-#: src/components/harness/settings/ProviderSettings.tsx:276
-#: src/components/harness/settings/ProviderSettings.tsx:285
+#: src/components/harness/settings/ProviderSettings.tsx:334
+#: src/components/harness/settings/ProviderSettings.tsx:343
 msgid "API key"
 msgstr "API キー"
 
@@ -4577,7 +4548,7 @@ msgstr "引数"
 msgid "Available to this session’s shell. The submitted value is stored separately and is not sent as a chat message."
 msgstr "このセッションのシェルから利用できます。送信された値は別途保存され、チャットメッセージとしては送信されません。"
 
-#: src/components/chat/ChatInput.tsx:680
+#: src/components/chat/ChatInput.tsx:717
 msgid "Back"
 msgstr "戻る"
 
@@ -4585,12 +4556,12 @@ msgstr "戻る"
 msgid "Back to issue"
 msgstr "イシューに戻る"
 
-#: src/components/harness/tasks/TaskView.tsx:89
+#: src/components/harness/tasks/TaskView.tsx:91
 msgid "Back to tasks"
 msgstr "タスク一覧に戻る"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:62
-#: src/components/harness/settings/ProviderSettings.tsx:390
+#: src/components/harness/settings/ProviderSettings.tsx:448
 msgid "Base URL"
 msgstr "ベース URL"
 
@@ -4598,7 +4569,7 @@ msgstr "ベース URL"
 msgid "Bash is disabled for this agent. Enable it in the agent's permissions to open a terminal."
 msgstr "このエージェントでは Bash が無効になっています。ターミナルを開くにはエージェントの権限設定で有効にしてください。"
 
-#: src/components/harness/tasks/TaskView.tsx:777
+#: src/components/harness/tasks/TaskView.tsx:779
 msgid "Binary content was not captured."
 msgstr "バイナリコンテンツは記録されませんでした。"
 
@@ -4606,11 +4577,11 @@ msgstr "バイナリコンテンツは記録されませんでした。"
 msgid "Bot token"
 msgstr "ボットトークン"
 
-#: src/components/harness/tasks/TaskView.tsx:894
+#: src/components/harness/tasks/TaskView.tsx:896
 msgid "Brief used for this run"
 msgstr "この実行で使用された概要"
 
-#: src/components/chat/ChatInput.tsx:710
+#: src/components/chat/ChatInput.tsx:747
 msgid "Browse"
 msgstr "参照"
 
@@ -4637,10 +4608,10 @@ msgstr "埋め込みを生成"
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/HomeMemoryPanel.tsx:510
 #: src/components/harness/settings/FieldList.tsx:181
-#: src/components/harness/settings/ProviderSettings.tsx:413
+#: src/components/harness/settings/ProviderSettings.tsx:471
 #: src/components/harness/shell/ShellChrome.tsx:976
 #: src/components/harness/UnsavedChangesDialog.tsx:92
-#: src/components/PiChat.tsx:782
+#: src/components/PiChat.tsx:783
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -4648,11 +4619,11 @@ msgstr "キャンセル"
 msgid "Cancel setup"
 msgstr "セットアップをキャンセル"
 
-#: src/components/harness/tasks/TaskView.tsx:339
+#: src/components/harness/tasks/TaskView.tsx:341
 msgid "Cancel task"
 msgstr "タスクをキャンセル"
 
-#: src/components/harness/settings/ProviderSettings.tsx:403
+#: src/components/harness/settings/ProviderSettings.tsx:461
 msgid "Chat Completions"
 msgstr "Chat Completions"
 
@@ -4672,7 +4643,7 @@ msgstr "フィルターをクリア"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "クリップボードへのアクセスがブロックされています。このテキストを選択し、お使いのデバイスのコピー操作でコピーしてください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:413
+#: src/components/harness/settings/ProviderSettings.tsx:471
 #: src/components/ui/dialog.tsx:70
 msgid "Close"
 msgstr "閉じる"
@@ -4689,11 +4660,11 @@ msgstr "カラー"
 msgid "Command"
 msgstr "コマンド"
 
-#: src/components/harness/settings/ProviderSettings.tsx:149
+#: src/components/harness/settings/ProviderSettings.tsx:207
 msgid "Connect a model provider, then add its models in Models."
 msgstr "モデルプロバイダーを接続してから、「モデル」でモデルを追加します。"
 
-#: src/components/harness/AgentSchedulesPage.tsx:414
+#: src/components/harness/AgentSchedulesPage.tsx:413
 msgid "Connect your bot in this agent's Integrations settings first. Describe when to notify you in the prompt, including any conditions."
 msgstr "まずこのエージェントの「外部連携」設定でボットを接続してください。通知するタイミングや条件はプロンプト内に記述してください。"
 
@@ -4717,16 +4688,16 @@ msgstr "コンテナーパス"
 msgid "Context"
 msgstr "コンテキスト"
 
-#: src/components/harness/settings/ModelSettings.tsx:326
+#: src/components/harness/settings/ModelSettings.tsx:351
 msgid "Context window"
 msgstr "コンテキストウィンドウ"
 
-#: src/components/harness/settings/ProviderSettings.tsx:376
+#: src/components/harness/settings/ProviderSettings.tsx:434
 msgid "Continue"
 msgstr "続行"
 
-#: src/components/harness/tasks/TaskView.tsx:412
-#: src/components/tasks/TaskSubtasks.tsx:207
+#: src/components/harness/tasks/TaskView.tsx:414
+#: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "会話"
 
@@ -4763,7 +4734,7 @@ msgstr "コア"
 msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "コアはホームの毎ターンで読み込まれます。トピックは関連する場合に読み込まれます。"
 
-#: src/components/harness/AgentSchedulesPage.tsx:160
+#: src/components/harness/AgentSchedulesPage.tsx:159
 msgid "Create a task to run this agent on a schedule, even while the app is closed."
 msgstr "アプリを閉じている間も、このエージェントを定期実行するタスクを作成します。"
 
@@ -4839,7 +4810,7 @@ msgstr "エージェントを削除"
 msgid "Delete note"
 msgstr "メモを削除"
 
-#: src/components/harness/tasks/TaskView.tsx:353
+#: src/components/harness/tasks/TaskView.tsx:355
 msgid "Delete task"
 msgstr "タスクを削除"
 
@@ -4848,8 +4819,8 @@ msgstr "タスクを削除"
 msgid "Description"
 msgstr "説明"
 
-#: src/components/harness/tasks/NewTaskView.tsx:143
-#: src/components/harness/tasks/TaskView.tsx:449
+#: src/components/harness/tasks/NewTaskView.tsx:142
+#: src/components/harness/tasks/TaskView.tsx:451
 msgid "Details"
 msgstr "詳細"
 
@@ -4878,7 +4849,7 @@ msgid "Dismiss"
 msgstr "閉じる"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:417
+#: src/components/harness/settings/ProviderSettings.tsx:475
 msgid "Done"
 msgstr "完了"
 
@@ -4896,20 +4867,20 @@ msgstr "このフォルダーをダウンロード"
 msgid "Drop to upload into {0}"
 msgstr "ドロップして {0} にアップロード"
 
-#: src/components/chat/AutoScrollTranscript.tsx:137
-#: src/components/tasks/TaskSubtasks.tsx:171
+#: src/components/chat/AutoScrollTranscript.tsx:197
+#: src/components/tasks/TaskSubtasks.tsx:170
 msgid "Earlier messages"
 msgstr "以前のメッセージ"
 
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:162
-#: src/components/harness/AgentSchedulesPage.tsx:232
+#: src/components/harness/AgentSchedulesPage.tsx:231
 #: src/components/harness/files/FileEditorView.tsx:217
 #: src/components/harness/HomeMemoryPanel.tsx:171
 msgid "Edit"
 msgstr "編集"
 
-#: src/components/harness/tasks/TaskView.tsx:315
-#: src/components/harness/tasks/TaskView.tsx:688
+#: src/components/harness/tasks/TaskView.tsx:317
+#: src/components/harness/tasks/TaskView.tsx:690
 msgid "Edit brief"
 msgstr "概要を編集"
 
@@ -4919,13 +4890,17 @@ msgstr "概要を編集"
 msgid "Email"
 msgstr "メールアドレス"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:379
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:409
 msgid "Embedding model"
 msgstr "埋め込みモデル"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:82
 msgid "Enable codemode"
 msgstr "コードモードを有効にする"
+
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:112
+msgid "Enable generative UI"
+msgstr "生成 UI を有効にする"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:314
 msgid "Enable the bot, publish the app, and subscribe to message events using a long connection."
@@ -4939,7 +4914,7 @@ msgstr "有効"
 msgid "Environment"
 msgstr "環境"
 
-#: src/components/harness/AgentSchedulesPage.tsx:350
+#: src/components/harness/AgentSchedulesPage.tsx:349
 msgid "Every N minutes"
 msgstr "N 分ごと"
 
@@ -4968,15 +4943,15 @@ msgstr "事実"
 msgid "Fast"
 msgstr "高速"
 
-#: src/components/harness/AgentSchedulesPage.tsx:410
+#: src/components/harness/AgentSchedulesPage.tsx:409
 msgid "Feishu"
 msgstr "Feishu"
 
-#: src/components/harness/tasks/TaskView.tsx:765
+#: src/components/harness/tasks/TaskView.tsx:767
 msgid "Files"
 msgstr "ファイル"
 
-#: src/components/chat/ChatInput.tsx:641
+#: src/components/chat/ChatInput.tsx:678
 msgid "Files unavailable: {error}"
 msgstr "ファイルを取得できません: {error}"
 
@@ -4993,7 +4968,7 @@ msgstr "忘れる"
 msgid "Forget all memory"
 msgstr "すべてのメモリを忘れる"
 
-#: src/components/harness/tasks/TaskView.tsx:572
+#: src/components/harness/tasks/TaskView.tsx:574
 msgid "Fresh conversation"
 msgstr "新しい会話"
 
@@ -5005,7 +4980,7 @@ msgstr "@BotFather から取得してください。Carmel はこれを暗号化
 msgid "Go"
 msgstr "移動"
 
-#: src/components/harness/AgentSchedulesPage.tsx:210
+#: src/components/harness/AgentSchedulesPage.tsx:209
 #: src/components/harness/HomeMemoryPanel.tsx:199
 #: src/components/harness/HomeMemoryPanel.tsx:659
 msgid "History"
@@ -5035,11 +5010,11 @@ msgstr "アイコン"
 msgid "Ignore patterns"
 msgstr "除外パターン"
 
-#: src/components/harness/settings/ModelSettings.tsx:350
+#: src/components/harness/settings/ModelSettings.tsx:375
 msgid "Image input"
 msgstr "画像入力"
 
-#: src/components/chat/ToolCallView.tsx:237
+#: src/components/chat/ToolCallView.tsx:284
 msgid "Images"
 msgstr "画像"
 
@@ -5059,7 +5034,7 @@ msgstr "セッションをインポート"
 msgid "Index needs attention"
 msgstr "インデックスの確認が必要です"
 
-#: src/components/chat/ChatMessages.tsx:434
+#: src/components/chat/ChatMessages.tsx:446
 msgid "Interrupted"
 msgstr "中断"
 
@@ -5075,7 +5050,7 @@ msgstr "キーボード"
 msgid "Kind"
 msgstr "種類"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:353
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:383
 msgid "Knowledge"
 msgstr "ナレッジ"
 
@@ -5095,12 +5070,12 @@ msgstr "前回の確認"
 msgid "Last tidy"
 msgstr "前回の整理"
 
-#: src/components/chat/AutoScrollTranscript.tsx:153
-#: src/components/tasks/TaskSubtasks.tsx:176
+#: src/components/chat/AutoScrollTranscript.tsx:213
+#: src/components/tasks/TaskSubtasks.tsx:175
 msgid "Latest messages"
 msgstr "最新のメッセージ"
 
-#: src/components/harness/tasks/TaskView.tsx:614
+#: src/components/harness/tasks/TaskView.tsx:616
 msgid "Latest result"
 msgstr "最新の結果"
 
@@ -5116,6 +5091,10 @@ msgstr "ホームモデルを使用して、今後のホームメッセージか
 msgid "Learned"
 msgstr "学習済み"
 
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:114
+msgid "Lets this agent show interactive views in its replies. Views run in an isolated frame without network access."
+msgstr "このエージェントの返信にインタラクティブなビューを表示できるようにします。ビューはネットワークアクセスのない隔離されたフレーム内で動作します。"
+
 #: src/components/harness/SettingsPage.tsx:43
 msgid "Light"
 msgstr "ライト"
@@ -5124,7 +5103,7 @@ msgstr "ライト"
 msgid "Loading {view}…"
 msgstr "{view} を読み込み中…"
 
-#: src/components/harness/AgentSettingsPage.tsx:297
+#: src/components/harness/AgentSettingsPage.tsx:306
 msgid "Loading agent settings..."
 msgstr "エージェント設定を読み込み中..."
 
@@ -5132,7 +5111,7 @@ msgstr "エージェント設定を読み込み中..."
 msgid "Loading Carmel Agent"
 msgstr "Carmel Agent を読み込み中"
 
-#: src/components/PiChat.tsx:544
+#: src/components/PiChat.tsx:545
 msgid "Loading chat..."
 msgstr "チャットを読み込み中..."
 
@@ -5148,7 +5127,7 @@ msgstr "環境を読み込み中..."
 msgid "Loading files..."
 msgstr "ファイルを読み込み中..."
 
-#: src/components/chat/ChatInput.tsx:636
+#: src/components/chat/ChatInput.tsx:673
 msgid "Loading files…"
 msgstr "ファイルを読み込み中…"
 
@@ -5160,7 +5139,7 @@ msgstr "Markdown を読み込み中…"
 msgid "Loading…"
 msgstr "読み込み中…"
 
-#: src/components/harness/settings/ModelSettings.tsx:335
+#: src/components/harness/settings/ModelSettings.tsx:360
 msgid "Max output tokens"
 msgstr "最大出力トークン数"
 
@@ -5174,15 +5153,15 @@ msgid "Memory indexing"
 msgstr "メモリインデックス"
 
 #. placeholder {0}: directory ? `${directory}/` : "workspace folder"
-#: src/components/chat/ChatInput.tsx:690
+#: src/components/chat/ChatInput.tsx:727
 msgid "Mention {0}"
 msgstr "{0} をメンション"
 
-#: src/components/harness/settings/ModelSettings.tsx:171
+#: src/components/harness/settings/ModelSettings.tsx:196
 msgid "Model"
 msgstr "モデル"
 
-#: src/components/harness/settings/ModelSettings.tsx:311
+#: src/components/harness/settings/ModelSettings.tsx:336
 msgid "Model ID"
 msgstr "モデル ID"
 
@@ -5208,15 +5187,15 @@ msgstr "トピックへ移動"
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:448
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:98
 #: src/components/harness/AgentKnowledgePage.tsx:433
-#: src/components/harness/AgentSchedulesPage.tsx:325
+#: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/settings/ApiKeySettings.tsx:116
-#: src/components/harness/settings/ProviderSettings.tsx:263
+#: src/components/harness/settings/ProviderSettings.tsx:321
 msgid "Name"
 msgstr "名前"
 
 #. placeholder {0}: calls?.length ?? slots.length
-#: src/components/chat/ToolCallView.tsx:268
+#: src/components/chat/ToolCallView.tsx:315
 msgid "Nested tool calls ({0})"
 msgstr "ネストされたツール呼び出し ({0})"
 
@@ -5228,7 +5207,7 @@ msgstr "新しいエージェント"
 msgid "New agent in this environment"
 msgstr "この環境に新しいエージェント"
 
-#: src/components/chat/ChatMessages.tsx:537
+#: src/components/chat/ChatMessages.tsx:549
 msgid "New context"
 msgstr "新しいコンテキスト"
 
@@ -5244,7 +5223,7 @@ msgstr "新しいパスワード（任意）"
 msgid "New password must be at least 8 characters."
 msgstr "新しいパスワードは 8 文字以上である必要があります。"
 
-#: src/components/harness/AgentSchedulesPage.tsx:116
+#: src/components/harness/AgentSchedulesPage.tsx:115
 msgid "New schedule"
 msgstr "新しいスケジュール"
 
@@ -5252,7 +5231,7 @@ msgstr "新しいスケジュール"
 msgid "New session"
 msgstr "新しいセッション"
 
-#: src/components/harness/tasks/NewTaskView.tsx:61
+#: src/components/harness/tasks/NewTaskView.tsx:60
 #: src/components/harness/tasks/TasksOverview.tsx:167
 msgid "New task"
 msgstr "新しいタスク"
@@ -5265,11 +5244,11 @@ msgstr "次へ"
 msgid "Next lines"
 msgstr "次の行"
 
-#: src/components/harness/tasks/TaskView.tsx:909
+#: src/components/harness/tasks/TaskView.tsx:911
 msgid "No activity yet."
 msgstr "まだアクティビティはありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:187
+#: src/components/harness/settings/ProviderSettings.tsx:245
 msgid "No API key"
 msgstr "API キーなし"
 
@@ -5277,7 +5256,7 @@ msgstr "API キーなし"
 msgid "No API keys yet."
 msgstr "API キーはまだありません。"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:183
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:213
 msgid "No archived sessions."
 msgstr "アーカイブされたセッションはありません。"
 
@@ -5289,7 +5268,7 @@ msgstr "設定済みのモデルが見つかりません。"
 msgid "No matches"
 msgstr "一致する結果がありません"
 
-#: src/components/chat/ChatInput.tsx:645
+#: src/components/chat/ChatInput.tsx:682
 msgid "No matching references."
 msgstr "一致する参照がありません。"
 
@@ -5297,23 +5276,23 @@ msgstr "一致する参照がありません。"
 msgid "No memories"
 msgstr "メモリはありません"
 
-#: src/components/harness/settings/ModelSettings.tsx:443
+#: src/components/harness/settings/ModelSettings.tsx:468
 msgid "No models found."
 msgstr "モデルが見つかりません。"
 
-#: src/components/harness/settings/ModelSettings.tsx:270
+#: src/components/harness/settings/ModelSettings.tsx:295
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "プロバイダーがまだ設定されていません。管理者に追加を依頼してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:148
+#: src/components/harness/settings/ProviderSettings.tsx:206
 msgid "No providers yet"
 msgstr "プロバイダーはまだありません"
 
-#: src/components/harness/AgentSchedulesPage.tsx:483
+#: src/components/harness/AgentSchedulesPage.tsx:482
 msgid "No runs yet."
 msgstr "まだ実行履歴はありません。"
 
-#: src/components/harness/AgentSchedulesPage.tsx:158
+#: src/components/harness/AgentSchedulesPage.tsx:157
 msgid "No schedules"
 msgstr "スケジュールはありません"
 
@@ -5333,8 +5312,8 @@ msgstr "ソースはまだありません"
 msgid "No uncommitted changes."
 msgstr "未コミットの変更はありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:185
-#: src/components/harness/settings/ProviderSettings.tsx:310
+#: src/components/harness/settings/ProviderSettings.tsx:243
+#: src/components/harness/settings/ProviderSettings.tsx:368
 msgid "Not signed in"
 msgstr "未サインイン"
 
@@ -5346,24 +5325,24 @@ msgstr "新規項目なし"
 msgid "nothing saved"
 msgstr "保存された項目なし"
 
-#: src/components/harness/AgentSchedulesPage.tsx:400
+#: src/components/harness/AgentSchedulesPage.tsx:399
 msgid "Notification destination"
 msgstr "通知先"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:357
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:387
 #: src/components/harness/HomeMemoryPanel.tsx:315
 msgid "Off"
 msgstr "オフ"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:358
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:388
 msgid "On"
 msgstr "オン"
 
-#: src/components/harness/AgentSchedulesPage.tsx:349
+#: src/components/harness/AgentSchedulesPage.tsx:348
 msgid "On a cron schedule"
 msgstr "Cron スケジュールで実行"
 
-#: src/components/harness/AgentSchedulesPage.tsx:351
+#: src/components/harness/AgentSchedulesPage.tsx:350
 msgid "Once, at a time"
 msgstr "指定時刻に 1 回のみ"
 
@@ -5384,8 +5363,8 @@ msgid "Open bot"
 msgstr "ボットを開く"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:245
-#: src/components/harness/AgentSchedulesPage.tsx:522
-#: src/components/harness/tasks/TaskView.tsx:887
+#: src/components/harness/AgentSchedulesPage.tsx:521
+#: src/components/harness/tasks/TaskView.tsx:889
 msgid "Open conversation"
 msgstr "会話を開く"
 
@@ -5393,7 +5372,7 @@ msgstr "会話を開く"
 msgid "Open file"
 msgstr "ファイルを開く"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:394
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:424
 msgid "Open knowledge"
 msgstr "ナレッジを開く"
 
@@ -5405,7 +5384,7 @@ msgstr "メッセージを開く"
 msgid "Open session"
 msgstr "セッションを開く"
 
-#: src/components/harness/settings/ProviderSettings.tsx:329
+#: src/components/harness/settings/ProviderSettings.tsx:387
 msgid "Open sign-in page"
 msgstr "サインインページを開く"
 
@@ -5463,12 +5442,12 @@ msgstr "プレビュー"
 msgid "Previous"
 msgstr "前へ"
 
-#: src/components/harness/tasks/NewTaskView.tsx:174
+#: src/components/harness/tasks/NewTaskView.tsx:173
 msgid "Priority"
 msgstr "優先度"
 
 #. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:693
+#: src/components/harness/tasks/TaskView.tsx:695
 msgid "Priority · {0}"
 msgstr "優先度 · {0}"
 
@@ -5476,19 +5455,19 @@ msgstr "優先度 · {0}"
 msgid "Private to you and this agent. New context keeps these notes."
 msgstr "あなたとこのエージェントだけの非公開メモリです。新しいコンテキストでも引き継がれます。"
 
-#: src/components/harness/AgentSchedulesPage.tsx:333
+#: src/components/harness/AgentSchedulesPage.tsx:332
 msgid "Prompt"
 msgstr "プロンプト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:243
+#: src/components/harness/settings/ProviderSettings.tsx:301
 msgid "Provider"
 msgstr "プロバイダー"
 
-#: src/components/harness/tasks/NewTaskView.tsx:201
+#: src/components/harness/tasks/NewTaskView.tsx:200
 msgid "Queue work"
 msgstr "作業をキューに追加"
 
-#: src/components/harness/tasks/TaskView.tsx:496
+#: src/components/harness/tasks/TaskView.tsx:498
 msgid "Queued"
 msgstr "待機中"
 
@@ -5496,7 +5475,7 @@ msgstr "待機中"
 msgid "Read source"
 msgstr "ソースを読む"
 
-#: src/components/harness/settings/ModelSettings.tsx:346
+#: src/components/harness/settings/ModelSettings.tsx:371
 msgid "Reasoning"
 msgstr "推論"
 
@@ -5529,7 +5508,7 @@ msgstr "リモート HTTP"
 msgid "Remove"
 msgstr "削除"
 
-#: src/components/harness/tasks/TaskView.tsx:332
+#: src/components/harness/tasks/TaskView.tsx:334
 msgid "Remove from queue"
 msgstr "キューから削除"
 
@@ -5538,11 +5517,11 @@ msgstr "キューから削除"
 msgid "Rename"
 msgstr "名前変更"
 
-#: src/components/harness/tasks/TaskView.tsx:237
+#: src/components/harness/tasks/TaskView.tsx:239
 msgid "Reopen task"
 msgstr "タスクを再開"
 
-#: src/components/harness/AgentSchedulesPage.tsx:346
+#: src/components/harness/AgentSchedulesPage.tsx:345
 msgid "Repeats"
 msgstr "繰り返し"
 
@@ -5550,15 +5529,15 @@ msgstr "繰り返し"
 msgid "Replace credentials"
 msgstr "認証情報を置き換え"
 
-#: src/components/harness/tasks/TaskView.tsx:259
+#: src/components/harness/tasks/TaskView.tsx:261
 msgid "Reply to agent"
 msgstr "エージェントに返信"
 
-#: src/components/chat/ChatMessages.tsx:790
+#: src/components/chat/ChatMessages.tsx:815
 msgid "Request aborted"
 msgstr "リクエストが中止されました"
 
-#: src/components/harness/tasks/TaskView.tsx:244
+#: src/components/harness/tasks/TaskView.tsx:246
 msgid "Request changes"
 msgstr "変更をリクエスト"
 
@@ -5566,7 +5545,7 @@ msgstr "変更をリクエスト"
 msgid "Request timeout (seconds)"
 msgstr "リクエストタイムアウト（秒）"
 
-#: src/components/harness/settings/ProviderSettings.tsx:404
+#: src/components/harness/settings/ProviderSettings.tsx:462
 msgid "Responses"
 msgstr "Responses"
 
@@ -5574,17 +5553,17 @@ msgstr "Responses"
 msgid "Restart"
 msgstr "再起動"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:199
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:229
 #: src/components/harness/HomeMemoryPanel.tsx:680
 msgid "Restore"
 msgstr "復元"
 
-#: src/components/harness/tasks/TaskView.tsx:415
+#: src/components/harness/tasks/TaskView.tsx:417
 msgid "Result"
 msgstr "結果"
 
 #: src/components/PiChat.tsx:392
-#: src/components/tasks/TaskSubtasks.tsx:75
+#: src/components/tasks/TaskSubtasks.tsx:74
 msgid "Resume"
 msgstr "再開"
 
@@ -5610,16 +5589,16 @@ msgstr "ロール"
 
 #. placeholder {0}: issue.attempts.length - issue.attempts.indexOf(attempt)
 #. placeholder {1}: attempt.outcome === "succeeded" ? i18n._("Completed") : describeTaskOutcome(attempt.outcome)
-#: src/components/harness/tasks/TaskView.tsx:599
+#: src/components/harness/tasks/TaskView.tsx:601
 msgid "Run {0} · {1}"
 msgstr "実行 {0} · {1}"
 
-#: src/components/harness/AgentSchedulesPage.tsx:470
+#: src/components/harness/AgentSchedulesPage.tsx:469
 #: src/components/harness/HarnessShell.tsx:461
 msgid "Run history"
 msgstr "実行履歴"
 
-#: src/components/harness/AgentSchedulesPage.tsx:194
+#: src/components/harness/AgentSchedulesPage.tsx:193
 msgid "Run now"
 msgstr "今すぐ実行"
 
@@ -5635,7 +5614,7 @@ msgstr "一部のみ表示"
 msgid "Sandbox stdio"
 msgstr "サンドボックス stdio"
 
-#: src/components/PiChat.tsx:789
+#: src/components/PiChat.tsx:790
 msgid "Save"
 msgstr "保存"
 
@@ -5643,7 +5622,7 @@ msgstr "保存"
 msgid "Save appearance"
 msgstr "外観を保存"
 
-#: src/components/harness/tasks/TaskView.tsx:563
+#: src/components/harness/tasks/TaskView.tsx:565
 msgid "Save as note"
 msgstr "メモとして保存"
 
@@ -5723,7 +5702,7 @@ msgstr "ファイルを参照するにはエージェントを選択してくだ
 
 #. placeholder {0}: selected.name
 #. placeholder {1}: selected.id
-#: src/components/harness/settings/ModelSettings.tsx:450
+#: src/components/harness/settings/ModelSettings.tsx:475
 msgid "Selected: {0} · {1}"
 msgstr "選択中: {0} · {1}"
 
@@ -5769,7 +5748,7 @@ msgstr "自分のエージェント間で共有"
 msgid "Share conversation"
 msgstr "会話を共有"
 
-#: src/components/harness/settings/ModelSettings.tsx:213
+#: src/components/harness/settings/ModelSettings.tsx:238
 msgid "shared"
 msgstr "共有"
 
@@ -5781,7 +5760,7 @@ msgstr "共有中"
 msgid "Shared across agents"
 msgstr "エージェント間で共有"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:383
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:413
 msgid "Shared by all agents. The server administrator configures this model."
 msgstr "すべてのエージェントで共有されます。このモデルはサーバー管理者が設定します。"
 
@@ -5795,11 +5774,11 @@ msgstr "{0} と共有しています。ここでの変更はそちらにも適�
 msgid "Show {0} more"
 msgstr "さらに {0} 件表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:317
+#: src/components/harness/settings/ProviderSettings.tsx:375
 msgid "Sign in again"
 msgstr "再度サインイン"
 
-#: src/components/harness/settings/ProviderSettings.tsx:277
+#: src/components/harness/settings/ProviderSettings.tsx:335
 msgid "Sign in with account"
 msgstr "アカウントでサインイン"
 
@@ -5807,7 +5786,7 @@ msgstr "アカウントでサインイン"
 msgid "Sign out"
 msgstr "サインアウト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:305
+#: src/components/harness/settings/ProviderSettings.tsx:363
 msgid "Signed in"
 msgstr "サインイン済み"
 
@@ -5826,7 +5805,7 @@ msgstr "サイズ"
 msgid "Sort by {0}{1}"
 msgstr "{0}で並べ替え{1}"
 
-#: src/components/chat/MarkdownContent.tsx:173
+#: src/components/chat/MarkdownContent.tsx:229
 #: src/components/harness/HomeMemoryPanel.tsx:265
 msgid "Source"
 msgstr "ソース"
@@ -5839,7 +5818,7 @@ msgstr "ソース"
 msgid "Stop"
 msgstr "停止"
 
-#: src/components/harness/tasks/TaskView.tsx:229
+#: src/components/harness/tasks/TaskView.tsx:231
 msgid "Stop run"
 msgstr "実行を停止"
 
@@ -5847,11 +5826,11 @@ msgstr "実行を停止"
 msgid "Stop sharing"
 msgstr "共有を停止"
 
-#: src/components/PiChat.tsx:793
+#: src/components/PiChat.tsx:794
 msgid "Submit"
 msgstr "送信"
 
-#: src/components/tasks/TaskSubtasks.tsx:63
+#: src/components/tasks/TaskSubtasks.tsx:62
 msgid "Subtasks"
 msgstr "サブタスク"
 
@@ -5873,7 +5852,7 @@ msgstr "システムプロンプト"
 msgid "Target: {0} · {1}"
 msgstr "対象: {0} · {1}"
 
-#: src/components/harness/AgentSchedulesPage.tsx:408
+#: src/components/harness/AgentSchedulesPage.tsx:407
 msgid "Task history only"
 msgstr "タスク履歴のみ"
 
@@ -5881,15 +5860,15 @@ msgstr "タスク履歴のみ"
 msgid "Task run ·"
 msgstr "タスク実行 ·"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:136
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:166
 msgid "Template name"
 msgstr "テンプレート名"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:141
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:171
 msgid "Template text"
 msgstr "テンプレート本文"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:118
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:148
 msgid "Templates appear in this agent's chat command palette."
 msgstr "テンプレートはこのエージェントのチャットコマンドパレットに表示されます。"
 
@@ -5901,7 +5880,7 @@ msgstr "一覧が省略されました。表示されている以外にも変更
 msgid "Theme"
 msgstr "テーマ"
 
-#: src/components/chat/ChatMessages.tsx:808
+#: src/components/chat/ChatMessages.tsx:833
 msgid "Thinking"
 msgstr "思考"
 
@@ -5917,12 +5896,12 @@ msgstr "この会話には未完了の作業があります。メッセージを
 msgid "Tidy"
 msgstr "整理"
 
-#: src/components/harness/AgentSchedulesPage.tsx:394
+#: src/components/harness/AgentSchedulesPage.tsx:393
 msgid "Time zone"
 msgstr "タイムゾーン"
 
 #: src/components/harness/HomeMemoryPanel.tsx:423
-#: src/components/harness/tasks/NewTaskView.tsx:131
+#: src/components/harness/tasks/NewTaskView.tsx:130
 msgid "Title"
 msgstr "タイトル"
 
@@ -5975,7 +5954,7 @@ msgstr "リンクを更新"
 #. placeholder {0}: new Date(status.lastUpdatedAt).toLocaleString(i18n.locale)
 #: src/components/harness/RetrievalIndexPanel.tsx:130
 #: src/components/harness/shell/ShareSessionDialog.tsx:94
-#: src/components/harness/tasks/TaskView.tsx:302
+#: src/components/harness/tasks/TaskView.tsx:304
 msgid "Updated {0}"
 msgstr "更新日時: {0}"
 
@@ -5995,7 +5974,7 @@ msgstr "フォルダーをアップロード"
 msgid "Use as core"
 msgstr "コアとして使用"
 
-#: src/components/harness/settings/ModelSettings.tsx:189
+#: src/components/harness/settings/ModelSettings.tsx:214
 msgid "Use current session model"
 msgstr "現在のセッションのモデルを使用"
 
@@ -6016,7 +5995,7 @@ msgstr "ユーザー"
 msgid "Username"
 msgstr "ユーザー名"
 
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:371
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:401
 msgid "Uses GPUs exposed to the runner. Vulkan works with compatible NVIDIA and AMD drivers."
 msgstr "ランナーに公開された GPU を使用します。Vulkan は互換性のある NVIDIA および AMD ドライバーで動作します。"
 
@@ -6026,8 +6005,8 @@ msgstr "このエージェントに許可されたワークスペース、シェ
 
 #. placeholder {0}: message.skill
 #. placeholder {0}: skill.name
-#: src/components/chat/ChatMessages.tsx:610
-#: src/components/share/SharedConversationPage.tsx:93
+#: src/components/chat/ChatMessages.tsx:622
+#: src/components/share/SharedConversationPage.tsx:96
 msgid "Using skill: {0}"
 msgstr "スキルを使用中: {0}"
 
@@ -6035,7 +6014,7 @@ msgstr "スキルを使用中: {0}"
 msgid "Value"
 msgstr "値"
 
-#: src/components/harness/tasks/TaskView.tsx:757
+#: src/components/harness/tasks/TaskView.tsx:759
 msgid "Verification & evidence"
 msgstr "検証とエビデンス"
 
@@ -6047,20 +6026,20 @@ msgstr "返信テキスト経由"
 msgid "via tool call"
 msgstr "ツール呼び出し経由"
 
-#: src/components/harness/tasks/TaskView.tsx:622
-#: src/components/harness/tasks/TaskView.tsx:628
+#: src/components/harness/tasks/TaskView.tsx:624
+#: src/components/harness/tasks/TaskView.tsx:630
 msgid "View conversation"
 msgstr "会話を表示"
 
-#: src/components/harness/tasks/TaskView.tsx:874
+#: src/components/harness/tasks/TaskView.tsx:876
 msgid "View result"
 msgstr "結果を表示"
 
-#: src/components/chat/ChatMessages.tsx:553
+#: src/components/chat/ChatMessages.tsx:565
 msgid "View subtask result"
 msgstr "サブタスクの結果を表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:308
+#: src/components/harness/settings/ProviderSettings.tsx:366
 msgid "Waiting for sign-in…"
 msgstr "サインインを待っています…"
 

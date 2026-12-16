@@ -14,6 +14,23 @@ test("responses carry the CSP and content-type-options security headers", async 
   assert.equal(res.headers.get("cross-origin-resource-policy"), null);
 });
 
+test("the generated view frame is public, opaque, and cut off from the network", async () => {
+  const res = await createApp().request("/api/public/ui-frame");
+  assert.equal(res.status, 200);
+  const policy = (res.headers.get("content-security-policy") ?? "").split("; ");
+  for (const directive of [
+    "sandbox allow-scripts allow-forms",
+    "default-src 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ])
+    assert.ok(policy.includes(directive), directive);
+  assert.equal(
+    policy.some((directive) => /https?:|\*|'self'/.test(directive.replace(/^frame-anc.*/, ""))),
+    false,
+  );
+});
+
 test("cross-origin mutating requests are rejected", async () => {
   const res = await createApp().request("/api/auth/login", {
     method: "POST",

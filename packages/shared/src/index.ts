@@ -8,6 +8,7 @@ import type { HomeIssueUpdate } from "./home-issues.ts";
 import type { Session } from "./sessions.ts";
 export * from "./agent-appearance.ts";
 export * from "./links.ts";
+export * from "./generative-ui.ts";
 export * from "./home-issues.ts";
 export * from "./home-memory.ts";
 export * from "./collaborations.ts";
@@ -175,8 +176,12 @@ export type OAuthLoginFlowState = ApiSchemas["OAuthFlow"] & {
   error?: string;
 };
 
-export type AgentConfig = Omit<ApiSchemas["AgentConfig"], "codemodeEnabled"> & {
+export type AgentConfig = Omit<
+  ApiSchemas["AgentConfig"],
+  "codemodeEnabled" | "generativeUiEnabled"
+> & {
   codemodeEnabled?: boolean;
+  generativeUiEnabled?: boolean;
 };
 export type AgentMcpTestResult = { tools: Array<{ name: string; label: string }> };
 export type Environment = ApiSchemas["Environment"];

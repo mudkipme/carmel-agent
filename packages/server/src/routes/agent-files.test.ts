@@ -425,6 +425,7 @@ function makeAgent(
     description: "",
     mcpServers: [],
     codemodeEnabled: false,
+    generativeUiEnabled: false,
     environmentId: environment.id,
     workingDir: agentWorkingDir,
     systemPrompt: "",

@@ -76,6 +76,7 @@ import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
 import { useHarnessStore } from "@/store/harness-store";
+import { GenerativeUiContext } from "./generative-ui-context";
 import { MarkdownContent } from "./MarkdownContent";
 import { ImagePreview, ImagePreviewList, ToolCallView } from "./ToolCallView";
 import { IconBtn } from "./ui-kit";
@@ -114,6 +115,8 @@ type MsgCtxValue = {
   onEditMessage?: (message: AgentMessage) => void;
   onRetryMessage?: (message: AgentMessage) => void;
   onForkMessage?: (message: AgentMessage) => void;
+  generativeUi: boolean;
+  onSuggestMessage?: (text: string) => void;
 };
 
 const MsgCtx = createContext<MsgCtxValue>(null!);
@@ -134,6 +137,7 @@ export const ChatMessages = memo(function ChatMessages({
   onEditMessage,
   onRetryMessage,
   onForkMessage,
+  onSuggestMessage,
 }: {
   agentId?: string;
   sessionId?: string;
@@ -149,8 +153,12 @@ export const ChatMessages = memo(function ChatMessages({
   onEditMessage?: (message: AgentMessage) => void;
   onRetryMessage?: (message: AgentMessage) => void;
   onForkMessage?: (message: AgentMessage) => void;
+  onSuggestMessage?: (text: string) => void;
 }) {
   const location = useLocation();
+  const generativeUi = useHarnessStore((s) =>
+    Boolean(s.agents.find((a) => a.id === agentId)?.generativeUiEnabled),
+  );
   const collaborations = useRemoteResource({
     key: `collaborations:${agentId}:${sessionId}`,
     enabled: Boolean(agentId && sessionId),
@@ -174,6 +182,8 @@ export const ChatMessages = memo(function ChatMessages({
       onEditMessage,
       onRetryMessage,
       onForkMessage,
+      generativeUi,
+      onSuggestMessage,
     }),
     [
       toolResultsById,
@@ -183,6 +193,8 @@ export const ChatMessages = memo(function ChatMessages({
       onEditMessage,
       onRetryMessage,
       onForkMessage,
+      generativeUi,
+      onSuggestMessage,
     ],
   );
 
@@ -716,8 +728,19 @@ function AssistantMessage({
   answerOnly?: boolean;
 }) {
   const { i18n } = useLingui();
-  const { toolResultsById, pendingToolCalls, nestedTools, onEditMessage, onForkMessage } =
-    useContext(MsgCtx);
+  const {
+    toolResultsById,
+    pendingToolCalls,
+    nestedTools,
+    onEditMessage,
+    onForkMessage,
+    generativeUi,
+    onSuggestMessage,
+  } = useContext(MsgCtx);
+  const view = useMemo(
+    () => (generativeUi ? { streaming, onSuggestMessage } : null),
+    [generativeUi, streaming, onSuggestMessage],
+  );
   const usageText = !answerOnly && !streaming ? formatUsage(message.usage) : "";
   const content = (message.content as DisplayPart[]).filter((p) =>
     answerOnly
@@ -748,7 +771,9 @@ function AssistantMessage({
         if (part.type === "text" && part.text.trim()) {
           return (
             <div key={i} className="flex min-w-0 flex-col gap-1">
-              <MarkdownContent content={part.text} />
+              <GenerativeUiContext value={view}>
+                <MarkdownContent content={part.text} />
+              </GenerativeUiContext>
               {i === lastTextIndex && actionsNode}
             </div>
           );

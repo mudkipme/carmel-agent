@@ -75,6 +75,7 @@ export function createAgentRoutes() {
           promptTemplates: agent.promptTemplates,
           permissions: agent.permissions,
           codemodeEnabled: agent.codemodeEnabled,
+          generativeUiEnabled: agent.generativeUiEnabled,
           mcpServers: agent.mcpServers,
           defaultModelRefId: agent.defaultModelRefId,
           defaultThinkingLevel,

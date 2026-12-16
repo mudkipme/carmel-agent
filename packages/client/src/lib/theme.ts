@@ -27,15 +27,17 @@ function ensureSystemListener() {
   });
 }
 
+const resolveTheme = () =>
+  current !== "system"
+    ? current
+    : typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+
 export function applyThemePreference() {
   if (typeof document === "undefined") return;
   ensureSystemListener();
-  const resolved =
-    current !== "system"
-      ? current
-      : typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
+  const resolved = resolveTheme();
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.dataset.theme = resolved;
@@ -55,13 +57,17 @@ export function setThemePreference(next: ThemePreference) {
   for (const listener of listeners) listener();
 }
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  ensureSystemListener();
+  return () => listeners.delete(listener);
+}
+
 export const useThemePreference = () =>
   useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      ensureSystemListener();
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     () => current,
     () => current,
   );
+
+export const useResolvedTheme = () => useSyncExternalStore(subscribe, resolveTheme, resolveTheme);

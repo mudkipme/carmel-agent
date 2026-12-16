@@ -23,6 +23,7 @@ Open an agent's settings from its menu. Owners see every section; people using a
 | **Collaboration** | Which other agents this agent may consult or delegate to. See [Agent collaboration](/guide/collaboration).               |
 | **Permissions**   | Read files, Write files, Edit files, Run commands, and Web access.                                                       |
 | **Codemode**      | Let the agent script its tools in a sandboxed JavaScript worker. See [Codemode](/guide/codemode).                        |
+| **Generative UI** | Let the agent show interactive views in its replies. See [Generative UI](/guide/generative-ui).                          |
 | **MCP**           | Remote and sandboxed MCP servers and their tool allowlists. See [MCP servers](/guide/mcp).                               |
 | **Integrations**  | Your personal Telegram, Feishu, or Lark connection. See [Messaging apps](/guide/messaging-apps).                         |
 | **Archived**      | Your archived sessions with this agent.                                                                                  |

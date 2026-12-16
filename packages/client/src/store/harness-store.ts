@@ -164,6 +164,7 @@ export const useHarnessStore = create<HarnessState>()(
               network: false,
             },
             codemodeEnabled: draft?.codemodeEnabled ?? false,
+            generativeUiEnabled: draft?.generativeUiEnabled ?? false,
             mcpServers: draft?.mcpServers ?? [],
             defaultModelRefId,
             defaultThinkingLevel: defaultModelRef

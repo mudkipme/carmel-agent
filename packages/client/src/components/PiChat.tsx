@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   getUserRequestReceipt,
@@ -93,6 +93,7 @@ export function PiChat({
   const hasStreamedRef = useRef(false);
   const inputDraftRef = useRef("");
   const referencesDraftRef = useRef<MessageReference[]>([]);
+  const suggestMessage = useCallback((text: string) => chatInputRef.current?.suggestText(text), []);
   const [atBottom, setAtBottom] = useState(true);
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
   const [dismissedHomeErrors, setDismissedHomeErrors] = useState<string[]>([]);
@@ -449,6 +450,7 @@ export function PiChat({
                       onEditMessage={readOnly ? undefined : mutations.editMessage}
                       onRetryMessage={readOnly ? undefined : mutations.retryFromMessage}
                       onForkMessage={readOnly ? undefined : mutations.forkFromMessage}
+                      onSuggestMessage={readOnly ? undefined : suggestMessage}
                     />
                     {pendingSecretCards && <div className="py-3">{pendingSecretCards}</div>}
                   </>

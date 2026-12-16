@@ -41,7 +41,7 @@ Your organization's approval or availability policies may still require action a
 
 Send text or images in the private chat with your bot. The bot, the web, and any other connected app all share your one Home conversation with the agent, so context carries across them.
 
-Each reply goes back to the app the message came from; replies to messages sent on the web are not broadcast to your apps. Thinking and raw tool output are never sent.
+Each reply goes back to the app the message came from; replies to messages sent on the web are not broadcast to your apps. Thinking and raw tool output are never sent. [Interactive views](/guide/generative-ui) are replaced with a link to Home.
 
 Images are limited to 10 MB each and five per message. Files, voice, video, and group chats are not supported.
 

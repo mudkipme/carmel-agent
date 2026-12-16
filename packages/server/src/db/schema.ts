@@ -255,6 +255,9 @@ export const sessionShares = sqliteTable("session_shares", {
   title: text("title").notNull(),
   agentName: text("agent_name").notNull(),
   messages: text("messages", { mode: "json" }).$type<SharedMessageRecord[]>().notNull(),
+  generativeUiEnabled: integer("generative_ui_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

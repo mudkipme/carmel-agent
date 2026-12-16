@@ -16,8 +16,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { db, initialize } from "../db/index.ts";
-import { agentHomes, homeEvents, sessions } from "../db/schema.ts";
-import { imBindings, imIntegrations } from "../db/im-schema.ts";
+import { agentHomes, agents, homeEvents, sessions } from "../db/schema.ts";
+import { imBindings, imIntegrations, imOutbox } from "../db/im-schema.ts";
 import { createSession } from "../test-support.ts";
 import { ensureHome, resetHome } from "./agent-homes.ts";
 import { receiveImMessage } from "../im/manager.ts";
@@ -248,6 +248,55 @@ test("native request IDs reconcile a completed reply after a missed host settlem
         (entry) => entry.type === "message" && entry.message.role === "user",
       ).length,
       1,
+    );
+  } finally {
+    await pi.close();
+  }
+});
+
+test("a Home reply sent to a messaging app links to its interactive view instead of including code", async () => {
+  const fixture = createSession();
+  db.update(agents).set({ generativeUiEnabled: true }).where(eq(agents.id, fixture.agentId)).run();
+  const integrationId = crypto.randomUUID();
+  db.insert(imIntegrations)
+    .values({
+      id: integrationId,
+      userId: fixture.userId,
+      agentId: fixture.agentId,
+      platform: "telegram",
+      botId: integrationId,
+      botName: "telegram",
+      status: "connected",
+      updatedAt: Date.now(),
+    })
+    .run();
+  db.insert(imBindings).values({ integrationId, senderId: "person", chatId: "private" }).run();
+  const event = admitHomeInput(fixture.userId, fixture.agentId, {
+    sourceKey: "view-reply",
+    origin: "im",
+    integrationId,
+    prompt: { text: "hello" },
+  });
+  const models = fauxHarnessModels();
+  models.faux.setResponses([
+    fauxAssistantMessage("Adjust the total:\n\n```ui\n<button>Add</button>\n```"),
+  ]);
+  const pi = await openTestHarness(event.sessionId, models);
+  try {
+    await pi.harness.prompt("hello", undefined, TEST_CONTEXT, undefined, {
+      requestId: `home:${event.id}`,
+      source: { homeEventId: event.id, origin: "im" },
+    });
+    db.update(homeEvents).set({ status: "running" }).where(eq(homeEvents.id, event.id)).run();
+    await recoverHomeEvents();
+    const [delivery] = db
+      .select()
+      .from(imOutbox)
+      .where(eq(imOutbox.integrationId, integrationId))
+      .all();
+    assert.equal(
+      delivery?.text,
+      `Adjust the total:\n\n[Open the interactive view]({{CARMEL_URL}}/agents/${fixture.agentId}/home)`,
     );
   } finally {
     await pi.close();

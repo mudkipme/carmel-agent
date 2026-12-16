@@ -95,6 +95,36 @@ export function AgentCodemodeSettings({
   );
 }
 
+export function AgentGenerativeUiSettings({
+  enabled,
+  onChange,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <section className="flex min-w-0 flex-col gap-4">
+      <FieldList
+        fields={[
+          {
+            as: "switch",
+            id: "agent-generative-ui",
+            label: <Trans>Enable generative UI</Trans>,
+            desc: (
+              <Trans>
+                Lets this agent show interactive views in its replies. Views run in an isolated
+                frame without network access.
+              </Trans>
+            ),
+            checked: enabled,
+            onChange: onChange as (v: never) => void,
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
 export function AgentTemplatesSettings({
   templates,
   onChange,

@@ -99,6 +99,7 @@ export function toAgentCommand(agent: AgentConfig): AgentConfigCommand {
     ...command,
     environmentId: command.environmentId || undefined,
     codemodeEnabled: command.codemodeEnabled ?? false,
+    generativeUiEnabled: command.generativeUiEnabled ?? false,
     mcpServers: command.mcpServers ?? [],
   };
 }
