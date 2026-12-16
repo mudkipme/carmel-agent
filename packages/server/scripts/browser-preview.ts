@@ -413,6 +413,27 @@ await replacePiSessionMessages(generativeUiSessionId, [
   ),
 ]);
 
+const chartSessionId = "browser-chart-session";
+seedSession(chartSessionId, "Compare monthly sales");
+await replacePiSessionMessages(chartSessionId, [
+  { role: "user", content: "Chart the sales.", timestamp },
+  fauxAssistantMessage(
+    viewSource(`<button id="next">Next year</button>
+<canvas id="sales" role="img" aria-label="Sales rise from January to March"></canvas>
+<script>
+  const chart = new Chart(document.getElementById("sales"), {
+    type: "bar",
+    data: { labels: ["Jan", "Feb", "Mar"], datasets: [{ label: "Sales", data: [3, 5, 8] }] },
+    options: { animation: false },
+  });
+  document.getElementById("next").addEventListener("click", () => {
+    chart.data.datasets = [{ label: "Sales", data: [8, 8, 8] }];
+    chart.update();
+  });
+</script>`),
+  ),
+]);
+
 const homeIssue = createIssue(fixture.userId, secondAgentId, {
   title: "Check k3s cluster health",
   description: "Run a read-only health check.",
@@ -742,6 +763,7 @@ const server = serve(
         taskName,
         chatSessionId,
         generativeUiSessionId,
+        chartSessionId,
         collaborationSessionId,
         questionSessionId,
         multipleQuestionSessionId,

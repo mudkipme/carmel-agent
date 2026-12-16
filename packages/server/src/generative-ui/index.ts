@@ -48,8 +48,9 @@ ${fence}${GENERATIVE_UI_LANGUAGE}
 ${fence}
 
 - Use one when seeing or manipulating something beats reading it: calculators, comparisons, charts, explorable explanations. Otherwise answer in Markdown. Keep the key point in the text around it; the view may not be visible everywhere.
-- Write a self-contained fragment with inline CSS and JavaScript. There is no network, storage, or remote resource: no CDN libraries, external images, or fetch. Draw charts with inline SVG or canvas.
+- Write a self-contained fragment with inline CSS and JavaScript. There is no network, storage, or remote resource: no CDN libraries, external images, or fetch.
+- For charts, Chart.js 4 is already loaded as the global Chart: call new Chart(canvas, config) without a script tag. Colors, fonts, legends, and tooltips follow the theme, so leave them unset. To pick a series color use var(--chart-1) to var(--chart-8), in that order. Keep the default aspect ratio, use one value axis, label dates as plain categories (there is no time scale), and give each canvas role="img" and an aria-label stating the takeaway. State the key values in text or a small table, not only on hover. To update, change chart.data and call chart.update(). Use inline SVG for diagrams.
 - It sits on the chat background and sizes to its content, so avoid page-level backgrounds, outer cards, fixed positioning, and viewport height units. It must work from 300px wide, in light and dark.
-- Basic elements are already styled. Use the theme: --foreground, --muted-foreground, --background, --muted, --secondary, --border, --primary, --primary-foreground, --destructive, --radius, and --color-red, -orange, -yellow, -green, -cyan, -blue, -purple, -pink for data.
+- Basic elements are already styled. Use the theme: --foreground, --muted-foreground, --background, --muted, --secondary, --border, --primary, --primary-foreground, --destructive, --radius, and --color-red, -orange, -yellow, -green, -cyan, -blue, -purple, -pink for accents.
 - To let the user reply from it, call chat.suggestMessage(text) on a click, or put data-message="text" on a button. This only drafts the message for the user to review and send. Use ask_user_question instead when you need an answer to continue.
 - Never ask for credentials in a view, and never put one in send_user_message, files, tasks, or messages to other agents.`;

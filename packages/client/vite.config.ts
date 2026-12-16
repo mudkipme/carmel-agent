@@ -44,11 +44,12 @@ export default defineConfig({
               name: "markdown-vendor",
               test: /node_modules[\\/](react-markdown|remark-.*|mdast-.*|micromark.*|unified|unist-.*|hast-.*|vfile.*|highlight\.js|property-information|space-separated-tokens|comma-separated-tokens|character-entities.*|decode-named-character-reference|devlop|trim-lines|ccount|escape-string-regexp|markdown-table|zwitch|longest-streak|html-url-attributes|estree-.*|style-to-.*|bail|is-plain-obj)[\\/]/,
             },
-            // Keep CodeMirror and Pele in async chunks for editors and diagrams.
+            // Keep CodeMirror, Pele, and Chart.js in async chunks for editors, diagrams, and charts.
             {
               name: "vendor",
               test: (id) =>
-                id.includes("node_modules") && !/[\\/](@codemirror|@lezer|pele)[\\/]/.test(id),
+                id.includes("node_modules") &&
+                !/[\\/](@codemirror|@lezer|pele|chart\.js)[\\/]/.test(id),
             },
           ],
         },

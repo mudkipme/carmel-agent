@@ -15,7 +15,9 @@ Views are HTML, CSS, and JavaScript written by the agent. They follow your light
 - **Suggest a message.** A button can draft a message in the composer. Nothing is sent until you send it, and text you already wrote is kept.
 - **Open a link.** Carmel Agent shows the full address and asks before opening it in a new tab.
 
-Views cannot load anything from the internet, including chart libraries, fonts, and images. See the [security model](/reference/security#generated-views) for how they are isolated.
+Charts use a bundled copy of [Chart.js](https://www.chartjs.org), with hover tooltips and colors chosen to stay distinct for color-blind readers. Carmel Agent loads it only for views that contain a chart.
+
+Views cannot load anything from the internet, including other libraries, fonts, and images. See the [security model](/reference/security#generated-views) for how they are isolated.
 
 ## Outside the chat
 

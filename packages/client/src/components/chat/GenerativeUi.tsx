@@ -25,7 +25,19 @@ const THEME_VARIABLES = [
   ...["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"].map(
     (color) => `--color-${color}`,
   ),
+  ...Array.from({ length: 8 }, (_, index) => `--chart-${index + 1}`),
 ];
+
+/** The frame has no network, so the chat hands it the chart library when a view draws one. */
+async function loadScripts(html: string) {
+  if (!/\bnew\s+Chart\b/.test(html)) return [];
+  const scripts = await Promise.all([
+    // Relative because the package does not export its single-file build.
+    import("../../../node_modules/chart.js/dist/chart.umd.min.js?raw"),
+    import("./chart-setup.js?raw"),
+  ]);
+  return scripts.map((script) => script.default);
+}
 
 function readTheme() {
   const styles = getComputedStyle(document.documentElement);
@@ -77,7 +89,10 @@ export function GenerativeUiFrame({ html }: { html: string }) {
       } | null;
       switch (data?.type) {
         case "carmel-ui:ready":
-          return post("render", { html, readOnly, theme: readTheme() });
+          // Without the library the rest of the view still works.
+          return void loadScripts(html)
+            .catch(() => [])
+            .then((scripts) => post("render", { html, readOnly, scripts, theme: readTheme() }));
         case "carmel-ui:resize":
           if (typeof data.height === "number" && data.height > 0)
             setHeight(Math.min(data.height, MAX_HEIGHT));

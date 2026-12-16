@@ -125,6 +125,11 @@
           const reportHeight = () =>
             post("resize", { height: Math.ceil(root.getBoundingClientRect().height) });
           new ResizeObserver(reportHeight).observe(root);
+          for (const source of view.scripts ?? []) {
+            const script = document.createElement("script");
+            script.textContent = source;
+            document.head.append(script);
+          }
           document.write(view.html);
           document.close();
           // Browsers pause observers in frames that are off screen.

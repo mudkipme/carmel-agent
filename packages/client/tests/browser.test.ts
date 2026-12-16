@@ -21,6 +21,7 @@ type Fixture = {
   taskName: string;
   chatSessionId: string;
   generativeUiSessionId: string;
+  chartSessionId: string;
   collaborationSessionId: string;
   questionSessionId: string;
   multipleQuestionSessionId: string;
@@ -931,6 +932,40 @@ test("interactive views run isolated in chat and shares, and only draft messages
   );
   browser("open", `${fixture.url}/share/${token}`);
   probe();
+  browser("frame", "main");
+});
+
+test("charts draw in views with the colors of each theme and update in place", (t) => {
+  t.after(() => evaluate("localStorage.removeItem('carmel-agent-theme')"));
+  browser("set", "viewport", "1280", "900");
+  open(agentPath(`sessions/${fixture.chartSessionId}`));
+  evaluate("localStorage.setItem('carmel-agent-theme', 'light')");
+  browser("reload");
+  const frame = ".generative-ui iframe";
+  // Samples inside the first bar, near the height only the updated value reaches.
+  const color = (value: number) =>
+    evaluate<string>(`(() => {
+      const chart = Chart.getChart("sales");
+      const ratio = chart.currentDevicePixelRatio;
+      const x = chart.getDatasetMeta(0).data[0].x * ratio;
+      const y = chart.scales.y.getPixelForValue(${value}) * ratio;
+      const [r, g, b, a] = chart.ctx.getImageData(x, y, 1, 1).data;
+      return a ? "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("") : "";
+    })()`);
+  const enterFrame = () => {
+    browser("wait", "--fn", `Boolean(document.querySelector('${frame}')?.style.height)`);
+    browser("frame", frame);
+  };
+  enterFrame();
+  assert.equal(color(1.1), "#257de0");
+  assert.notEqual(color(6.9), "#257de0");
+  browser("click", "#next");
+  assert.equal(color(6.9), "#257de0");
+  browser("frame", "main");
+  evaluate("localStorage.setItem('carmel-agent-theme', 'dark')");
+  browser("reload");
+  enterFrame();
+  assert.equal(color(1.1), "#338ced");
   browser("frame", "main");
 });
 
