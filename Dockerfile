@@ -1,18 +1,9 @@
-# carmel-agent server image: the API + built web client. Agent bash runs in a
-# separate per-agent sandbox container built from Dockerfile.runner, so this
-# image only needs the Node runtime and the host-side file/search tooling.
-FROM node:24-trixie-slim AS base
+# carmel-agent server image: the bundled API + built web client. Agent bash runs
+# in a separate per-agent sandbox container built from Dockerfile.runner, so this
+# image only needs Node and the host-side file/search tooling.
+FROM node:24-trixie-slim AS deps
 
 WORKDIR /app
-
-# ripgrep and fd back the server-side grep/find tools, which Pi runs as host
-# processes and would otherwise download at first use. Everything an agent
-# reaches from bash belongs in Dockerfile.runner, not here.
-RUN apt-get update && \
-  apt-get install -y --no-install-recommends fd-find ripgrep && \
-  rm -rf /var/lib/apt/lists/*
-
-FROM base AS deps
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -38,15 +29,22 @@ COPY packages packages
 # readable when Compose runs the server under the host user's numeric UID.
 RUN chmod -R a+rX /app && pnpm build
 
-# Install into a fresh workspace so the virtual store contains only server and
-# shared runtime dependencies. tsx is a production dependency of the server.
-# Compilers and pnpm (including its cache) stay in these intermediate stages.
-FROM deps AS runtime-deps
+# The server is bundled with its dependencies, so the image needs the Node binary
+# but not npm or node_modules.
+FROM debian:trixie-slim AS app
 
-RUN pnpm --filter @carmel-agent/server... install --prod --frozen-lockfile && \
-  chmod -R a+rX /app
+WORKDIR /app
 
-FROM base AS app
+# ripgrep and fd back the server-side grep/find tools, which Pi runs as host
+# processes and would otherwise download at first use. Everything an agent
+# reaches from bash belongs in Dockerfile.runner, not here.
+RUN apt-get update && \
+  apt-get install -y --no-install-recommends fd-find ripgrep && \
+  rm -rf /var/lib/apt/lists/* && \
+  groupadd --gid 1000 node && \
+  useradd --uid 1000 --gid node --create-home node
+
+COPY --from=deps /usr/local/bin/node /usr/local/bin/node
 
 ENV NODE_ENV="production"
 ENV HOST="0.0.0.0"
@@ -54,15 +52,13 @@ ENV PORT="8797"
 ENV CARMEL_AGENT_DATA_DIR="/data"
 ENV CARMEL_CONTAINERIZED="1"
 
-COPY --from=runtime-deps /app/node_modules /app/node_modules
-COPY --from=runtime-deps /app/packages/server /app/packages/server
-COPY --from=runtime-deps /app/packages/shared /app/packages/shared
-COPY --from=build /app/packages/server/src /app/packages/server/src
+COPY --from=build /app/packages/server/package.json /app/packages/server/package.json
+COPY --from=build /app/packages/server/dist /app/packages/server/dist
 COPY --from=build /app/packages/server/drizzle /app/packages/server/drizzle
 COPY --from=build /app/packages/server/skills /app/packages/server/skills
-COPY --from=build /app/packages/server/tsconfig.json /app/packages/server/tsconfig.json
-COPY --from=build /app/packages/shared/src /app/packages/shared/src
-COPY --from=build /app/packages/shared/tsconfig.json /app/packages/shared/tsconfig.json
+# The bundle reads these two from their source paths.
+COPY --from=build /app/packages/server/src/generative-ui/frame.html /app/packages/server/src/generative-ui/frame.html
+COPY --from=build /app/packages/server/src/knowledge/worker.mjs /app/packages/server/src/knowledge/worker.mjs
 COPY --from=build /app/packages/client/dist /app/packages/client/dist
 COPY --chmod=644 LICENSE /app/LICENSE
 
@@ -79,4 +75,4 @@ VOLUME ["/data"]
 
 # Start directly: a numeric host UID may have no writable package-manager home.
 WORKDIR /app/packages/server
-CMD ["node", "--import", "tsx", "src/index.ts"]
+CMD ["node", "dist/index.js"]

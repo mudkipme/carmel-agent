@@ -34,7 +34,7 @@ Use this when nobody can sign in — a lost administrator password, or unattende
 ```sh [Compose]
 CARMEL_PASSWORD='choose-a-long-password' \
   podman compose exec -e CARMEL_PASSWORD carmel-agent \
-  node --import tsx src/cli/create-user.ts --username admin
+  node dist/create-user.js --username admin
 ```
 
 ```sh [From source]

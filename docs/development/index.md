@@ -106,6 +106,12 @@ pnpm --filter @carmel-agent/server test:knowledge-sandbox
 
 Run the identity check as your normal user, against either a rootless Podman socket or a rootful Docker/Podman socket.
 
+## Server image
+
+`pnpm build` bundles the server and its dependencies into `packages/server/dist` with Rolldown (`packages/server/scripts/build.ts`), and `Dockerfile` ships that bundle without `node_modules`. Development, tests, and `pnpm serve` run the TypeScript sources.
+
+A file the server reads from disk is not part of the bundle: copy it in `Dockerfile`, or in the build script when a dependency reads it. Worker threads need their own entry in the build script. To check them in a built bundle, run `node packages/server/dist/check-workers.js`.
+
 ## Working on these docs
 
 The site is built with [VitePress](https://vitepress.dev). Pages are Markdown files under `docs/`, and navigation lives in `docs/.vitepress/config.mts`.

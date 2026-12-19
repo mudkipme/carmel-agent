@@ -323,6 +323,9 @@ importers:
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
+      rolldown:
+        specifier: ^1.3.4
+        version: 1.3.4
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

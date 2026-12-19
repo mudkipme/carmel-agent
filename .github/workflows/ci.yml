@@ -93,6 +93,9 @@ jobs:
           done
           test "$ready" = true
           node -e 'if (!JSON.parse(require("fs").readFileSync("/tmp/carmel-status.json")).needsSetup) process.exit(1)'
+          docker exec carmel-server-ci node dist/check-workers.js
+          docker exec -e CARMEL_PASSWORD=disposable-ci-password carmel-server-ci \
+            node dist/create-user.js --username ci
       - name: Build runner image
         uses: docker/build-push-action@v7
         with:

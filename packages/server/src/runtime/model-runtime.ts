@@ -8,9 +8,15 @@ import {
   type Model,
   type ModelsStore,
 } from "@earendil-works/pi-ai";
+import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
+import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
 import { PI_ATTRIBUTION, type ClientIdentity } from "@earendil-works/pi-ai/utils/identity";
 import { ModelRuntime, type CreateModelRuntimeOptions } from "@earendil-works/pi-coding-agent";
 import { modelCatalogStore } from "./model-store.ts";
+
+// Pi hides these Node-only imports from bundlers unless they are registered.
+registerLazyBedrockProvider();
+registerLazyOAuthFlows();
 
 type CarmelModelRuntimeOptions = Pick<
   CreateModelRuntimeOptions,
