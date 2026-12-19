@@ -71,6 +71,7 @@ export function AutoScrollTranscript({
   highlightSyncKey,
   isStreaming,
   empty,
+  scrollAttr = "data-chat-history",
   onAtBottomChange,
   onLoadEarlier,
   onLoadLatest,
@@ -82,6 +83,7 @@ export function AutoScrollTranscript({
   highlightSyncKey?: unknown;
   isStreaming: boolean;
   empty?: boolean;
+  scrollAttr?: "data-chat-history" | "data-task-conversation";
   onAtBottomChange?: (atBottom: boolean) => void;
   onLoadEarlier?: () => Promise<void>;
   onLoadLatest?: () => Promise<void>;
@@ -159,7 +161,7 @@ export function AutoScrollTranscript({
   return (
     <div
       ref={scrollRef}
-      data-chat-history
+      {...{ [scrollAttr]: "" }}
       className={cn(
         "min-h-0 flex-1 overflow-y-auto",
         empty && "mt-auto flex-none overflow-visible",

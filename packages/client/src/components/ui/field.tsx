@@ -4,42 +4,33 @@ import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
-  return (
-    <fieldset data-slot="field-set" className={cn("flex flex-col gap-4", className)} {...props} />
-  );
-}
+export const FieldSet = ({ className, ...props }: React.ComponentProps<"fieldset">) => (
+  <fieldset data-slot="field-set" className={cn("flex flex-col gap-4", className)} {...props} />
+);
 
-function FieldLegend({
+export const FieldLegend = ({
   className,
   variant = "legend",
   ...props
-}: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
-  return (
-    <legend
-      data-slot="field-legend"
-      data-variant={variant}
-      className={cn(
-        "mb-3 font-medium data-[variant=legend]:text-base data-[variant=label]:text-sm",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+}: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) => (
+  <legend
+    data-slot="field-legend"
+    data-variant={variant}
+    className={cn(
+      "mb-3 font-medium data-[variant=legend]:text-base data-[variant=label]:text-sm",
+      className,
+    )}
+    {...props}
+  />
+);
 
-function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-group"
-      className={cn(
-        "group/field-group @container/field-group flex w-full flex-col gap-4",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+export const FieldGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="field-group"
+    className={cn("group/field-group @container/field-group flex w-full flex-col gap-4", className)}
+    {...props}
+  />
+);
 
 const fieldVariants = cva("group/field flex w-full gap-1.5 data-[invalid=true]:text-destructive", {
   variants: {
@@ -53,80 +44,52 @@ const fieldVariants = cva("group/field flex w-full gap-1.5 data-[invalid=true]:t
   defaultVariants: { orientation: "vertical" },
 });
 
-function Field({
+export const Field = ({
   className,
   orientation = "vertical",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
-  return (
-    <div
-      role="group"
-      data-slot="field"
-      data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
-      {...props}
-    />
-  );
-}
+}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) => (
+  <div
+    role="group"
+    data-slot="field"
+    data-orientation={orientation}
+    className={cn(fieldVariants({ orientation }), className)}
+    {...props}
+  />
+);
 
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-content"
-      className={cn("group/field-content flex flex-1 flex-col gap-1.5 leading-snug", className)}
-      {...props}
-    />
-  );
-}
+export const FieldLabel = ({ className, ...props }: React.ComponentProps<typeof Label>) => (
+  <Label
+    data-slot="field-label"
+    className={cn("group/field-label flex w-fit gap-2 leading-snug", className)}
+    {...props}
+  />
+);
 
-function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
-  return (
-    <Label
-      data-slot="field-label"
-      className={cn("group/field-label flex w-fit gap-2 leading-snug", className)}
-      {...props}
-    />
-  );
-}
+export const FieldDescription = ({ className, ...props }: React.ComponentProps<"p">) => (
+  <p
+    data-slot="field-description"
+    className={cn("text-xs leading-normal text-muted-foreground", className)}
+    {...props}
+  />
+);
 
-function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-label"
-      className={cn("flex w-fit items-center gap-2 text-sm font-medium", className)}
-      {...props}
-    />
-  );
-}
+export const FieldSeparator = ({ children, className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="field-separator"
+    className={cn("relative -my-2 h-5 text-sm", className)}
+    {...props}
+  >
+    <Separator className="absolute inset-0 top-1/2" />
+    {children ? (
+      <span className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground">
+        {children}
+      </span>
+    ) : null}
+  </div>
+);
 
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="field-description"
-      className={cn("text-xs leading-normal text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-function FieldSeparator({ children, className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-separator"
-      className={cn("relative -my-2 h-5 text-sm", className)}
-      {...props}
-    >
-      <Separator className="absolute inset-0 top-1/2" />
-      {children ? (
-        <span className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground">
-          {children}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function FieldError({
+export function FieldError({
   className,
   children,
   errors,
@@ -134,12 +97,12 @@ function FieldError({
 }: React.ComponentProps<"div"> & { errors?: Array<{ message?: string } | undefined> }) {
   const content = useMemo(() => {
     if (children) return children;
-    const messages = [...new Set(errors?.flatMap((error) => error?.message ?? []) ?? [])];
+    const messages = [...new Set(errors?.flatMap((e) => e?.message ?? []) ?? [])];
     if (messages.length === 1) return messages[0];
     return messages.length > 1 ? (
       <ul className="ml-4 flex list-disc flex-col gap-1">
-        {messages.map((message) => (
-          <li key={message}>{message}</li>
+        {messages.map((m) => (
+          <li key={m}>{m}</li>
         ))}
       </ul>
     ) : null;
@@ -155,16 +118,3 @@ function FieldError({
     </div>
   ) : null;
 }
-
-export {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
-  FieldTitle,
-};

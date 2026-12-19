@@ -11,7 +11,6 @@ import {
   messageReferenceSchema,
   referenceKey,
   referenceLabel,
-  type AgentFileEntry,
   type ChatAttachment,
   type MessageReference,
 } from "@carmel-agent/shared";
@@ -38,12 +37,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
-  type SetStateAction,
 } from "react";
 import { toast } from "sonner";
 import { AgentAvatar } from "@/components/harness/shell/AgentAvatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   CommandDialog,
   CommandEmpty,
@@ -70,15 +67,16 @@ import {
   insertInlineReference,
   type ComposerSelection,
 } from "@/lib/composer-references";
-import { errorMessage, showError } from "@/lib/errors";
+import { showError } from "@/lib/errors";
 import { thinkingLevelLabel } from "@/lib/labels";
 import type { PromptOutcome } from "@/lib/remote-agent";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
 import { attachmentToImageContent, fileToImageAttachment, imageSrc } from "./chat-utils";
-import { IconBtn } from "./ui-kit";
+import { ActionBtn, IconBtn } from "./ui-kit";
 
 const MAX_FILES = 10;
+const isStr = (v: unknown): v is string => typeof v === "string";
 const isTouch = () => window.matchMedia("(pointer: coarse), (hover: none)").matches;
 const submitOnEnter = (e: KeyboardEvent<HTMLTextAreaElement>) =>
   !e.shiftKey && (e.metaKey || e.ctrlKey || !isTouch());
@@ -89,23 +87,21 @@ type ComposerDraft = {
   attachments: ChatAttachment[];
 };
 function isComposerDraft(value: unknown): value is ComposerDraft {
-  const d = value && typeof value === "object" ? (value as Partial<ComposerDraft>) : undefined;
-  return Boolean(
-    d &&
-    typeof d.value === "string" &&
+  if (!value || typeof value !== "object") return false;
+  const d = value as Partial<ComposerDraft>;
+  return (
+    isStr(d.value) &&
     Array.isArray(d.references) &&
     d.references.every((r) => messageReferenceSchema.safeParse(r).success) &&
     Array.isArray(d.attachments) &&
     d.attachments.every(
       (a) =>
         a &&
-        typeof a.id === "string" &&
         a.type === "image" &&
-        typeof a.fileName === "string" &&
-        typeof a.mimeType === "string" &&
         typeof a.size === "number" &&
-        [a.content, a.preview, a.url].every((p) => p === undefined || typeof p === "string"),
-    ),
+        [a.id, a.fileName, a.mimeType].every(isStr) &&
+        [a.content, a.preview, a.url].every((p) => p === undefined || isStr(p)),
+    )
   );
 }
 
@@ -115,30 +111,7 @@ export type ChatInputHandle = {
   suggestText: (text: string) => void;
 };
 
-export function ChatInput({
-  draftKey,
-  agentId,
-  sessionId,
-  canReadFiles = false,
-  canWriteFiles = false,
-  initialReferences,
-  onReferencesChange,
-  ref,
-  leadingActions,
-  autoFocus,
-  textareaClassName,
-  placeholder,
-  currentModel,
-  thinkingLevel,
-  isStreaming,
-  allowQueueWhileStreaming = false,
-  initialValue,
-  onDraftChange,
-  onThinkingLevelChange,
-  onSend,
-  onAbort,
-  onModelSelect,
-}: {
+type ChatInputProps = {
   draftKey?: string;
   agentId?: string;
   sessionId?: string;
@@ -166,27 +139,25 @@ export function ChatInput({
   ) => Promise<PromptOutcome>;
   onAbort: () => void;
   onModelSelect: () => void;
-}) {
+};
+
+export function ChatInput(props: ChatInputProps) {
+  const { agentId, currentModel, thinkingLevel, isStreaming } = props;
+  const allowQueue = props.allowQueueWhileStreaming ?? false;
+  const canReadFiles = props.canReadFiles ?? false;
   const { i18n } = useLingui();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useSessionDraft<ComposerDraft>(
-    draftKey,
-    { value: initialValue ?? "", references: initialReferences ?? [], attachments: [] },
+    props.draftKey,
+    { value: props.initialValue ?? "", references: props.initialReferences ?? [], attachments: [] },
     isComposerDraft,
   );
   const { value, references, attachments } = draft;
-  const setAttachments = (next: SetStateAction<ChatAttachment[]>) =>
-    setDraft((c) => ({
-      ...c,
-      attachments: typeof next === "function" ? next(c.attachments) : next,
-    }));
-  const valueRef = useRef(value);
+  const draftRef = useRef(draft);
   const suggestionRef = useRef("");
-  const referencesRef = useRef(references);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const mentionRange = useRef({ start: 0, end: 0 });
-  const pickerSel = useRef<ComposerSelection>({ start: 0, end: 0 });
+  const selRef = useRef({ range: { start: 0, end: 0 }, cursor: { start: 0, end: 0 } });
   const [processingFiles, setProcessingFiles] = useState(false);
   const processingRef = useRef(false);
   const [dragging, setDragging] = useState(false);
@@ -197,36 +168,48 @@ export function ChatInput({
   );
   const selectedLevel = levels.includes(thinkingLevel) ? thinkingLevel : (levels[0] ?? "off");
   const supportsImages = currentModel.input?.includes("image") !== false;
-  const canUpload = Boolean(agentId && canReadFiles && canWriteFiles);
+  const canUpload = Boolean(agentId && canReadFiles && props.canWriteFiles);
+  const atLimit = references.length + attachments.length >= MAX_FILES;
   const canSend =
-    (!isStreaming || allowQueueWhileStreaming) &&
+    (!isStreaming || allowQueue) &&
     !processingFiles &&
     Boolean(value.trim() || attachments.length || references.length);
   const chipRefs = references.filter((r) => !hasInlineReference(value, r));
+  const maxErr = () =>
+    toast.error(i18n._("Maximum {MAX_FILES} attachments and references allowed.", { MAX_FILES }));
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-    }
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [value]);
 
-  const setRefs = (next: MessageReference[]) => {
-    referencesRef.current = next;
-    setDraft((c) => ({ ...c, references: next }));
-    onReferencesChange?.(next);
+  const patchDraft = (patch: Partial<ComposerDraft>) => {
+    const next = { ...draftRef.current, ...patch };
+    draftRef.current = next;
+    setDraft(next);
+    if ("value" in patch) props.onDraftChange?.(next.value);
+    if ("references" in patch) props.onReferencesChange?.(next.references);
   };
-  const setVal = (next: string) => {
-    const kept = referencesRef.current.filter(
-      (r) => !hasInlineReference(valueRef.current, r) || hasInlineReference(next, r),
+  const setVal = (next: string, extraRefs?: MessageReference[]) => {
+    const cur = draftRef.current;
+    const kept =
+      extraRefs ??
+      cur.references.filter(
+        (r) => !hasInlineReference(cur.value, r) || hasInlineReference(next, r),
+      );
+    patchDraft(
+      extraRefs || kept.length !== cur.references.length
+        ? { value: next, references: kept }
+        : { value: next },
     );
-    if (kept.length !== referencesRef.current.length) setRefs(kept);
-    valueRef.current = next;
-    setDraft((c) => ({ ...c, value: next }));
-    onDraftChange?.(next);
   };
-  const togglePicker = (open: boolean, sel = pickerSel.current) => {
+  const openPicker = (range: ComposerSelection, cursor = range) => {
+    selRef.current = { range, cursor };
+    setPickerOpen(true);
+  };
+  const togglePicker = (open: boolean, sel = selRef.current.cursor) => {
     setPickerOpen(open);
     if (!open)
       requestAnimationFrame(() => {
@@ -234,17 +217,20 @@ export function ChatInput({
         textareaRef.current?.setSelectionRange(sel.start, sel.end);
       });
   };
+  const setBusy = (v: boolean) => {
+    processingRef.current = v;
+    setProcessingFiles(v);
+  };
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(props.ref, () => ({
     insertText: (text, refs) => {
-      setVal(text);
-      if (refs) setRefs(refs);
+      setVal(text, refs);
       textareaRef.current?.focus();
     },
     suggestText: (text) => {
       const last = suggestionRef.current;
-      const draft = valueRef.current;
-      const kept = (last && draft.endsWith(last) ? draft.slice(0, -last.length) : draft).trimEnd();
+      const cur = draftRef.current.value;
+      const kept = (last && cur.endsWith(last) ? cur.slice(0, -last.length) : cur).trimEnd();
       suggestionRef.current = text;
       setVal(kept ? `${kept}\n\n${text}` : text);
       textareaRef.current?.focus();
@@ -259,78 +245,94 @@ export function ChatInput({
       );
     const [text, atts, refs] = [value, attachments, references];
     const imgs = atts.filter((a) => a.type === "image").map(attachmentToImageContent);
-    setVal("");
-    setAttachments([]);
-    setRefs([]);
-    void onSend(
-      text,
-      imgs.length ? imgs : undefined,
-      refs.length ? refs : undefined,
-      isStreaming ? (mode ?? "followUp") : undefined,
-    ).then((res) => {
-      if (res.status !== "rejected") return;
-      if (!valueRef.current.length && !referencesRef.current.length) {
-        setVal(text);
-        setRefs(refs);
-      }
-      setAttachments((c) => (c.length ? c : atts));
-    });
+    patchDraft({ value: "", references: [], attachments: [] });
+    void props
+      .onSend(
+        text,
+        imgs.length ? imgs : undefined,
+        refs.length ? refs : undefined,
+        isStreaming ? (mode ?? "followUp") : undefined,
+      )
+      .then((res) => {
+        if (res.status !== "rejected") return;
+        const cur = draftRef.current;
+        patchDraft({
+          ...(!cur.value.length && !cur.references.length ? { value: text, references: refs } : {}),
+          ...(!cur.attachments.length ? { attachments: atts } : {}),
+        });
+      });
+  };
+
+  const attachOne = async (file: File, nextAtts: ChatAttachment[]) => {
+    const isImg = file.type.startsWith("image/");
+    const err =
+      !isImg && !canUpload
+        ? i18n._("Enable read and write permissions for this agent to upload workspace files.")
+        : isImg && !supportsImages
+          ? i18n._("This model does not support images.")
+          : file.size > MAX_CHAT_FILE_SIZE
+            ? i18n._("{name} exceeds the 20MB file limit.", { name: file.name })
+            : null;
+    if (err) return void toast.error(err);
+    try {
+      if (isImg) return void nextAtts.push(await fileToImageAttachment(file));
+      const refItem = await uploadChatFile(file, (p, d) => api.uploadAgentFile(agentId!, p, d));
+      const cur = draftRef.current;
+      if (cur.references.length >= MAX_FILES)
+        return void toast.error(
+          i18n._("{name} was uploaded, but the message already has {MAX_FILES} references.", {
+            name: file.name,
+            MAX_FILES,
+          }),
+        );
+      const end = cur.value.length;
+      const ins = insertInlineReference(cur.value, { start: end, end }, refItem);
+      patchDraft({ value: ins.text, references: [...cur.references, refItem] });
+    } catch (error) {
+      showError(i18n._("Unable to attach file"), error);
+    }
   };
 
   const addFiles = async (files: File[]) => {
     if (processingRef.current || !files.length) return;
-    if (attachments.length + referencesRef.current.length + files.length > MAX_FILES)
-      return void toast.error(
-        i18n._("Maximum {MAX_FILES} attachments and references allowed.", { MAX_FILES }),
-      );
-    processingRef.current = true;
-    setProcessingFiles(true);
+    if (
+      draftRef.current.attachments.length + draftRef.current.references.length + files.length >
+      MAX_FILES
+    )
+      return void maxErr();
+    setBusy(true);
     try {
       const nextAtts: ChatAttachment[] = [];
-      for (const file of files) {
-        const isImg = file.type.startsWith("image/");
-        const err =
-          !isImg && !canUpload
-            ? i18n._("Enable read and write permissions for this agent to upload workspace files.")
-            : isImg && !supportsImages
-              ? i18n._("This model does not support images.")
-              : file.size > MAX_CHAT_FILE_SIZE
-                ? i18n._("{name} exceeds the 20MB file limit.", { name: file.name })
-                : null;
-        if (err) {
-          toast.error(err);
-          continue;
-        }
-        try {
-          if (isImg) nextAtts.push(await fileToImageAttachment(file));
-          else {
-            const refItem = await uploadChatFile(file, (path, data) =>
-              api.uploadAgentFile(agentId!, path, data),
-            );
-            if (referencesRef.current.length >= MAX_FILES) {
-              toast.error(
-                i18n._("{name} was uploaded, but the message already has {MAX_FILES} references.", {
-                  name: file.name,
-                  MAX_FILES,
-                }),
-              );
-              continue;
-            }
-            const cur = valueRef.current;
-            const ins = insertInlineReference(cur, { start: cur.length, end: cur.length }, refItem);
-            setRefs([...referencesRef.current, refItem]);
-            setVal(ins.text);
-          }
-        } catch (error) {
-          showError(i18n._("Unable to attach file"), error);
-        }
-      }
-      setAttachments((c) => [...c, ...nextAtts]);
+      for (const file of files) await attachOne(file, nextAtts);
+      if (nextAtts.length)
+        patchDraft({ attachments: [...draftRef.current.attachments, ...nextAtts] });
     } finally {
-      processingRef.current = false;
-      setProcessingFiles(false);
+      setBusy(false);
     }
   };
+
+  const onSelectRef = (refItem: MessageReference) => {
+    const exists = references.some((x) => referenceKey(x) === referenceKey(refItem));
+    if (!exists && atLimit) return void maxErr();
+    const nextRefs = exists ? references : [...references, refItem];
+    const { start, end } = selRef.current.range;
+    if (refItem.kind !== "session") {
+      const ins = insertInlineReference(value, { start, end }, refItem);
+      setVal(ins.text, nextRefs);
+      return togglePicker(false, { start: ins.cursor, end: ins.cursor });
+    }
+    const trigger = value.slice(start, end) === "@";
+    if (trigger) setVal(value.slice(0, start) + value.slice(end), nextRefs);
+    else if (!exists) patchDraft({ references: nextRefs });
+    const cursor = trigger ? start : selRef.current.cursor.end;
+    togglePicker(false, { start: cursor, end: cursor });
+  };
+
+  const attachTitle = canUpload
+    ? i18n._("Attach files")
+    : supportsImages
+      ? i18n._("Attach images")
+      : i18n._("Enable read and write permissions to upload files");
 
   return (
     <div
@@ -339,19 +341,13 @@ export function ChatInput({
         dragging && "border-primary bg-primary/5",
       )}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) {
-          e.preventDefault();
-          setDragging(true);
-        }
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
       }}
       onDragLeave={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        if (
-          e.clientX <= r.left ||
-          e.clientX >= r.right ||
-          e.clientY <= r.top ||
-          e.clientY >= r.bottom
-        )
+        const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect();
+        if (e.clientX <= left || e.clientX >= right || e.clientY <= top || e.clientY >= bottom)
           setDragging(false);
       }}
       onDrop={(e) => {
@@ -388,7 +384,9 @@ export function ChatInput({
                 icon={XIcon}
                 size="icon-xs"
                 label={i18n._("Remove {fileName}", { fileName: att.fileName })}
-                onClick={() => setAttachments((c) => c.filter((x) => x.id !== att.id))}
+                onClick={() =>
+                  patchDraft({ attachments: attachments.filter((x) => x.id !== att.id) })
+                }
               />
             </div>
           ))}
@@ -396,62 +394,62 @@ export function ChatInput({
       )}
       {chipRefs.length > 0 && (
         <div className="flex flex-wrap gap-2 px-3 pt-3" aria-label={i18n._("Selected references")}>
-          {chipRefs.map((refItem) => (
-            <Badge key={referenceKey(refItem)} variant="secondary" className="max-w-full gap-1">
-              <AtSignIcon />
-              <span className="truncate" title={referenceLabel(refItem)}>
-                {referenceLabel(refItem)}
-              </span>
-              <IconBtn
-                icon={XIcon}
-                size="icon-xs"
-                label={i18n._("Remove reference {value}", { value: referenceLabel(refItem) })}
-                onClick={() =>
-                  setRefs(references.filter((x) => referenceKey(x) !== referenceKey(refItem)))
-                }
-              />
-            </Badge>
-          ))}
+          {chipRefs.map((refItem) => {
+            const label = referenceLabel(refItem);
+            const key = referenceKey(refItem);
+            return (
+              <Badge key={key} variant="secondary" className="max-w-full gap-1">
+                <AtSignIcon />
+                <span className="truncate" title={label}>
+                  {label}
+                </span>
+                <IconBtn
+                  icon={XIcon}
+                  size="icon-xs"
+                  label={i18n._("Remove reference {value}", { value: label })}
+                  onClick={() =>
+                    patchDraft({ references: references.filter((x) => referenceKey(x) !== key) })
+                  }
+                />
+              </Badge>
+            );
+          })}
         </div>
       )}
       <Textarea
         ref={textareaRef}
         value={value}
         rows={2}
-        autoFocus={autoFocus && !isTouch()}
+        autoFocus={props.autoFocus && !isTouch()}
         enterKeyHint="enter"
-        placeholder={placeholder ?? i18n._("Type a message...")}
+        placeholder={props.placeholder ?? i18n._("Type a message...")}
         aria-label={i18n._("Message")}
         className={cn(
           "max-h-60 min-h-16 px-3 pt-3 pb-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0",
-          textareaClassName,
+          props.textareaClassName,
         )}
         onChange={(e) => {
           const next = e.target.value;
-          const cursor = e.target.selectionStart;
-          const input = e.nativeEvent as InputEvent;
-          const inserted = input.inputType
-            ? input.inputType.startsWith("insert")
-            : next.length > valueRef.current.length;
+          const cur = e.target.selectionStart;
+          const ev = e.nativeEvent as InputEvent;
+          const ins = ev.inputType
+            ? ev.inputType.startsWith("insert")
+            : next.length > draftRef.current.value.length;
           setVal(next);
           if (
             agentId &&
-            inserted &&
-            next[cursor - 1] === "@" &&
-            (cursor === 1 || /\s/.test(next[cursor - 2]!)) &&
-            !input.isComposing
-          ) {
-            mentionRange.current = { start: cursor - 1, end: cursor };
-            pickerSel.current = { start: cursor, end: cursor };
-            setPickerOpen(true);
-          }
+            ins &&
+            next[cur - 1] === "@" &&
+            (cur === 1 || /\s/.test(next[cur - 2]!)) &&
+            !ev.isComposing
+          )
+            openPicker({ start: cur - 1, end: cur }, { start: cur, end: cur });
         }}
         onPaste={(e) => {
           const files = Array.from(e.clipboardData.files);
-          if (files.length) {
-            e.preventDefault();
-            void addFiles(files);
-          }
+          if (!files.length) return;
+          e.preventDefault();
+          void addFiles(files);
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.key === "Process") return;
@@ -460,7 +458,7 @@ export function ChatInput({
             send(isStreaming && e.altKey ? "steer" : undefined);
           } else if (e.key === "Escape" && isStreaming) {
             e.preventDefault();
-            onAbort();
+            props.onAbort();
           }
         }}
       />
@@ -477,22 +475,16 @@ export function ChatInput({
       />
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 px-2 pt-1 pb-2">
         <div className="col-start-1 row-start-2 flex items-center gap-2 @[28rem]:row-start-1">
-          {leadingActions}
+          {props.leadingActions}
           {agentId && (
             <IconBtn
               icon={AtSignIcon}
               label={i18n._("Mention a reference")}
               title={i18n._("Mention a file, folder, or conversation")}
-              disabled={
-                (!allowQueueWhileStreaming && isStreaming) ||
-                processingFiles ||
-                references.length + attachments.length >= MAX_FILES
-              }
+              disabled={(!allowQueue && isStreaming) || processingFiles || atLimit}
               onClick={() => {
                 const start = textareaRef.current?.selectionStart ?? value.length;
-                const end = textareaRef.current?.selectionEnd ?? start;
-                mentionRange.current = pickerSel.current = { start, end };
-                setPickerOpen(true);
+                openPicker({ start, end: textareaRef.current?.selectionEnd ?? start });
               }}
             />
           )}
@@ -501,13 +493,7 @@ export function ChatInput({
             iconClass={processingFiles ? "animate-spin" : undefined}
             disabled={processingFiles || (!supportsImages && !canUpload)}
             label={i18n._("Attach files")}
-            title={
-              canUpload
-                ? i18n._("Attach files")
-                : supportsImages
-                  ? i18n._("Attach images")
-                  : i18n._("Enable read and write permissions to upload files")
-            }
+            title={attachTitle}
             onClick={() => fileInputRef.current?.click()}
           />
         </div>
@@ -516,7 +502,7 @@ export function ChatInput({
             <Select
               value={selectedLevel}
               disabled={isStreaming}
-              onValueChange={(l) => onThinkingLevelChange(l as ThinkingLevel)}
+              onValueChange={(l) => props.onThinkingLevelChange(l as ThinkingLevel)}
             >
               <SelectTrigger
                 size="sm"
@@ -537,23 +523,21 @@ export function ChatInput({
               </SelectContent>
             </Select>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
+          <ActionBtn
+            icon={SparklesIcon}
+            label={<span className="truncate">{currentModel.id}</span>}
             className="min-w-0 flex-1 justify-start transition-colors @[28rem]:flex-initial"
             aria-label={i18n._("Choose model ({id})", { id: currentModel.id })}
             title={currentModel.id}
             disabled={isStreaming}
-            onClick={onModelSelect}
-          >
-            <SparklesIcon data-icon="inline-start" />
-            <span className="truncate">{currentModel.id}</span>
-          </Button>
+            onClick={props.onModelSelect}
+          />
         </div>
         <div className="col-start-3 row-start-2 flex items-center gap-1 @[28rem]:row-start-1">
-          {isStreaming && <IconBtn icon={SquareIcon} label={i18n._("Abort")} onClick={onAbort} />}
-          {(!isStreaming || allowQueueWhileStreaming) && (
+          {isStreaming && (
+            <IconBtn icon={SquareIcon} label={i18n._("Abort")} onClick={props.onAbort} />
+          )}
+          {(!isStreaming || allowQueue) && (
             <IconBtn
               icon={ArrowUpIcon}
               variant="default"
@@ -568,44 +552,18 @@ export function ChatInput({
       {agentId && (
         <ReferencePicker
           agentId={agentId}
-          sessionId={sessionId}
+          sessionId={props.sessionId}
           canReadFiles={canReadFiles}
           open={pickerOpen}
           onOpenChange={togglePicker}
-          onSelect={(refItem) => {
-            if (!references.some((x) => referenceKey(x) === referenceKey(refItem))) {
-              if (references.length + attachments.length >= MAX_FILES)
-                return void toast.error(
-                  i18n._("Maximum {MAX_FILES} attachments and references allowed.", { MAX_FILES }),
-                );
-              setRefs([...references, refItem]);
-            }
-            const { start, end } = mentionRange.current;
-            if (refItem.kind !== "session") {
-              const ins = insertInlineReference(value, { start, end }, refItem);
-              setVal(ins.text);
-              togglePicker(false, { start: ins.cursor, end: ins.cursor });
-            } else {
-              const trigger = value.slice(start, end) === "@";
-              if (trigger) setVal(value.slice(0, start) + value.slice(end));
-              const cursor = trigger ? start : pickerSel.current.end;
-              togglePicker(false, { start: cursor, end: cursor });
-            }
-          }}
+          onSelect={onSelectRef}
         />
       )}
     </div>
   );
 }
 
-function ReferencePicker({
-  agentId,
-  sessionId,
-  canReadFiles,
-  open,
-  onOpenChange,
-  onSelect,
-}: {
+function ReferencePicker(p: {
   agentId: string;
   sessionId?: string;
   canReadFiles: boolean;
@@ -616,47 +574,44 @@ function ReferencePicker({
   const { i18n } = useLingui();
   const sessions = useHarnessStore((s) => s.sessions);
   const agents = useHarnessStore((s) => s.agents);
-  const collaborators = useRemoteResource({
-    key: `mention-agents:${agentId}`,
-    enabled: open,
-    load: (signal) => api.getCollaborators(agentId, signal),
-    topics: ["workspace"],
-  });
   const [query, setQuery] = useState("");
-  const [files, setFiles] = useState<AgentFileEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
   const slash = query.lastIndexOf("/");
   const directory = slash >= 0 ? query.slice(0, slash) : "";
 
+  const collaborators = useRemoteResource({
+    key: `mention-agents:${p.agentId}`,
+    enabled: p.open,
+    load: (signal) => api.getCollaborators(p.agentId, signal),
+    topics: ["workspace"],
+  });
+  const fileList = useRemoteResource({
+    key: `mention-files:${p.agentId}:${directory}`,
+    enabled: p.open && p.canReadFiles,
+    load: () => api.listAgentFiles(p.agentId, directory, true),
+    topics: ["workspace"],
+  });
   useEffect(() => {
-    if (open) setQuery("");
-  }, [open]);
-  useEffect(() => {
-    if (!open || !canReadFiles) return;
-    let cancelled = false;
-    setFiles([]);
-    setError(undefined);
-    setLoading(true);
-    void api
-      .listAgentFiles(agentId, directory, true)
-      .then(
-        (res) => !cancelled && setFiles(res.entries),
-        (err) => !cancelled && setError(errorMessage(err)),
-      )
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [agentId, canReadFiles, directory, open]);
+    if (p.open) setQuery("");
+  }, [p.open]);
 
+  const error = fileList.error;
+  const files = error ? [] : (fileList.data?.entries ?? []);
   const peers =
-    collaborators.data?.filter((p) => p.capabilities.consult || p.capabilities.createTask) ?? [];
+    collaborators.data?.filter((x) => x.capabilities.consult || x.capabilities.createTask) ?? [];
+  const chatSessions = sessions.filter((s) => s.id !== p.sessionId && !s.taskId && !s.issueId);
+  const parentDir =
+    directory.split("/").slice(0, -1).join("/") + (directory.includes("/") ? "/" : "");
+  const status = (body: ReactNode) => (
+    <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
+      {body}
+    </div>
+  );
+  const pick = p.onSelect;
 
   return (
     <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
+      open={p.open}
+      onOpenChange={p.onOpenChange}
       title={i18n._("Mention a reference")}
       description={i18n._(
         "Choose an agent to collaborate with, or a file, folder, or conversation to reference.",
@@ -668,104 +623,84 @@ function ReferencePicker({
         placeholder={i18n._("Search agents, conversations, or type a file path…")}
       />
       <CommandList aria-label={i18n._("References")}>
-        {loading && (
-          <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
-            <Trans>Loading files…</Trans>
-          </div>
-        )}
-        {error && (
-          <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
-            <Trans>Files unavailable: {error}</Trans>
-          </div>
-        )}
+        {fileList.loading && status(<Trans>Loading files…</Trans>)}
+        {error && status(<Trans>Files unavailable: {error}</Trans>)}
         <CommandEmpty>
           <Trans>No matching references.</Trans>
         </CommandEmpty>
-        {collaborators.error && (
-          <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
-            {i18n._("Agents unavailable: {error}", { error: collaborators.error })}
-          </div>
-        )}
+        {collaborators.error &&
+          status(i18n._("Agents unavailable: {error}", { error: collaborators.error }))}
         {peers.length > 0 && (
           <CommandGroup heading={i18n._("Agents")}>
-            {peers.map((p) => (
+            {peers.map(({ agentId: id, name, description }) => (
               <CommandItem
-                key={p.agentId}
-                value={`agent:${p.agentId}:${p.name}`}
-                keywords={[p.description]}
-                onSelect={() => onSelect({ kind: "agent", agentId: p.agentId, label: p.name })}
+                key={id}
+                value={`agent:${id}:${name}`}
+                keywords={[description]}
+                onSelect={() => pick({ kind: "agent", agentId: id, label: name })}
               >
-                <AgentAvatar agent={agents.find((a) => a.id === p.agentId)} />
-                <span className="min-w-0 truncate">{p.name}</span>
+                <AgentAvatar agent={agents.find((a) => a.id === id)} />
+                <span className="min-w-0 truncate">{name}</span>
               </CommandItem>
             ))}
           </CommandGroup>
         )}
-        {canReadFiles && (
+        {p.canReadFiles && (
           <CommandGroup heading={directory || i18n._("Workspace files and folders")}>
             {directory && query.endsWith("/") && (
               <CommandItem
                 value={`back:${directory}`}
                 forceMount
-                onSelect={() =>
-                  setQuery(
-                    directory.split("/").slice(0, -1).join("/") +
-                      (directory.includes("/") ? "/" : ""),
-                  )
-                }
+                onSelect={() => setQuery(parentDir)}
               >
                 <ArrowLeftIcon /> <Trans>Back</Trans>
               </CommandItem>
             )}
-            {!loading && !error && (!query || query.endsWith("/")) && (
+            {!fileList.loading && !error && (!query || query.endsWith("/")) && (
               <CommandItem
                 value={`mention:${directory || "workspace"}`}
                 forceMount
-                onSelect={() => onSelect({ kind: "folder", path: directory || "." })}
+                onSelect={() => pick({ kind: "folder", path: directory || "." })}
               >
                 <FolderIcon />{" "}
                 <Trans>Mention {directory ? `${directory}/` : "workspace folder"}</Trans>
               </CommandItem>
             )}
-            {files.map((f) => (
-              <CommandItem
-                key={f.path}
-                value={`file:${f.path}`}
-                onSelect={() =>
-                  f.type === "directory"
-                    ? setQuery(`${f.path}/`)
-                    : onSelect({ kind: "file", path: f.path })
-                }
-              >
-                {f.type === "directory" ? <FolderIcon /> : <FileIcon />}
-                <span className="min-w-0 truncate">
-                  {f.name}
-                  {f.type === "directory" ? "/" : ""}
-                </span>
-                {f.type === "directory" && (
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    <Trans>Browse</Trans>
-                  </span>
-                )}
-              </CommandItem>
-            ))}
+            {files.map((f) => {
+              const isDir = f.type === "directory";
+              return (
+                <CommandItem
+                  key={f.path}
+                  value={`file:${f.path}`}
+                  onSelect={() =>
+                    isDir ? setQuery(`${f.path}/`) : pick({ kind: "file", path: f.path })
+                  }
+                >
+                  {isDir ? <FolderIcon /> : <FileIcon />}
+                  <span className="min-w-0 truncate">{isDir ? `${f.name}/` : f.name}</span>
+                  {isDir && (
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      <Trans>Browse</Trans>
+                    </span>
+                  )}
+                </CommandItem>
+              );
+            })}
           </CommandGroup>
         )}
         <CommandGroup heading={i18n._("Conversations")}>
-          {sessions
-            .filter((s) => s.id !== sessionId && !s.taskId && !s.issueId)
-            .map((s) => (
-              <CommandItem
-                key={s.id}
-                value={`session:${s.id}:${s.title}`}
-                onSelect={() =>
-                  onSelect({ kind: "session", sessionId: s.id, agentId: s.agentId, label: s.title })
-                }
-              >
-                <MessageSquareIcon />
-                <span className="min-w-0 truncate">{s.title}</span>
-              </CommandItem>
-            ))}
+          {chatSessions.map((s) => (
+            <CommandItem
+              key={s.id}
+              value={`session:${s.id}:${s.title}`}
+              onSelect={() =>
+                pick({ kind: "session", sessionId: s.id, agentId: s.agentId, label: s.title })
+              }
+            >
+              <MessageSquareIcon />
+              <span className="min-w-0 truncate">{s.title}</span>
+            </CommandItem>
+          ))}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

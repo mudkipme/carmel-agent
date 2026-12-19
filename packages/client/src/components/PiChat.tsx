@@ -25,7 +25,6 @@ import {
   type ProviderConfig,
   type QueuedInputItem,
   type Session,
-  type UserMessageEditOptions,
 } from "@carmel-agent/shared";
 import { AgentCommandPalette } from "@/components/harness/AgentCommandPalette";
 import { HomeMemoryPanel } from "@/components/harness/HomeMemoryPanel";
@@ -51,7 +50,7 @@ import { ModelCommandDialog } from "@/components/chat/ModelCommandDialog";
 import { ActionBtn, IconBtn } from "@/components/chat/ui-kit";
 import { UserRequestCards } from "@/components/chat/UserRequestCards";
 import { WorkspaceFileLinkAgentContext } from "@/components/chat/workspace-file-links";
-import { useMessageMutations, type MessageEditState } from "@/hooks/use-message-mutations";
+import { useMessageMutations } from "@/hooks/use-message-mutations";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useModelSelection, useSessionAgent } from "@/hooks/use-session-agent";
 import { useMediaQuery } from "@/hooks/use-ui-helpers";
@@ -63,17 +62,7 @@ import { draftStorageKey } from "@/lib/session-draft";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
 
-export function PiChat({
-  agentConfig,
-  session,
-  modelRef,
-  modelRefs,
-  providerConfigs,
-  collapseRunDetails,
-  onStreamingChange,
-  browserRequest,
-  headerActionsTarget,
-}: {
+type PiChatProps = {
   agentConfig: AgentConfig;
   session: Session;
   modelRef: ModelRef;
@@ -83,7 +72,15 @@ export function PiChat({
   onStreamingChange?: (streaming: boolean, hasStreamed: boolean) => void;
   browserRequest?: ReactNode;
   headerActionsTarget?: HTMLElement | null;
-}) {
+};
+
+const runOp = (op: () => Promise<unknown>, err: string, after?: () => void) =>
+  void op()
+    .then(() => after?.())
+    .catch((e) => showError(err, e));
+
+export function PiChat(props: PiChatProps) {
+  const { agentConfig, session, modelRef, onStreamingChange } = props;
   const { i18n } = useLingui();
   const wideHeader = useMediaQuery("(min-width: 48rem)");
   const [searchParams] = useSearchParams();
@@ -91,18 +88,17 @@ export function PiChat({
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const activeUserId = useHarnessStore((s) => s.activeUserId);
   const hasStreamedRef = useRef(false);
-  const inputDraftRef = useRef("");
-  const referencesDraftRef = useRef<MessageReference[]>([]);
+  const draftRef = useRef<{ text: string; refs: MessageReference[] }>({ text: "", refs: [] });
   const suggestMessage = useCallback((text: string) => chatInputRef.current?.suggestText(text), []);
   const [atBottom, setAtBottom] = useState(true);
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
   const [dismissedHomeErrors, setDismissedHomeErrors] = useState<string[]>([]);
 
-  const { agent, agentRef, resolvedModel, sendMessage, sessionRef, snapshot } = useSessionAgent(
-    agentConfig,
-    session,
-    modelRef,
-  );
+  const sa = useSessionAgent(agentConfig, session, modelRef);
+  const { agent, sendMessage, snapshot: s } = sa;
+  const mutations = useMessageMutations(sa.agentRef, sa.sessionRef);
+  const modelSelection = useModelSelection({ ...sa, modelRef, session });
+
   const homeStatus = useRemoteResource({
     key: `home-status:${session.id}`,
     enabled: Boolean(session.home),
@@ -112,177 +108,132 @@ export function PiChat({
   const homeError = homeStatus.data?.events.find(
     (e) => e.error && !dismissedHomeErrors.includes(e.id),
   );
-
   const queuedItems = useMemo<QueuedInputItem[]>(() => {
-    if (!session.home || !homeStatus.data?.events.length) return snapshot.queuedInputs;
+    const events = session.home ? homeStatus.data?.events : undefined;
+    if (!events?.length) return s.queuedInputs;
     return [
-      ...snapshot.queuedInputs,
-      ...homeStatus.data.events
+      ...s.queuedInputs,
+      ...events
         .filter((e) => e.kind === "input" && (e.status === "queued" || e.status === "preparing"))
         .sort((a, b) => a.createdAt - b.createdAt)
         .map((e) => ({
           id: e.id,
           mode: "followUp" as const,
           text: e.preview ?? "",
-          ...(e.imageCount ? { imageCount: e.imageCount } : {}),
-          ...(e.referenceCount ? { referenceCount: e.referenceCount } : {}),
+          imageCount: e.imageCount || undefined,
+          referenceCount: e.referenceCount || undefined,
         })),
     ];
-  }, [homeStatus.data?.events, session.home, snapshot.queuedInputs]);
-
-  const runQueuedOp = (op: () => Promise<unknown>, errorLabel: string) =>
-    void op()
-      .then(() => {
-        if (session.home) homeStatus.refresh();
-      })
-      .catch((e) => showError(errorLabel, e));
+  }, [homeStatus.data?.events, session.home, s.queuedInputs]);
 
   useEffect(() => {
     const home = homeStatus.data?.home;
-    const observedAt = sessionRef.current.observedAt;
+    const observedAt = sa.sessionRef.current.observedAt;
+    if (!session.home || !home || !observedAt || !atBottom || s.historyOnly) return;
     if (
-      session.home &&
-      home &&
-      observedAt &&
-      atBottom &&
-      !snapshot.historyOnly &&
       !document.hidden &&
       document.hasFocus() &&
       home.lastReadAt < home.activityAt &&
       observedAt >= home.activityAt
-    ) {
+    )
       void api.readHome(agentConfig.id, observedAt).catch(() => undefined);
-    }
   }, [
     agentConfig.id,
     atBottom,
     homeStatus.data,
     session.home,
-    sessionRef,
-    snapshot.historyOnly,
-    snapshot.messages,
+    sa.sessionRef,
+    s.historyOnly,
+    s.messages,
   ]);
 
   useEffect(() => {
     if (agent && entryAnchor)
-      void agent
-        .openEntry(entryAnchor)
-        .catch((e) => showError(i18n._("Unable to open the earlier message"), e));
+      runOp(() => agent.openEntry(entryAnchor), i18n._("Unable to open the earlier message"));
   }, [agent, entryAnchor, i18n]);
-
-  const mutations = useMessageMutations(agentRef, sessionRef);
-  const modelSelection = useModelSelection({
-    agent,
-    agentRef,
-    modelRef,
-    resolvedModel,
-    session,
-    snapshot,
-  });
 
   useEffect(() => {
     if (!agent || session.issueId) return;
     const pending = takePendingPrompt(session.id);
     if (!pending) return;
     void sendMessage(pending.text, pending.images, pending.references).then((res) => {
-      if (
-        res.status !== "rejected" ||
-        inputDraftRef.current.length ||
-        referencesDraftRef.current.length
-      )
+      if (res.status !== "rejected" || draftRef.current.text.length || draftRef.current.refs.length)
         return;
-      inputDraftRef.current = pending.text;
-      referencesDraftRef.current = pending.references ?? [];
+      draftRef.current = { text: pending.text, refs: pending.references ?? [] };
       chatInputRef.current?.insertText(pending.text, pending.references);
     });
   }, [agent, sendMessage, session.id, session.issueId]);
 
   useEffect(() => {
-    if (snapshot.isStreaming) hasStreamedRef.current = true;
-    onStreamingChange?.(snapshot.isStreaming, hasStreamedRef.current);
-  }, [onStreamingChange, snapshot.isStreaming]);
+    if (s.isStreaming) hasStreamedRef.current = true;
+    onStreamingChange?.(s.isStreaming, hasStreamedRef.current);
+  }, [onStreamingChange, s.isStreaming]);
 
-  const waiting = snapshot.userRequests.filter(
-    (r) => r.status === "pending" || r.delivery === "pending",
-  );
-  const receiptIds = new Set(snapshot.messages.map((m) => getUserRequestReceipt(m)?.requestId));
-  const pendingSecretDelivery = waiting.filter(
-    (r) => r.kind === "secret" && r.status !== "pending" && !receiptIds.has(r.id),
-  );
-  const requestsAtComposer = waiting.filter((r) => r.kind !== "secret" || r.status === "pending");
+  const waiting = s.userRequests.filter((r) => r.status === "pending" || r.delivery === "pending");
+  const receiptIds = new Set(s.messages.map((m) => getUserRequestReceipt(m)?.requestId));
   const respondedSecrets = new Map(
-    snapshot.userRequests
+    s.userRequests
       .filter((r) => r.kind === "secret" && r.status !== "pending")
-      .map((r) => [r.id, r] as const),
+      .map((r) => [r.id, r]),
   );
-  const requestCards = (requests: typeof snapshot.userRequests) =>
+  const requestCards = (requests: typeof s.userRequests) =>
     requests.length && !session.issueId ? (
       <UserRequestCards
         requests={requests}
-        disabled={snapshot.isStreaming}
+        disabled={s.isStreaming}
         canManageAgentSecrets={activeUserId === agentConfig.ownerUserId}
         sharedAgent={Boolean(agentConfig.shared)}
         onChanged={() => agent!.refreshConnection()}
         onContinue={() => agent!.resume()}
       />
     ) : null;
+  const pendingSecretCards = requestCards(
+    waiting.filter((r) => respondedSecrets.has(r.id) && !receiptIds.has(r.id)),
+  );
+  const composerCards = requestCards(waiting.filter((r) => !respondedSecrets.has(r.id)));
 
+  const homeBusy = s.isStreaming || s.hasPendingWork || queuedItems.length > 0;
   const emptyHome = Boolean(
     session.home &&
-    !snapshot.messages.length &&
-    !snapshot.olderCursor &&
-    !snapshot.historyOnly &&
-    !snapshot.isStreaming &&
-    !snapshot.streamingMessage &&
-    !snapshot.hasPendingWork &&
-    !queuedItems.length &&
+    !homeBusy &&
     !waiting.length &&
-    !searchParams.has("subtask"),
+    !searchParams.has("subtask") &&
+    !(s.messages.length || s.olderCursor || s.historyOnly || s.streamingMessage),
   );
-  const homeBusy = snapshot.isStreaming || snapshot.hasPendingWork || queuedItems.length > 0;
+  const homeOp = (op: () => Promise<unknown>, err: string) =>
+    runOp(op, err, () => void agent?.refreshConnection());
+  const clearHome = () =>
+    void confirmAction({
+      title: i18n._("Clear Home history?"),
+      description: i18n._(
+        "This removes the conversation history from Home. Saved memory, tasks, and schedules are kept.",
+      ),
+      actionLabel: i18n._("Clear history"),
+    }).then(
+      (ok) => ok && homeOp(() => api.clearHome(agentConfig.id), i18n._("Unable to clear history")),
+    );
+  const cmd = (
+    name: string,
+    label: string,
+    icon: typeof SquareIcon,
+    disabled: boolean,
+    showInHeader: boolean,
+    onSelect: () => void,
+  ) => ({ name, label, icon, disabled, showInHeader, onSelect });
   const homeCommands = session.home
     ? [
-        {
-          name: "stop",
-          label: i18n._("Stop Home"),
-          icon: SquareIcon,
-          disabled: !homeBusy,
-          showInHeader: homeBusy,
-          onSelect: () => void agent?.abort(),
-        },
-        {
-          name: "new",
-          label: i18n._("New context"),
-          icon: PlusIcon,
-          disabled: homeBusy,
-          showInHeader: !emptyHome,
-          onSelect: () =>
-            void api
-              .resetHome(agentConfig.id)
-              .then(() => agent?.refreshConnection())
-              .catch((e) => showError(i18n._("Unable to start a new context"), e)),
-        },
-        {
-          name: "clear",
-          label: i18n._("Clear history"),
-          icon: EraserIcon,
-          disabled: homeBusy,
-          showInHeader: !emptyHome,
-          onSelect: () =>
-            void confirmAction({
-              title: i18n._("Clear Home history?"),
-              description: i18n._(
-                "This removes the conversation history from Home. Saved memory, tasks, and schedules are kept.",
-              ),
-              actionLabel: i18n._("Clear history"),
-            }).then((ok) => {
-              if (ok)
-                void api
-                  .clearHome(agentConfig.id)
-                  .then(() => agent?.refreshConnection())
-                  .catch((e) => showError(i18n._("Unable to clear history"), e));
-            }),
-        },
+        cmd(
+          "stop",
+          i18n._("Stop Home"),
+          SquareIcon,
+          !homeBusy,
+          homeBusy,
+          () => void agent?.abort(),
+        ),
+        cmd("new", i18n._("New context"), PlusIcon, homeBusy, !emptyHome, () =>
+          homeOp(() => api.resetHome(agentConfig.id), i18n._("Unable to start a new context")),
+        ),
+        cmd("clear", i18n._("Clear history"), EraserIcon, homeBusy, !emptyHome, clearHome),
       ]
     : [];
 
@@ -303,21 +254,28 @@ export function PiChat({
       )}
       {homeCommands
         .filter((c) => c.showInHeader)
-        .map((c) => (
-          <ActionBtn
-            key={c.name}
-            icon={c.icon}
-            label={c.label}
-            disabled={c.disabled}
-            onClick={c.onSelect}
-          />
+        .map(({ name, icon, label, disabled, onSelect }) => (
+          <ActionBtn key={name} icon={icon} label={label} disabled={disabled} onClick={onSelect} />
         ))}
     </>
   );
 
-  const readOnly = Boolean(session.issueId || snapshot.historyOnly);
-  const pendingSecretCards = requestCards(pendingSecretDelivery);
-  const renderKey = `${snapshot.messages.length}:${snapshot.streamingMessage?.timestamp ?? ""}:${snapshot.isStreaming ? "streaming" : "idle"}`;
+  const readOnly = Boolean(session.issueId || s.historyOnly);
+  const renderKey = `${s.messages.length}:${s.streamingMessage?.timestamp ?? ""}:${s.isStreaming ? "streaming" : "idle"}`;
+  const connMsg =
+    s.connection.status === "reconnecting"
+      ? `${i18n._("Connection lost.")} ${s.connection.message}`
+      : undefined;
+  const catchLoad = (fn: () => Promise<void>, err: string) => () =>
+    fn().catch((e) => showError(err, e));
+  const dismissHomeErr = (id: string) => {
+    setDismissedHomeErrors((c) => [...c, id]);
+    runOp(
+      () => api.dismissHomeError(agentConfig.id, id),
+      i18n._("Unable to dismiss the error"),
+      homeStatus.refresh,
+    );
+  };
 
   return (
     <WorkspaceFileLinkAgentContext value={agentConfig.id}>
@@ -338,18 +296,12 @@ export function PiChat({
         {session.home && homeError && (
           <ChatErrorNotice
             message={homeError.error!}
-            onDismiss={() => {
-              setDismissedHomeErrors((c) => [...c, homeError.id]);
-              void api
-                .dismissHomeError(agentConfig.id, homeError.id)
-                .then(homeStatus.refresh)
-                .catch((e) => showError(i18n._("Unable to dismiss the error"), e));
-            }}
+            onDismiss={() => dismissHomeErr(homeError.id)}
           />
         )}
         {homeActions &&
-          (wideHeader && headerActionsTarget ? (
-            createPortal(homeActions, headerActionsTarget)
+          (wideHeader && props.headerActionsTarget ? (
+            createPortal(homeActions, props.headerActionsTarget)
           ) : (
             <div className="flex justify-end border-b px-4 py-1">{homeActions}</div>
           ))}
@@ -365,19 +317,15 @@ export function PiChat({
             </Button>
           </div>
         )}
-        {snapshot.connection.status === "reconnecting" ? (
+        {(connMsg || s.errorMessage) && (
           <ChatErrorNotice
-            message={`${i18n._("Connection lost.")} ${snapshot.connection.message}`}
-            reconnecting
+            message={connMsg ?? s.errorMessage!}
+            reconnecting={Boolean(connMsg)}
+            onDismiss={connMsg ? undefined : () => agent?.dismissError()}
           />
-        ) : snapshot.errorMessage ? (
-          <ChatErrorNotice
-            message={snapshot.errorMessage}
-            onDismiss={() => agent?.dismissError()}
-          />
-        ) : null}
-        {snapshot.contextPressure && <ContextPressureNotice pressure={snapshot.contextPressure} />}
-        {!session.issueId && snapshot.hasPendingWork && !snapshot.isStreaming && (
+        )}
+        {s.contextPressure && <ContextPressureNotice pressure={s.contextPressure} />}
+        {!session.issueId && s.hasPendingWork && !s.isStreaming && (
           <div
             role="status"
             className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm"
@@ -388,12 +336,16 @@ export function PiChat({
                 messages.
               </Trans>
             </span>
-            <Button variant="outline" size="sm" onClick={() => void agent?.resume()}>
-              <Trans>Resume</Trans>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void agent?.abort()}>
-              <Trans>Stop</Trans>
-            </Button>
+            <ActionBtn
+              variant="outline"
+              label={<Trans>Resume</Trans>}
+              onClick={() => void agent?.resume()}
+            />
+            <ActionBtn
+              variant="outline"
+              label={<Trans>Stop</Trans>}
+              onClick={() => void agent?.abort()}
+            />
           </div>
         )}
         <div className="min-h-0 flex-1">
@@ -408,24 +360,21 @@ export function PiChat({
                 scrollResetKey={session.id}
                 renderKey={renderKey}
                 highlightedEntryId={entryAnchor ?? undefined}
-                highlightSyncKey={snapshot.messages}
-                isStreaming={snapshot.isStreaming}
+                highlightSyncKey={s.messages}
+                isStreaming={s.isStreaming}
                 empty={emptyHome}
                 onAtBottomChange={setAtBottom}
                 onLoadEarlier={
-                  snapshot.olderCursor
-                    ? () =>
-                        agent
-                          .loadOlder()
-                          .catch((e) => showError(i18n._("Unable to load history"), e))
+                  s.olderCursor
+                    ? catchLoad(() => agent.loadOlder(), i18n._("Unable to load history"))
                     : undefined
                 }
                 onLoadLatest={
-                  snapshot.olderCursor || snapshot.loadedEarlier || snapshot.historyOnly
-                    ? () =>
-                        agent
-                          .refreshConnection()
-                          .catch((e) => showError(i18n._("Unable to load the latest messages"), e))
+                  s.olderCursor || s.loadedEarlier || s.historyOnly
+                    ? catchLoad(
+                        () => agent.refreshConnection(),
+                        i18n._("Unable to load the latest messages"),
+                      )
                     : undefined
                 }
               >
@@ -435,14 +384,14 @@ export function PiChat({
                     <ChatMessages
                       agentId={agentConfig.id}
                       sessionId={session.id}
-                      messages={snapshot.messages}
-                      messageEntryIds={snapshot.messageEntryIds}
+                      messages={s.messages}
+                      messageEntryIds={s.messageEntryIds}
                       highlightedEntryId={activeHighlightId}
-                      streamingMessage={snapshot.streamingMessage}
-                      pendingToolCalls={snapshot.pendingToolCalls}
-                      nestedTools={snapshot.nestedTools}
-                      isStreaming={snapshot.isStreaming}
-                      collapseRunDetails={collapseRunDetails}
+                      streamingMessage={s.streamingMessage}
+                      pendingToolCalls={s.pendingToolCalls}
+                      nestedTools={s.nestedTools}
+                      isStreaming={s.isStreaming}
+                      collapseRunDetails={props.collapseRunDetails}
                       renderCompletedSecret={(id) => {
                         const r = respondedSecrets.get(id);
                         return r ? requestCards([r]) : null;
@@ -457,12 +406,12 @@ export function PiChat({
                 )}
               </AutoScrollTranscript>
               <AgentRequestArea>
-                {requestsAtComposer.length || browserRequest ? (
+                {(composerCards || props.browserRequest) && (
                   <>
-                    {requestCards(requestsAtComposer)}
-                    {browserRequest}
+                    {composerCards}
+                    {props.browserRequest}
                   </>
-                ) : null}
+                )}
               </AgentRequestArea>
               {!readOnly && (
                 <div
@@ -480,25 +429,9 @@ export function PiChat({
                   >
                     <ComposeQueue
                       items={queuedItems}
-                      canSteer={snapshot.isStreaming}
-                      onPromote={(id) =>
-                        runQueuedOp(
-                          () => api.promoteQueuedSessionInput(session.id, id),
-                          i18n._("Unable to steer with queued message"),
-                        )
-                      }
-                      onMove={(id, dir) =>
-                        runQueuedOp(
-                          () => api.moveQueuedSessionInput(session.id, id, dir),
-                          i18n._("Unable to reorder queued message"),
-                        )
-                      }
-                      onCancel={(id) =>
-                        runQueuedOp(
-                          () => api.cancelQueuedSessionInput(session.id, id),
-                          i18n._("Unable to cancel queued message"),
-                        )
-                      }
+                      canSteer={s.isStreaming}
+                      sessionId={session.id}
+                      onDone={session.home ? homeStatus.refresh : undefined}
                     />
                     <ChatInput
                       draftKey={draftStorageKey(activeUserId, "session", session.id)}
@@ -506,10 +439,8 @@ export function PiChat({
                       sessionId={session.id}
                       canReadFiles={agentConfig.permissions.read}
                       canWriteFiles={agentConfig.permissions.write}
-                      initialReferences={referencesDraftRef.current}
-                      onReferencesChange={(r) => {
-                        referencesDraftRef.current = r;
-                      }}
+                      initialReferences={draftRef.current.refs}
+                      onReferencesChange={(refs) => (draftRef.current.refs = refs)}
                       ref={chatInputRef}
                       autoFocus={emptyHome}
                       textareaClassName={emptyHome ? "min-h-20" : undefined}
@@ -517,20 +448,18 @@ export function PiChat({
                         <AgentCommandPalette
                           agent={agentConfig}
                           onInsert={(t) => {
-                            inputDraftRef.current = t;
+                            draftRef.current.text = t;
                             chatInputRef.current?.insertText(t);
                           }}
                           systemCommands={homeCommands}
                         />
                       }
-                      currentModel={snapshot.model}
-                      thinkingLevel={snapshot.thinkingLevel}
-                      isStreaming={snapshot.isStreaming}
+                      currentModel={s.model}
+                      thinkingLevel={s.thinkingLevel}
+                      isStreaming={s.isStreaming}
                       allowQueueWhileStreaming={!session.issueId}
-                      initialValue={inputDraftRef.current}
-                      onDraftChange={(v) => {
-                        inputDraftRef.current = v;
-                      }}
+                      initialValue={draftRef.current.text}
+                      onDraftChange={(text) => (draftRef.current.text = text)}
                       onThinkingLevelChange={modelSelection.setThinkingLevel}
                       onSend={sendMessage}
                       onAbort={() => void agent.abort()}
@@ -550,148 +479,113 @@ export function PiChat({
       <ModelCommandDialog
         open={modelDialogOpen}
         onOpenChange={setModelDialogOpen}
-        modelRefs={modelRefs}
-        providerConfigs={providerConfigs}
+        modelRefs={props.modelRefs}
+        providerConfigs={props.providerConfigs}
         selectedModelRefId={session.modelRefId}
         onSelect={(next) => {
           setModelDialogOpen(false);
           void modelSelection.selectModel(next);
         }}
       />
-      <MessageEditDialog
-        value={mutations.editingMessage}
-        onChange={mutations.setEditingMessage}
-        onSave={async (edit, submit, removals) =>
-          edit.kind === "assistant"
-            ? mutations.saveAssistantMessage(edit.message, edit.draft)
-            : mutations.saveUserMessage(edit.message, edit.draft, submit, removals)
-        }
-      />
+      <MessageEditDialog mutations={mutations} />
     </WorkspaceFileLinkAgentContext>
   );
 }
 
-function ChatErrorNotice({
-  message,
-  onDismiss,
-  reconnecting = false,
-}: {
-  message: string;
-  onDismiss?: () => void;
-  reconnecting?: boolean;
-}) {
+function ChatErrorNotice(p: { message: string; onDismiss?: () => void; reconnecting?: boolean }) {
   const { i18n } = useLingui();
-  const Icon = reconnecting ? Loader2Icon : AlertCircleIcon;
+  const Icon = p.reconnecting ? Loader2Icon : AlertCircleIcon;
   return (
     <div
       role="alert"
       aria-live="assertive"
-      className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${reconnecting ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive"}`}
+      className={cn(
+        "flex items-start gap-2 border-b px-4 py-2 text-sm",
+        p.reconnecting ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive",
+      )}
     >
-      <Icon className={cn("mt-0.5 size-4 shrink-0", reconnecting && "animate-spin")} />
-      <span className="min-w-0 flex-1 break-words">{message}</span>
-      {!reconnecting && onDismiss && (
+      <Icon className={cn("mt-0.5 size-4 shrink-0", p.reconnecting && "animate-spin")} />
+      <span className="min-w-0 flex-1 break-words">{p.message}</span>
+      {!p.reconnecting && p.onDismiss && (
         <IconBtn
           icon={XIcon}
           size="icon-xs"
           label={i18n._("Dismiss error")}
           className="-mr-1 shrink-0"
-          onClick={onDismiss}
+          onClick={p.onDismiss}
         />
       )}
     </div>
   );
 }
 
-function ComposeQueue({
-  items,
-  canSteer,
-  onPromote,
-  onMove,
-  onCancel,
-}: {
+function ComposeQueue(p: {
   items: readonly QueuedInputItem[];
   canSteer: boolean;
-  onPromote: (id: string) => void;
-  onMove: (id: string, dir: "up" | "down") => void;
-  onCancel: (id: string) => void;
+  sessionId: string;
+  onDone?: () => void;
 }) {
   const { i18n } = useLingui();
-  if (!items.length) return null;
+  if (!p.items.length) return null;
+  const sid = p.sessionId;
+  const q = (op: () => Promise<unknown>, err: string) => () => runOp(op, err, p.onDone);
+  const promote = (id: string) =>
+    q(() => api.promoteQueuedSessionInput(sid, id), i18n._("Unable to steer with queued message"));
+  const move = (id: string, dir: "up" | "down") =>
+    q(() => api.moveQueuedSessionInput(sid, id, dir), i18n._("Unable to reorder queued message"));
+  const cancel = (id: string) =>
+    q(() => api.cancelQueuedSessionInput(sid, id), i18n._("Unable to cancel queued message"));
+  type QueueBtn = [typeof ZapIcon, string, boolean, () => void];
+  const renderBtn = ([icon, label, off, fn]: QueueBtn) => (
+    <IconBtn key={label} icon={icon} size="icon-xs" disabled={off} label={label} onClick={fn} />
+  );
   return (
     <div
       role="region"
       aria-label={i18n._("Queued messages")}
       className="mb-1.5 flex flex-col gap-1"
     >
-      {items.map((item, idx) => {
+      {p.items.map((item, idx) => {
         const preview =
           item.text ||
           [
-            item.imageCount
-              ? i18n._("{count, plural, one {# image} other {# images}}", {
-                  count: item.imageCount,
-                })
-              : "",
-            item.referenceCount
-              ? i18n._("{count, plural, one {# reference} other {# references}}", {
-                  count: item.referenceCount,
-                })
-              : "",
+            item.imageCount &&
+              i18n._("{count, plural, one {# image} other {# images}}", { count: item.imageCount }),
+            item.referenceCount &&
+              i18n._("{count, plural, one {# reference} other {# references}}", {
+                count: item.referenceCount,
+              }),
           ]
             .filter(Boolean)
             .join(" · ");
+        const steer = item.mode === "steer";
+        const Icon = steer ? ZapIcon : CornerDownRightIcon;
+        const multi = p.items.length > 1;
+        const buttons = [
+          !steer && p.canSteer && [ZapIcon, i18n._("Steer now"), false, promote(item.id)],
+          multi && [ArrowUpIcon, i18n._("Move up"), idx === 0, move(item.id, "up")],
+          multi && [
+            ArrowDownIcon,
+            i18n._("Move down"),
+            idx === p.items.length - 1,
+            move(item.id, "down"),
+          ],
+          [XIcon, i18n._("Cancel queued message"), false, cancel(item.id)],
+        ].filter(Boolean) as QueueBtn[];
         return (
           <div
             key={item.id}
             className={cn(
               "flex min-w-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card/80 px-2.5 py-1 text-xs",
-              item.mode === "steer" && "border-primary/40 bg-primary/5",
+              steer && "border-primary/40 bg-primary/5",
             )}
           >
-            {item.mode === "steer" ? (
-              <ZapIcon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            ) : (
-              <CornerDownRightIcon
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-            )}
+            <Icon
+              className={cn("size-3.5 shrink-0", steer ? "text-primary" : "text-muted-foreground")}
+              aria-hidden="true"
+            />
             <span className="min-w-0 flex-1 truncate text-foreground">{preview}</span>
-            <div className="flex shrink-0 items-center gap-0.5">
-              {item.mode === "followUp" && canSteer && (
-                <IconBtn
-                  icon={ZapIcon}
-                  size="icon-xs"
-                  label={i18n._("Steer now")}
-                  onClick={() => onPromote(item.id)}
-                />
-              )}
-              {items.length > 1 && (
-                <IconBtn
-                  icon={ArrowUpIcon}
-                  size="icon-xs"
-                  disabled={idx === 0}
-                  label={i18n._("Move up")}
-                  onClick={() => onMove(item.id, "up")}
-                />
-              )}
-              {items.length > 1 && (
-                <IconBtn
-                  icon={ArrowDownIcon}
-                  size="icon-xs"
-                  disabled={idx === items.length - 1}
-                  label={i18n._("Move down")}
-                  onClick={() => onMove(item.id, "down")}
-                />
-              )}
-              <IconBtn
-                icon={XIcon}
-                size="icon-xs"
-                label={i18n._("Cancel queued message")}
-                onClick={() => onCancel(item.id)}
-              />
-            </div>
+            <div className="flex shrink-0 items-center gap-0.5">{buttons.map(renderBtn)}</div>
           </div>
         );
       })}
@@ -699,63 +593,51 @@ function ComposeQueue({
   );
 }
 
-function MessageEditDialog({
-  value,
-  onChange,
-  onSave,
-}: {
-  value: MessageEditState | null;
-  onChange: (v: MessageEditState | null) => void;
-  onSave: (
-    v: MessageEditState,
-    submit: boolean,
-    removals: UserMessageEditOptions,
-  ) => Promise<boolean>;
-}) {
+function MessageEditDialog({ mutations }: { mutations: ReturnType<typeof useMessageMutations> }) {
   const { i18n } = useLingui();
+  const { editingMessage: value, setEditingMessage: setValue } = mutations;
+  const isAssistant = value?.kind === "assistant";
   const images = value ? value.images.filter((i) => !value.removedKeys.has(i.key)) : [];
-  const canCommit = Boolean(
-    value && (value.draft.trim() || (value.kind === "user" && images.length > 0)),
-  );
+  const canCommit = Boolean(value && (value.draft.trim() || (!isAssistant && images.length > 0)));
   const save = async (submit: boolean) => {
     if (!value) return;
     const removedImageIndexes = value.images
       .filter((i) => value.removedKeys.has(i.key))
       .map((i) => i.removal.index);
-    if (await onSave(value, submit, { removedImageIndexes })) onChange(null);
+    const ok = isAssistant
+      ? await mutations.saveAssistantMessage(value.message, value.draft)
+      : await mutations.saveUserMessage(value.message, value.draft, submit, {
+          removedImageIndexes,
+        });
+    if (ok) setValue(null);
   };
+  const desc = isAssistant
+    ? i18n._(
+        "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn.",
+      )
+    : i18n._("Save updates the message only. Submit saves it and reruns from this point.");
   return (
-    <Dialog open={value !== null} onOpenChange={(o) => !o && onChange(null)}>
+    <Dialog open={value !== null} onOpenChange={(o) => !o && setValue(null)}>
       <DialogContent className={fullscreenDialogContentClass("sm:max-w-4xl")}>
         <DialogHeader className="shrink-0 pr-8 text-left">
           <DialogTitle className="text-base sm:text-lg">
-            {value?.kind === "assistant"
-              ? i18n._("Edit assistant message")
-              : i18n._("Edit message")}
+            {isAssistant ? i18n._("Edit assistant message") : i18n._("Edit message")}
           </DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm">
-            {value?.kind === "assistant"
-              ? i18n._(
-                  "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn.",
-                )
-              : i18n._(
-                  "Save updates the message only. Submit saves it and reruns from this point.",
-                )}
-          </DialogDescription>
+          <DialogDescription className="text-xs sm:text-sm">{desc}</DialogDescription>
         </DialogHeader>
         <Textarea
           autoFocus
           className="min-h-0 flex-1 resize-none overflow-y-auto text-base sm:max-h-[60vh] sm:min-h-36 sm:flex-none sm:resize-y"
           value={value?.draft ?? ""}
-          onChange={(e) => value && onChange({ ...value, draft: e.target.value })}
+          onChange={(e) => value && setValue({ ...value, draft: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canCommit) {
               e.preventDefault();
-              void save(value?.kind === "user");
+              void save(!isAssistant);
             }
           }}
         />
-        {value?.kind === "user" && images.length > 0 && (
+        {!isAssistant && images.length > 0 && value && (
           <div className="flex shrink-0 flex-wrap gap-2">
             {images.map((img) => (
               <div key={img.key} className="relative">
@@ -771,7 +653,7 @@ function MessageEditDialog({
                   className="absolute -right-2 -top-2 rounded-full border shadow-xs"
                   label={i18n._("Remove {label}", { label: img.label })}
                   onClick={() =>
-                    onChange({ ...value, removedKeys: new Set(value.removedKeys).add(img.key) })
+                    setValue({ ...value, removedKeys: new Set(value.removedKeys).add(img.key) })
                   }
                 />
               </div>
@@ -779,17 +661,17 @@ function MessageEditDialog({
           </div>
         )}
         <DialogFooter className="shrink-0">
-          <Button variant="outline" onClick={() => onChange(null)}>
+          <Button variant="outline" onClick={() => setValue(null)}>
             <Trans>Cancel</Trans>
           </Button>
           <Button
-            variant={value?.kind === "assistant" ? undefined : "outline"}
+            variant={isAssistant ? undefined : "outline"}
             disabled={!canCommit}
             onClick={() => void save(false)}
           >
             <Trans>Save</Trans>
           </Button>
-          {value?.kind !== "assistant" && (
+          {!isAssistant && (
             <Button disabled={!canCommit} onClick={() => void save(true)}>
               <Trans>Submit</Trans>
             </Button>

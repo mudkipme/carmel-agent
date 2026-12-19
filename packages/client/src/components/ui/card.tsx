@@ -1,75 +1,24 @@
 import * as React from "react";
-
 import { cn } from "@/lib/utils";
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card"
-      className={cn(
-        "flex flex-col gap-4 rounded-lg border bg-card py-4 text-card-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+const slot = (name: string, base: string) =>
+  function CardPart({ className, ...props }: React.ComponentProps<"div">) {
+    return <div data-slot={name} className={cn(base, className)} {...props} />;
+  };
 
-function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-header"
-      className={cn(
-        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-4 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-4",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-title"
-      className={cn("text-sm leading-snug font-semibold", className)}
-      {...props}
-    />
-  );
-}
-
-function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-action"
-      className={cn("col-start-2 row-span-2 row-start-1 self-start justify-self-end", className)}
-      {...props}
-    />
-  );
-}
-
-function CardContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-content" className={cn("px-4", className)} {...props} />;
-}
-
-function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn("flex items-center px-4 [.border-t]:pt-4", className)}
-      {...props}
-    />
-  );
-}
-
-export { Card, CardHeader, CardFooter, CardTitle, CardAction, CardDescription, CardContent };
+export const Card = slot(
+  "card",
+  "flex flex-col gap-4 rounded-lg border bg-card py-4 text-card-foreground",
+);
+export const CardHeader = slot(
+  "card-header",
+  "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-4 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-4",
+);
+export const CardTitle = slot("card-title", "text-sm leading-snug font-semibold");
+export const CardDescription = slot("card-description", "text-sm text-muted-foreground");
+export const CardAction = slot(
+  "card-action",
+  "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
+);
+export const CardContent = slot("card-content", "px-4");
+export const CardFooter = slot("card-footer", "flex items-center px-4 [.border-t]:pt-4");

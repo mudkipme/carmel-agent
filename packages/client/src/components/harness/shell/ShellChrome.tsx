@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -53,11 +54,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { useElementWidth } from "@/hooks/use-ui-helpers";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { useAsyncAction, useElementWidth } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";
-import type { ContentView } from "@/lib/shell-route";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_WORKSPACE_RATIO,
@@ -78,27 +78,86 @@ import { AgentAvatar } from "./AgentAvatar";
 import { SessionList } from "./SessionList";
 import { MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, useHarnessShell } from "./shell-context";
 
-const WORKSPACE_LABELS: Record<WorkspaceView, string> = {
-  files: /*i18n*/ "Files",
-  changes: /*i18n*/ "Changes",
-  terminal: /*i18n*/ "Terminal",
-  browser: /*i18n*/ "Browser",
+type IconComp = typeof FolderIcon;
+
+const WORKSPACE_META: Record<WorkspaceView, readonly [string, IconComp, string, string]> = {
+  files: [/*i18n*/ "Files", FolderIcon, /*i18n*/ "Browse files", /*i18n*/ "Close files"],
+  changes: [
+    /*i18n*/ "Changes",
+    GitCompareIcon,
+    /*i18n*/ "Uncommitted changes",
+    /*i18n*/ "Close changes",
+  ],
+  terminal: [
+    /*i18n*/ "Terminal",
+    SquareTerminalIcon,
+    /*i18n*/ "Open terminal",
+    /*i18n*/ "Close terminal",
+  ],
+  browser: [/*i18n*/ "Browser", GlobeIcon, /*i18n*/ "Open browser", /*i18n*/ "Close browser"],
 };
+
+const SUB_NAV = [
+  ["home", /*i18n*/ "Home", HomeIcon],
+  ["sessions", /*i18n*/ "Sessions", MessagesSquareIcon],
+  ["tasks", /*i18n*/ "Tasks", ListTodoIcon],
+  ["schedules", /*i18n*/ "Schedules", CalendarClockIcon],
+  ["knowledge", /*i18n*/ "Knowledge", BookOpenIcon],
+] as const;
+
+function onResizeKey(
+  e: ReactKeyboardEvent,
+  value: number,
+  min: number,
+  max: number,
+  delta: number,
+  apply: (next: number) => void,
+) {
+  const next = { ArrowLeft: value - delta, ArrowRight: value + delta, Home: min, End: max }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  apply(Math.max(min, Math.min(max, next)));
+}
+
+function highlightMatch(text: string, query: string) {
+  const start = text.toLowerCase().indexOf(query.toLowerCase());
+  if (start < 0) return text;
+  const end = start + query.length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className="bg-transparent font-semibold text-inherit">{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+function NavControls({ collapse, className }: { collapse?: boolean; className?: string }) {
+  const { i18n } = useLingui();
+  const { sidebar, openSearch } = useHarnessShell();
+  return (
+    <div className={cn("flex shrink-0 items-center gap-1", className)}>
+      <IconBtn
+        icon={collapse ? PanelLeftCloseIcon : PanelLeftIcon}
+        label={collapse ? i18n._("Collapse sidebar") : i18n._("Show sidebar")}
+        onClick={() => sidebar.setSidebarOpen((o) => (collapse ? false : !o))}
+      />
+      <IconBtn
+        icon={SearchIcon}
+        label={i18n._("Search")}
+        aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
+        onClick={openSearch}
+      />
+    </div>
+  );
+}
 
 export function HarnessSidebar() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
-  const {
-    activeUser,
-    activeAgent,
-    activeSession,
-    view: contentView,
-    homeView: routeHomeView,
-    visibleAgents,
-    sidebar,
-    openSearch,
-  } = useHarnessShell();
-  const homeView = Boolean(routeHomeView || activeSession?.home);
+  const shell = useHarnessShell();
+  const { activeUser, activeAgent, activeSession, view, visibleAgents, sidebar } = shell;
+  const homeView = Boolean(shell.homeView || activeSession?.home);
   const createAgent = useHarnessStore((s) => s.createAgent);
   const modelRefs = useHarnessStore((s) => s.modelRefs);
   const activeUserId = useHarnessStore((s) => s.activeUserId);
@@ -114,6 +173,12 @@ export function HarnessSidebar() {
     load: (signal) => api.knowledgeSettings(activeAgent!.id, signal),
     topics: ["knowledge", "workspace"],
   });
+  const activeSubNav = view === "chat" ? (homeView ? "home" : "sessions") : view;
+  const subItems = SUB_NAV.filter(
+    ([path]) =>
+      path !== "knowledge" || Boolean(activeAgent?.permissions.read && knowledge.data?.enabled),
+  );
+  const attentionLabel = i18n._("Needs your attention");
 
   return (
     <aside
@@ -137,19 +202,7 @@ export function HarnessSidebar() {
             className="size-7 rounded-lg"
             draggable={false}
           />
-          <div className="ml-auto flex items-center gap-1">
-            <IconBtn
-              icon={PanelLeftCloseIcon}
-              label={i18n._("Collapse sidebar")}
-              onClick={() => sidebar.setSidebarOpen(false)}
-            />
-            <IconBtn
-              icon={SearchIcon}
-              label={i18n._("Search")}
-              aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
-              onClick={openSearch}
-            />
-          </div>
+          <NavControls collapse className="ml-auto" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
           <nav
@@ -159,42 +212,6 @@ export function HarnessSidebar() {
             {visibleAgents.map((agent) => {
               const selected = agent.id === activeAgent?.id;
               const home = homes.data?.find((item) => item.agentId === agent.id);
-              const subNav = [
-                {
-                  label: i18n._("Home"),
-                  path: "home",
-                  icon: HomeIcon,
-                  active: contentView === "chat" && homeView,
-                },
-                {
-                  label: i18n._("Sessions"),
-                  path: "sessions",
-                  icon: MessagesSquareIcon,
-                  active: contentView === "sessions" || (contentView === "chat" && !homeView),
-                },
-                {
-                  label: i18n._("Tasks"),
-                  path: "tasks",
-                  icon: ListTodoIcon,
-                  active: contentView === "tasks",
-                },
-                {
-                  label: i18n._("Schedules"),
-                  path: "schedules",
-                  icon: CalendarClockIcon,
-                  active: contentView === "schedules",
-                },
-                ...(agent.permissions.read && knowledge.data?.enabled
-                  ? [
-                      {
-                        label: i18n._("Knowledge"),
-                        path: "knowledge",
-                        icon: BookOpenIcon,
-                        active: contentView === "knowledge",
-                      },
-                    ]
-                  : []),
-              ];
               return (
                 <div key={agent.id} className="flex flex-col gap-1">
                   <Button
@@ -208,10 +225,10 @@ export function HarnessSidebar() {
                       {home?.needsAttention && (
                         <CircleAlertIcon
                           role="img"
-                          aria-label={i18n._("Needs your attention")}
+                          aria-label={attentionLabel}
                           className="size-4 shrink-0 text-[var(--color-orange)]"
                         >
-                          <title>{i18n._("Needs your attention")}</title>
+                          <title>{attentionLabel}</title>
                         </CircleAlertIcon>
                       )}
                       {home?.working && (
@@ -232,23 +249,26 @@ export function HarnessSidebar() {
                       aria-label={i18n._("Agent work")}
                       className="ml-4 flex flex-col gap-1 border-l pb-2 pl-2"
                     >
-                      {subNav.map(({ label, path, icon: Icon, active }) => (
-                        <Button
-                          key={path}
-                          asChild
-                          variant={active ? "secondary" : "ghost"}
-                          className="justify-start"
-                        >
-                          <Link
-                            to={`/agents/${agent.id}/${path}`}
-                            aria-current={active ? "page" : undefined}
-                            onClick={sidebar.closeSidebarOnMobile}
+                      {subItems.map(([path, label, Icon]) => {
+                        const active = activeSubNav === path;
+                        return (
+                          <Button
+                            key={path}
+                            asChild
+                            variant={active ? "secondary" : "ghost"}
+                            className="justify-start"
                           >
-                            <Icon data-icon="inline-start" />
-                            {label}
-                          </Link>
-                        </Button>
-                      ))}
+                            <Link
+                              to={`/agents/${agent.id}/${path}`}
+                              aria-current={active ? "page" : undefined}
+                              onClick={sidebar.closeSidebarOnMobile}
+                            >
+                              <Icon data-icon="inline-start" />
+                              {i18n._(label)}
+                            </Link>
+                          </Button>
+                        );
+                      })}
                     </nav>
                   )}
                 </div>
@@ -302,19 +322,16 @@ export function HarnessSidebar() {
         )}
         onPointerDown={sidebar.startSidebarResize}
         onDoubleClick={sidebar.onResetWidth}
-        onKeyDown={(e) => {
-          const delta = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-          const edge =
-            e.key === "Home" ? MIN_SIDEBAR_WIDTH : e.key === "End" ? MAX_SIDEBAR_WIDTH : undefined;
-          if (!delta && edge === undefined) return;
-          e.preventDefault();
-          sidebar.onResizeWidth(
-            Math.max(
-              MIN_SIDEBAR_WIDTH,
-              Math.min(MAX_SIDEBAR_WIDTH, edge ?? sidebar.sidebarWidth + delta),
-            ),
-          );
-        }}
+        onKeyDown={(e) =>
+          onResizeKey(
+            e,
+            sidebar.sidebarWidth,
+            MIN_SIDEBAR_WIDTH,
+            MAX_SIDEBAR_WIDTH,
+            16,
+            sidebar.onResizeWidth,
+          )
+        }
       />
     </aside>
   );
@@ -324,55 +341,19 @@ export function HarnessHeader() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    view,
-    homeView,
-    activeUser,
-    activeAgent,
-    activeSession,
-    issueTitle,
-    hasTaskHeader,
-    setTaskHeaderTarget,
-    setHeaderActionsTarget,
-    companionVisible,
-    visibleSessions,
-    runningSessionIds,
-    runOverrides,
-    canOpenTerminal,
-    browserOpen,
-    browserNeedsHelp,
-    sidebar,
-    openSearch,
-    showContentView,
-  } = useHarnessShell();
-
+  const shell = useHarnessShell();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const { view, homeView, activeUser, activeAgent, activeSession, companionVisible, sidebar } =
+    shell;
   const navBtns = (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-1",
-        hasTaskHeader && "mt-3",
-        sidebar.sidebarOpen && "hidden",
-      )}
-    >
-      <IconBtn
-        icon={PanelLeftIcon}
-        label={i18n._("Show sidebar")}
-        onClick={() => sidebar.setSidebarOpen((o) => !o)}
-      />
-      <IconBtn
-        icon={SearchIcon}
-        label={i18n._("Search")}
-        aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
-        onClick={openSearch}
-      />
-    </div>
+    <NavControls className={cn(shell.hasTaskHeader && "mt-3", sidebar.sidebarOpen && "hidden")} />
   );
 
-  if (hasTaskHeader) {
+  if (shell.hasTaskHeader) {
     return (
       <header className="flex shrink-0 items-start gap-2 border-b bg-background px-2 pt-[var(--safe-top)] sm:px-5">
         {navBtns}
-        <div ref={setTaskHeaderTarget} className="min-w-0 flex-1" />
+        <div ref={shell.setTaskHeaderTarget} className="min-w-0 flex-1" />
       </header>
     );
   }
@@ -380,74 +361,78 @@ export function HarnessHeader() {
   const sessionTitle = activeSession?.home
     ? i18n._("Home")
     : (activeSession?.title ?? i18n._("New session"));
-  const viewTitles: Partial<Record<ContentView, string>> = {
-    sessions: i18n._("Sessions"),
-    knowledge: i18n._("Knowledge"),
-    schedules: i18n._("Schedules"),
-    files: i18n._("Files"),
-    changes: i18n._("Changes"),
-    browser: i18n._("Browser"),
-    terminal: i18n._("Terminal"),
-    tasks: issueTitle ?? i18n._("Tasks"),
-  };
+  const staticTitle =
+    view in WORKSPACE_META
+      ? WORKSPACE_META[view as WorkspaceView][0]
+      : SUB_NAV.find(([p]) => p === view)?.[1];
   const title = companionVisible
     ? sessionTitle
-    : (viewTitles[view] ?? (homeView ? i18n._("Home") : sessionTitle));
-  const toggles = [
-    {
-      target: "files" as const,
-      visible: Boolean(activeAgent),
-      active: view === "files",
-      icon: FolderIcon,
-      label: view === "files" ? i18n._("Close files") : i18n._("Browse files"),
-      badge: false,
-    },
-    {
-      target: "changes" as const,
-      visible: Boolean(activeAgent?.permissions.read),
-      active: view === "changes",
-      icon: GitCompareIcon,
-      label: view === "changes" ? i18n._("Close changes") : i18n._("Uncommitted changes"),
-      badge: false,
-    },
-    {
-      target: "terminal" as const,
-      visible: canOpenTerminal,
-      active: view === "terminal",
-      icon: SquareTerminalIcon,
-      label: view === "terminal" ? i18n._("Close terminal") : i18n._("Open terminal"),
-      badge: false,
-    },
-    {
-      target: "browser" as const,
-      visible: Boolean(activeAgent?.permissions.bash),
-      active: browserOpen,
-      icon: GlobeIcon,
-      label: browserOpen ? i18n._("Close browser") : i18n._("Open browser"),
-      badge: browserNeedsHelp,
-    },
+    : view === "tasks"
+      ? (shell.issueTitle ?? i18n._("Tasks"))
+      : staticTitle
+        ? i18n._(staticTitle)
+        : homeView
+          ? i18n._("Home")
+          : sessionTitle;
+  const toggles: Array<[WorkspaceView, boolean, boolean, boolean?]> = [
+    ["files", Boolean(activeAgent), view === "files"],
+    ["changes", Boolean(activeAgent?.permissions.read), view === "changes"],
+    ["terminal", shell.canOpenTerminal, view === "terminal"],
+    ["browser", Boolean(activeAgent?.permissions.bash), shell.browserOpen, shell.browserNeedsHelp],
   ];
+  const selectConversation = (sel: SessionMetadata | "home" | "new") => {
+    const cur = `${location.pathname}${location.search}`;
+    if (sel === "home" && activeAgent) {
+      void api
+        .ensureHome(activeAgent.id)
+        .then(({ home }) => navigate(workspaceChatPath(cur, home.sessionId)))
+        .catch((e) => showError(i18n._("Unable to open Home"), e));
+    } else if (sel !== "home") {
+      navigate(workspaceChatPath(cur, sel === "new" ? undefined : sel.id));
+    }
+    setSwitcherOpen(false);
+  };
 
   return (
     <header className="flex h-[calc(var(--header-height)+var(--safe-top))] shrink-0 items-center justify-between gap-2 border-b bg-background px-2 pt-[var(--safe-top)] max-[360px]:h-auto max-[360px]:min-h-[calc(var(--header-height)+var(--safe-top))] max-[360px]:flex-wrap max-[360px]:pt-[calc(0.25rem+var(--safe-top))] max-[360px]:pb-1 sm:gap-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2">
         {navBtns}
         {companionVisible && activeAgent && (
-          <ConversationSwitcher
-            sessions={visibleSessions}
-            activeSessionId={activeSession?.id}
-            runningSessionIds={runningSessionIds}
-            runOverrides={runOverrides}
-            onSelect={(sel) => {
-              const cur = `${location.pathname}${location.search}`;
-              if (sel === "home") {
-                void api
-                  .ensureHome(activeAgent.id)
-                  .then(({ home }) => navigate(workspaceChatPath(cur, home.sessionId)))
-                  .catch((e) => showError(i18n._("Unable to open Home"), e));
-              } else navigate(workspaceChatPath(cur, sel === "new" ? undefined : sel.id));
-            }}
-          />
+          <Dialog open={switcherOpen} onOpenChange={setSwitcherOpen}>
+            <DialogTrigger asChild>
+              <IconBtn icon={MessagesSquareIcon} label={i18n._("Switch conversation")} />
+            </DialogTrigger>
+            <DialogContent className="flex max-h-[80dvh] flex-col" aria-describedby={undefined}>
+              <DialogHeader>
+                <DialogTitle>
+                  <Trans>Switch conversation</Trans>
+                </DialogTitle>
+              </DialogHeader>
+              <div className="flex shrink-0 gap-2">
+                <ActionBtn
+                  size="default"
+                  variant="outline"
+                  icon={HomeIcon}
+                  label={<Trans>Home</Trans>}
+                  onClick={() => selectConversation("home")}
+                />
+                <ActionBtn
+                  size="default"
+                  variant="outline"
+                  icon={MessageSquarePlusIcon}
+                  label={<Trans>New session</Trans>}
+                  onClick={() => selectConversation("new")}
+                />
+              </div>
+              <SessionList
+                sessions={shell.visibleSessions}
+                activeSessionId={activeSession?.id}
+                runningSessionIds={shell.runningSessionIds}
+                runOverrides={shell.runOverrides}
+                onSelectSession={selectConversation}
+              />
+            </DialogContent>
+          </Dialog>
         )}
         <div className="min-w-0">
           <h2 className="truncate text-sm font-medium">{title}</h2>
@@ -471,20 +456,21 @@ export function HarnessHeader() {
       </div>
       <div className="flex shrink-0 items-center gap-0 max-[360px]:ml-auto sm:gap-2">
         <div
-          ref={setHeaderActionsTarget}
+          ref={shell.setHeaderActionsTarget}
           className="hidden items-center gap-1 border-r pr-2 md:flex md:empty:hidden"
         />
-        {toggles
-          .filter((t) => t.visible)
-          .map(({ target, active, icon, label, badge }) => (
+        {toggles.map(([target, visible, active, badge]) => {
+          if (!visible) return null;
+          const [, icon, openLabel, closeLabel] = WORKSPACE_META[target];
+          return (
             <IconBtn
               key={target}
               icon={icon}
               variant={active ? "secondary" : "ghost"}
               className={badge ? "relative" : undefined}
-              label={label}
+              label={i18n._(active ? closeLabel : openLabel)}
               aria-pressed={active}
-              onClick={() => showContentView(active ? "chat" : target)}
+              onClick={() => shell.showContentView(active ? "chat" : target)}
             >
               {badge && (
                 <Badge variant="secondary" className="absolute top-0 right-0">
@@ -492,7 +478,8 @@ export function HarnessHeader() {
                 </Badge>
               )}
             </IconBtn>
-          ))}
+          );
+        })}
         {activeAgent && (
           <IconBtn
             icon={SettingsIcon}
@@ -509,72 +496,7 @@ export function HarnessHeader() {
   );
 }
 
-function ConversationSwitcher({
-  sessions,
-  activeSessionId,
-  runningSessionIds,
-  runOverrides,
-  onSelect,
-}: {
-  sessions: SessionMetadata[];
-  activeSessionId?: string;
-  runningSessionIds: Set<string>;
-  runOverrides: Record<string, boolean>;
-  onSelect: (session: SessionMetadata | "home" | "new") => void;
-}) {
-  const { i18n } = useLingui();
-  const [open, setOpen] = useState(false);
-  const select = (s: SessionMetadata | "home" | "new") => {
-    onSelect(s);
-    setOpen(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <IconBtn icon={MessagesSquareIcon} label={i18n._("Switch conversation")} />
-      </DialogTrigger>
-      <DialogContent className="flex max-h-[80dvh] flex-col" aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>
-            <Trans>Switch conversation</Trans>
-          </DialogTitle>
-        </DialogHeader>
-        <div className="flex shrink-0 gap-2">
-          <ActionBtn
-            size="default"
-            variant="outline"
-            icon={HomeIcon}
-            label={<Trans>Home</Trans>}
-            onClick={() => select("home")}
-          />
-          <ActionBtn
-            size="default"
-            variant="outline"
-            icon={MessageSquarePlusIcon}
-            label={<Trans>New session</Trans>}
-            onClick={() => select("new")}
-          />
-        </div>
-        <SessionList
-          sessions={sessions}
-          activeSessionId={activeSessionId}
-          runningSessionIds={runningSessionIds}
-          runOverrides={runOverrides}
-          onSelectSession={select}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function WorkspaceLayout({
-  view,
-  primary,
-  children,
-  onClose,
-  legacyMode,
-  onSplitChange,
-}: {
+export function WorkspaceLayout(props: {
   view?: WorkspaceView;
   primary: ReactNode;
   children: ReactNode;
@@ -582,6 +504,7 @@ export function WorkspaceLayout({
   legacyMode?: WorkspaceMode;
   onSplitChange: (split: boolean) => void;
 }) {
+  const { view, primary, children, onClose, legacyMode, onSplitChange } = props;
   const { i18n } = useLingui();
   const [host, available] = useElementWidth<HTMLDivElement>();
   const [mode, setMode] = useState<WorkspaceMode>(() =>
@@ -592,39 +515,51 @@ export function WorkspaceLayout({
     return stored > 0 && stored < 1 ? stored : DEFAULT_WORKSPACE_RATIO;
   });
   const ratioRef = useRef(ratio);
-  const drag = useRef<{ startX: number; width: number; cursor: string; userSelect: string }>(null);
+  const drag = useRef<{ startX: number; width: number }>(null);
   const [resizing, setResizing] = useState(false);
   const canSplit = available >= MIN_SPLIT_WIDTH;
   const split = Boolean(view && canSplit && mode === "split");
   const width = workspaceWidth(available, ratio);
+  const maxWidth = Math.max(MIN_PANE_WIDTH, available - MIN_PANE_WIDTH - 1);
 
-  useEffect(() => onSplitChange(split), [onSplitChange, split]);
-  useEffect(() => {
-    if (!legacyMode) return;
-    setMode(legacyMode);
-    writeWorkspacePreference(WORKSPACE_MODE_KEY, legacyMode);
-  }, [legacyMode]);
-
-  const finishResize = useCallback(() => {
-    if (!drag.current) return;
-    document.body.style.cursor = drag.current.cursor;
-    document.body.style.userSelect = drag.current.userSelect;
-    drag.current = null;
-    setResizing(false);
-    writeWorkspacePreference(WORKSPACE_RATIO_KEY, String(ratioRef.current));
+  const chooseMode = useCallback((next: WorkspaceMode) => {
+    setMode(next);
+    writeWorkspacePreference(WORKSPACE_MODE_KEY, next);
   }, []);
-  useEffect(() => finishResize, [finishResize]);
-  useEffect(() => {
-    if (!split) finishResize();
-  }, [finishResize, split]);
-
   const chooseRatio = (next: number, persist = true) => {
     ratioRef.current = next;
     setRatio(next);
     if (persist) writeWorkspacePreference(WORKSPACE_RATIO_KEY, String(next));
   };
+  const resizeTo = (px: number, persist = true) =>
+    chooseRatio(workspaceWidth(available, px / available) / available, persist);
+  const finishResize = useCallback(() => {
+    if (!drag.current) return;
+    drag.current = null;
+    setResizing(false);
+    writeWorkspacePreference(WORKSPACE_RATIO_KEY, String(ratioRef.current));
+  }, []);
 
-  const viewLabel = view ? i18n._(WORKSPACE_LABELS[view]) : i18n._("Workspace");
+  useEffect(() => onSplitChange(split), [onSplitChange, split]);
+  useEffect(() => {
+    if (legacyMode) chooseMode(legacyMode);
+  }, [chooseMode, legacyMode]);
+  useEffect(() => {
+    if (!split) finishResize();
+    return finishResize;
+  }, [finishResize, split]);
+  useEffect(() => {
+    if (!resizing) return;
+    const { cursor, userSelect } = document.body.style;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    return () => {
+      document.body.style.cursor = cursor;
+      document.body.style.userSelect = userSelect;
+    };
+  }, [resizing]);
+
+  const viewLabel = view ? i18n._(WORKSPACE_META[view][0]) : i18n._("Workspace");
 
   return (
     <div
@@ -647,7 +582,7 @@ export function WorkspaceLayout({
           aria-orientation="vertical"
           aria-controls="workspace-conversation workspace-pane"
           aria-valuemin={MIN_PANE_WIDTH}
-          aria-valuemax={Math.max(MIN_PANE_WIDTH, available - MIN_PANE_WIDTH - 1)}
+          aria-valuemax={maxWidth}
           aria-valuenow={width}
           aria-valuetext={i18n._("{width} pixels", { width })}
           className={cn(
@@ -658,47 +593,22 @@ export function WorkspaceLayout({
             if (e.button !== 0) return;
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = {
-              startX: e.clientX,
-              width,
-              cursor: document.body.style.cursor,
-              userSelect: document.body.style.userSelect,
-            };
-            document.body.style.cursor = "col-resize";
-            document.body.style.userSelect = "none";
+            drag.current = { startX: e.clientX, width };
             setResizing(true);
           }}
           onPointerMove={(e) =>
-            drag.current &&
-            chooseRatio(
-              workspaceWidth(
-                available,
-                (drag.current.width + drag.current.startX - e.clientX) / available,
-              ) / available,
-              false,
-            )
+            drag.current && resizeTo(drag.current.width + drag.current.startX - e.clientX, false)
           }
           onPointerUp={finishResize}
           onPointerCancel={finishResize}
           onLostPointerCapture={finishResize}
           onDoubleClick={() => chooseRatio(DEFAULT_WORKSPACE_RATIO)}
           onKeyDown={(e) => {
-            const step = e.shiftKey ? 50 : 20;
-            const next =
-              e.key === "ArrowLeft"
-                ? width + step
-                : e.key === "ArrowRight"
-                  ? width - step
-                  : e.key === "Home"
-                    ? MIN_PANE_WIDTH
-                    : e.key === "End"
-                      ? available - MIN_PANE_WIDTH - 1
-                      : e.key === "Enter"
-                        ? available * DEFAULT_WORKSPACE_RATIO
-                        : null;
-            if (next === null) return;
-            e.preventDefault();
-            chooseRatio(workspaceWidth(available, next / available) / available);
+            if (e.key === "Enter") {
+              e.preventDefault();
+              return chooseRatio(DEFAULT_WORKSPACE_RATIO);
+            }
+            onResizeKey(e, width, MIN_PANE_WIDTH, maxWidth, e.shiftKey ? -50 : -20, resizeTo);
           }}
         />
       </div>
@@ -720,11 +630,7 @@ export function WorkspaceLayout({
                     : i18n._("Show beside chat")
                 }
                 title={split ? i18n._("Use full main area") : i18n._("Show beside chat")}
-                onClick={() => {
-                  const next = split ? "full" : "split";
-                  setMode(next);
-                  writeWorkspacePreference(WORKSPACE_MODE_KEY, next);
-                }}
+                onClick={() => chooseMode(split ? "full" : "split")}
               />
             )}
             <IconBtn
@@ -741,29 +647,19 @@ export function WorkspaceLayout({
   );
 }
 
-export function GlobalSearch({
-  open,
-  onOpenChange,
-  agents,
-  onNavigate,
-}: {
+export function GlobalSearch(props: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   agents: AgentConfig[];
   onNavigate: () => void;
 }) {
+  const { open, onOpenChange, agents, onNavigate } = props;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        !e.defaultPrevented &&
-        (e.metaKey || e.ctrlKey) &&
-        e.shiftKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "f"
-      ) {
-        e.preventDefault();
-        onOpenChange(!open);
-      }
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== "f") return;
+      e.preventDefault();
+      onOpenChange(!open);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -794,23 +690,27 @@ function SearchResults({ agents, onSelect }: { agents: AgentConfig[]; onSelect: 
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
+  const trimmed = query.trim();
+
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 250);
+    const t = setTimeout(() => setDebounced(trimmed), 250);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [trimmed]);
+
   const search = useRemoteResource({
     key: `session-search:${debounced}`,
     enabled: Boolean(debounced),
     load: (signal) => api.searchSessions(debounced, signal),
   });
-  const loading = Boolean(query.trim()) && (query.trim() !== debounced || search.loading);
-  const results = !loading && query.trim() ? (search.data ?? []) : [];
+  const loading = Boolean(trimmed) && (trimmed !== debounced || search.loading);
+  const results = !loading && trimmed ? (search.data ?? []) : [];
+  const placeholder = i18n._("Search titles and messages");
 
   return (
     <Command shouldFilter={false}>
       <CommandInput
-        aria-label={i18n._("Search titles and messages")}
-        placeholder={i18n._("Search titles and messages")}
+        aria-label={placeholder}
+        placeholder={placeholder}
         value={query}
         maxLength={500}
         onValueChange={setQuery}
@@ -821,7 +721,7 @@ function SearchResults({ agents, onSelect }: { agents: AgentConfig[]; onSelect: 
           <div role="status" className="p-6 text-center text-sm text-muted-foreground">
             <Trans>Searching…</Trans>
           </div>
-        ) : search.error && query.trim() ? (
+        ) : search.error && trimmed ? (
           <div className="p-3">
             <ResourceError
               error={search.error}
@@ -831,48 +731,31 @@ function SearchResults({ agents, onSelect }: { agents: AgentConfig[]; onSelect: 
           </div>
         ) : (
           <>
-            <CommandEmpty>
-              {query.trim() ? i18n._("No sessions found.") : i18n._("Search titles and messages")}
-            </CommandEmpty>
+            <CommandEmpty>{trimmed ? i18n._("No sessions found.") : placeholder}</CommandEmpty>
             {agents.map((agent) => {
               const matches = results.filter((r) => r.agentId === agent.id);
               if (!matches.length) return null;
               return (
                 <CommandGroup key={agent.id} heading={agent.name}>
-                  {matches.map((r) => {
-                    const start = r.excerpt
-                      ? r.excerpt.toLowerCase().indexOf(debounced.toLowerCase())
-                      : -1;
-                    return (
-                      <CommandItem
-                        key={r.link}
-                        value={r.link}
-                        onSelect={() => {
-                          onSelect();
-                          navigate(r.link);
-                        }}
-                      >
-                        <div className="flex min-w-0 flex-col gap-1 py-1">
-                          <span className="truncate">{r.title}</span>
-                          {r.excerpt && (
-                            <span className="whitespace-normal break-words text-xs text-muted-foreground">
-                              {start < 0 ? (
-                                r.excerpt
-                              ) : (
-                                <>
-                                  {r.excerpt.slice(0, start)}
-                                  <mark className="bg-transparent font-semibold text-inherit">
-                                    {r.excerpt.slice(start, start + debounced.length)}
-                                  </mark>
-                                  {r.excerpt.slice(start + debounced.length)}
-                                </>
-                              )}
-                            </span>
-                          )}
-                        </div>
-                      </CommandItem>
-                    );
-                  })}
+                  {matches.map((r) => (
+                    <CommandItem
+                      key={r.link}
+                      value={r.link}
+                      onSelect={() => {
+                        onSelect();
+                        navigate(r.link);
+                      }}
+                    >
+                      <div className="flex min-w-0 flex-col gap-1 py-1">
+                        <span className="truncate">{r.title}</span>
+                        {r.excerpt && (
+                          <span className="whitespace-normal break-words text-xs text-muted-foreground">
+                            {highlightMatch(r.excerpt, debounced)}
+                          </span>
+                        )}
+                      </div>
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               );
             })}
@@ -883,55 +766,46 @@ function SearchResults({ agents, onSelect }: { agents: AgentConfig[]; onSelect: 
   );
 }
 
-export function ImportSessionsDialog({
-  open,
-  activeAgent,
-  modelRefs,
-  onOpenChange,
-  onAfterImport,
-}: {
+export function ImportSessionsDialog(props: {
   open: boolean;
   activeAgent?: AgentConfig;
   modelRefs: ModelRef[];
   onOpenChange: (open: boolean) => void;
   onAfterImport: () => void;
 }) {
+  const { open, activeAgent, modelRefs, onOpenChange, onAfterImport } = props;
   const { i18n } = useLingui();
   const navigate = useNavigate();
   const importOpenWebuiSessions = useHarnessStore((s) => s.importOpenWebuiSessions);
   const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState("");
-  const [importing, setImporting] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const { busy: importing, error, setError, run } = useAsyncAction();
+  const modelLabel =
+    modelRefs.find((m) => m.id === activeAgent?.defaultModelRefId)?.label ?? i18n._("No model");
 
   const reset = () => {
-    setError("");
+    setError(null);
     setFile(null);
-    if (inputRef.current) inputRef.current.value = "";
   };
-  const runImport = async () => {
-    if (!activeAgent || !file) return;
-    setImporting(true);
-    setError("");
-    try {
-      const imported = await importOpenWebuiSessions({
-        agentId: activeAgent.id,
-        modelRefId: activeAgent.defaultModelRefId,
-        thinkingLevel: activeAgent.defaultThinkingLevel ?? "off",
-        source: JSON.parse(await file.text()) as unknown,
-      });
-      if (imported[0]) {
-        navigate(`/agents/${imported[0].agentId}/sessions/${imported[0].id}`);
-        onAfterImport();
+  const runImport = () =>
+    run(async () => {
+      if (!activeAgent || !file) return;
+      try {
+        const imported = await importOpenWebuiSessions({
+          agentId: activeAgent.id,
+          modelRefId: activeAgent.defaultModelRefId,
+          thinkingLevel: activeAgent.defaultThinkingLevel ?? "off",
+          source: JSON.parse(await file.text()) as unknown,
+        });
+        if (imported[0]) {
+          navigate(`/agents/${imported[0].agentId}/sessions/${imported[0].id}`);
+          onAfterImport();
+        }
+        onOpenChange(false);
+        reset();
+      } catch (err) {
+        setError(errorMessage(err, i18n._("Unable to import sessions")));
       }
-      onOpenChange(false);
-      reset();
-    } catch (err) {
-      setError(errorMessage(err, i18n._("Unable to import sessions")));
-    } finally {
-      setImporting(false);
-    }
-  };
+    });
 
   return (
     <Dialog
@@ -952,21 +826,18 @@ export function ImportSessionsDialog({
         </DialogHeader>
         <div className="flex flex-col gap-2">
           <input
-            ref={inputRef}
             type="file"
             accept="application/json,.json"
             disabled={importing}
             onChange={(e) => {
-              setError("");
+              setError(null);
               setFile(e.target.files?.[0] ?? null);
             }}
             className="h-9 rounded-md border bg-background px-3 py-1.5 text-sm file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-medium"
           />
           <p className="text-xs text-muted-foreground">
             <Trans>
-              Target: {activeAgent?.name ?? i18n._("No agent")} ·{" "}
-              {modelRefs.find((model) => model.id === activeAgent?.defaultModelRefId)?.label ??
-                i18n._("No model")}
+              Target: {activeAgent?.name ?? i18n._("No agent")} · {modelLabel}
             </Trans>
           </p>
           {error && <p className="text-sm text-destructive">{error}</p>}
