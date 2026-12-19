@@ -97,13 +97,13 @@ export function pathParams(path: string) {
   return names.length ? z.object(Object.fromEntries(names.map((n) => [n, z.string()]))) : undefined;
 }
 
-export const errors = (...codes: number[]) => Object.fromEntries(codes.map((c) => [c, error]));
-
-export function defineRoute<
+export const defineRoute = <
   const M extends Method,
   const P extends string,
   B extends ZodType | undefined = undefined,
->(spec: { method: M; path: P; id: string; tag: string } & RouteOpts<B>): DefinedRoute<M, P, B> {
+>(
+  spec: { method: M; path: P; id: string; tag?: string } & RouteOpts<B>,
+): DefinedRoute<M, P, B> => {
   const params = spec.params ?? pathParams(spec.path);
   const request: Record<string, unknown> = {};
   if (params) request.params = params;
@@ -124,7 +124,7 @@ export function defineRoute<
     method: spec.method,
     path: spec.path,
     operationId: spec.id,
-    tags: [spec.tag],
+    ...(spec.tag ? { tags: [spec.tag] } : {}),
     ...(spec.summary ? { summary: spec.summary } : {}),
     ...(spec.security ? { security: spec.security } : {}),
     ...(spec.description ? { description: spec.description } : {}),
@@ -134,20 +134,7 @@ export function defineRoute<
     ...(Object.keys(request).length ? { request } : {}),
     responses,
   }) as unknown as DefinedRoute<M, P, B>;
-}
-
-export function forTag(tag: string, defaultErrors: readonly number[] = []) {
-  return <
-    const M extends Method,
-    const P extends string,
-    B extends ZodType | undefined = undefined,
-  >(
-    method: M,
-    path: P,
-    id: string,
-    opts: RouteOpts<B> = {},
-  ) => defineRoute({ method, path, id, tag, errors: defaultErrors, ...opts });
-}
+};
 
 type ColonPath<P extends string> = P extends `${infer A}{${infer K}}${infer B}`
   ? `${A}:${K}${ColonPath<B>}`
@@ -167,7 +154,7 @@ type MountDefaults =
 
 export function mount<E extends Env = { Variables: AuthVariables }>(
   route: OpenAPIHono<E>,
-  tag: string,
+  tag: string | undefined,
   defaults: MountDefaults = [],
 ) {
   const base = Array.isArray(defaults)

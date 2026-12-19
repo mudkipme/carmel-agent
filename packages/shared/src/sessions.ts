@@ -1,12 +1,9 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { ApiSchemas } from "./api.ts";
 import type { AgentThinkingLevel } from "./schemas.ts";
 
-export type SessionFork = {
-  sessionId: string;
-  entryId: string;
-};
+export type SessionFork = { sessionId: string; entryId: string };
 
-/** Everything about a session except its transcript. */
 export type SessionMetadata = {
   id: string;
   title: string;
@@ -19,9 +16,7 @@ export type SessionMetadata = {
   forkedFrom?: SessionFork;
   pinnedAt?: number;
   archivedAt?: number;
-  /** Set on a task run's session, which stays out of the session list. */
   taskId?: string;
-  /** Set on an issue's session, which the issue list shows instead of the session list. */
   issueId?: string;
   collaborationId?: string;
   createdAt: number;
@@ -35,71 +30,50 @@ export type Session = SessionMetadata & {
   observedAt?: number;
 };
 
-export type SessionSearchResult = {
-  sessionId: string;
-  agentId: string;
-  title: string;
-  entryId?: string;
-  excerpt: string;
-  link: string;
+export type SessionSearchResult = ApiSchemas["SessionSearchResult"];
+export type SessionImportResult = { sessions: Session[]; skipped: number };
+
+type NullableMetaKeys =
+  | "forkedFrom"
+  | "pinnedAt"
+  | "archivedAt"
+  | "taskId"
+  | "issueId"
+  | "collaborationId";
+export type SessionMetadataSource = Omit<SessionMetadata, NullableMetaKeys> & {
+  [K in NullableMetaKeys]?: SessionMetadata[K] | null;
 };
 
-export type SessionImportResult = {
-  sessions: Session[];
-  skipped: number;
-};
-
-/**
- * Anything the metadata projection can be built from: a `Session`, another
- * `SessionMetadata`, or a database row (which stores the optional columns as null).
- */
-export type SessionMetadataSource = Omit<
-  SessionMetadata,
-  "forkedFrom" | "pinnedAt" | "archivedAt" | "taskId" | "issueId" | "collaborationId"
-> & {
-  forkedFrom?: SessionFork | null;
-  pinnedAt?: number | null;
-  archivedAt?: number | null;
-  taskId?: string | null;
-  issueId?: string | null;
-  collaborationId?: string | null;
-};
-
-/**
- * The single session -> metadata projection. Both the client store and the server
- * serializers use it, so a new session column is added in exactly one place.
- */
-export function toSessionMetadata(session: SessionMetadataSource): SessionMetadata {
+export function toSessionMetadata(s: SessionMetadataSource): SessionMetadata {
   return {
-    id: session.id,
-    title: session.title,
-    ...(session.home ? { home: true } : {}),
-    userId: session.userId,
-    agentId: session.agentId,
-    modelRefId: session.modelRefId,
-    thinkingLevel: session.thinkingLevel,
-    revision: session.revision,
-    forkedFrom: session.forkedFrom ?? undefined,
-    pinnedAt: session.pinnedAt ?? undefined,
-    archivedAt: session.archivedAt ?? undefined,
-    taskId: session.taskId ?? undefined,
-    issueId: session.issueId ?? undefined,
-    collaborationId: session.collaborationId ?? undefined,
-    createdAt: session.createdAt,
-    updatedAt: session.updatedAt,
+    id: s.id,
+    title: s.title,
+    ...(s.home ? { home: true } : {}),
+    userId: s.userId,
+    agentId: s.agentId,
+    modelRefId: s.modelRefId,
+    thinkingLevel: s.thinkingLevel,
+    revision: s.revision,
+    forkedFrom: s.forkedFrom ?? undefined,
+    pinnedAt: s.pinnedAt ?? undefined,
+    archivedAt: s.archivedAt ?? undefined,
+    taskId: s.taskId ?? undefined,
+    issueId: s.issueId ?? undefined,
+    collaborationId: s.collaborationId ?? undefined,
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
   };
 }
 
-/** The inverse projection: the nullable column shape the sessions table stores. */
-export function toSessionRow(session: SessionMetadataSource) {
-  const { home: _home, ...metadata } = toSessionMetadata(session);
+export function toSessionRow(s: SessionMetadataSource) {
+  const { home: _home, ...metadata } = toSessionMetadata(s);
   return {
     ...metadata,
-    forkedFrom: session.forkedFrom ?? null,
-    pinnedAt: session.pinnedAt ?? null,
-    archivedAt: session.archivedAt ?? null,
-    taskId: session.taskId ?? null,
-    issueId: session.issueId ?? null,
-    collaborationId: session.collaborationId ?? null,
+    forkedFrom: s.forkedFrom ?? null,
+    pinnedAt: s.pinnedAt ?? null,
+    archivedAt: s.archivedAt ?? null,
+    taskId: s.taskId ?? null,
+    issueId: s.issueId ?? null,
+    collaborationId: s.collaborationId ?? null,
   };
 }

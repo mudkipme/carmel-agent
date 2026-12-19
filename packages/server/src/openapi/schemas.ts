@@ -8,7 +8,6 @@ const bool = z.boolean();
 const arr = <T extends z.ZodType>(s: T) => z.array(s);
 const optArr = <T extends z.ZodType>(s: T) => arr(s).optional();
 const optNull = <T extends z.ZodType>(s: T) => s.nullable().optional();
-const en = <T extends readonly [string, ...string[]]>(...v: T) => z.enum(v);
 const ew = (s: string) => z.enum(s.split(" ") as [string, ...string[]]);
 const id = <T extends z.ZodType>(name: string, s: T) => s.meta({ id: name });
 const obj = <T extends z.ZodRawShape>(name: string, shape: T) => id(name, z.object(shape));
@@ -44,17 +43,18 @@ const p = (spec: string): z.ZodRawShape =>
   );
 
 const ts = p("createdAt:n updatedAt:n");
-const imPlatform = ew("telegram feishu lark");
 const gitArea = ew("staged unstaged untracked conflicted");
-const memoryKind = ew("preference fact decision");
-const memoryPlacement = ew("core topic");
 const toolStatus = ew("pending running sleeping waiting done");
-const queueMode = en("steer", "followUp");
-const memoryContent = str.min(1).max(20000);
-const memoryTitle = str.max(200);
-const memoryScope = str.max(120);
-const memoryAliases = arr(str.min(1).max(40)).max(12);
-const memoryExpires = int.min(1).nullable();
+const queueMode = z.enum(["steer", "followUp"]);
+const memoryBody = {
+  content: str.min(1).max(20000),
+  title: str.max(200),
+  scope: str.max(120),
+  kind: S.homeMemoryKindSchema,
+  placement: S.homeMemoryPlacementSchema,
+  aliases: S.homeMemoryAliasesSchema,
+  expiresAt: int.min(1).nullable(),
+};
 
 export const AccountRequestSchema = id("AccountRequest", S.accountUpdateRequestSchema);
 export const McpServerSchema = id("McpServer", S.agentMcpServerSchema);
@@ -83,9 +83,9 @@ export const AgentSecretRequestSchema = id("AgentSecretRequest", S.agentSecretWr
 export const AgentTaskSchema = obj("AgentTask", {
   ...p("id agentId userId name prompt modelRefId:s?"),
   thinkingLevel: ThinkingLevelSchema.optional(),
-  scheduleKind: ew("cron interval once"),
+  scheduleKind: S.taskScheduleKindSchema,
   ...p("scheduleValue timezone:s?"),
-  notifyPlatform: imPlatform.optional(),
+  notifyPlatform: S.imPlatformSchema.optional(),
   status: ew("active paused completed disabled"),
   ...p("nextRunAt:n? lastRunAt:n?"),
   lastOutcome: ew("succeeded failed cancelled interrupted missed skipped").optional(),
@@ -99,7 +99,7 @@ export const ApiKeyCreateRequestSchema = id("ApiKeyCreateRequest", S.apiKeyCreat
 export const ApiKeyCreatedSchema = id("ApiKeyCreated", ApiKeySchema.extend({ key: str }));
 export const UserSchema = obj("User", {
   ...p("id username:s? name email"),
-  role: ew("admin user"),
+  role: S.userRoleSchema,
   ...p("fastTaskModelRefId:s? hasPassword:b?"),
 });
 export const ProviderConfigSchema = obj("ProviderConfig", {
@@ -194,13 +194,7 @@ export const GitStatusSchema = id(
   ]),
 );
 export const HomeMemorySchema = strict("HomeMemory", {
-  content: memoryContent,
-  title: memoryTitle,
-  scope: memoryScope,
-  kind: memoryKind,
-  placement: memoryPlacement,
-  aliases: memoryAliases,
-  expiresAt: memoryExpires,
+  ...memoryBody,
   ...p("aboutUser:b? id revision:i1 pinned:b"),
   origin: ew("manual explicit automatic"),
   ...p("contributorId:s! sourceEventId:s! sourceEntryId:s! sourceQuote:s! createdAt:i updatedAt:i"),
@@ -236,7 +230,7 @@ export const HomeMemoryCaptureReportSchema = obj("HomeMemoryCaptureReport", {
   ...p("dreamedTo:n!? judgedCore:s[]?"),
 });
 export const HomeMemoryOverviewSchema = obj("HomeMemoryOverview", {
-  mode: ew("off manual automatic"),
+  mode: S.homeMemoryModeSchema,
   retrieval: KnowledgeSettingsSchema,
   indexStatus: KnowledgeStatusSchema,
   embeddingModel: str,
@@ -250,13 +244,10 @@ export const HomeMemoryOverviewSchema = obj("HomeMemoryOverview", {
   ...p("canUndoUpkeep:b? error:s!"),
 });
 export const HomeMemoryRevisionSchema = obj("HomeMemoryRevision", {
-  content: memoryContent,
-  title: memoryTitle.optional(),
-  scope: memoryScope,
-  kind: memoryKind,
-  placement: memoryPlacement.optional(),
-  aliases: memoryAliases.optional(),
-  expiresAt: memoryExpires,
+  ...memoryBody,
+  title: memoryBody.title.optional(),
+  placement: memoryBody.placement.optional(),
+  aliases: memoryBody.aliases.optional(),
   ...p("revision:i1 createdAt:i"),
 });
 export const HomeMemorySearchHitSchema = id(
@@ -266,13 +257,13 @@ export const HomeMemorySearchHitSchema = id(
 export const ImConnectRequestSchema = id("ImConnectRequest", S.imConnectSchema);
 export const ImDeliverySchema = strict("ImDelivery", {
   id: str,
-  platform: imPlatform,
+  platform: S.imPlatformSchema,
   status: ew("pending sending sent failed cancelled uncertain"),
   ...p("error:s? createdAt:n"),
 });
 export const ImIntegrationSchema = strict("ImIntegration", {
   ...p("id agentId"),
-  platform: imPlatform,
+  platform: S.imPlatformSchema,
   ...p("botId botName enabled:b proactive:b notificationDefault:b"),
   status: ew("connecting connected disabled error"),
   ...p("error:s? senderId sessionId:s? updatedAt:n"),
@@ -281,7 +272,7 @@ export const ImQrBeginRequestSchema = id("ImQrBeginRequest", S.imQrBeginSchema);
 export const ImSettingsRequestSchema = id("ImSettingsRequest", S.imSettingsSchema);
 export const ImSetupSchema = strict("ImSetup", {
   id: str,
-  platform: imPlatform,
+  platform: S.imPlatformSchema,
   status: ew("authorizing pairing completed expired denied error cancelled"),
   ...p("expiresAt:n verificationUrl:s? qrDataUrl:s? pairCommand:s? botUrl:s? botName:s? error:s?"),
 });
@@ -298,7 +289,7 @@ export const IssueSchema = strict("Issue", {
   ...p("closedAt:n?"),
   ...ts,
   ...p("queuePosition:n? queuedInstructions:s?"),
-  notifyPlatform: imPlatform.optional(),
+  notifyPlatform: S.imPlatformSchema.optional(),
 });
 export const IssueAttemptSchema = strict("IssueAttempt", {
   ...p("id issueId instructions brief sessionId:s! summary:s! evidence:s!"),
@@ -372,7 +363,7 @@ export const KnowledgeReadRequestSchema = id("KnowledgeReadRequest", S.knowledge
 export const KnowledgeSearchRequestSchema = id("KnowledgeSearchRequest", S.knowledgeSearchSchema);
 export const KnowledgeSearchResultSchema = obj("KnowledgeSearchResult", {
   hits: arr(KnowledgeHitSchema),
-  mode: ew("fast semantic deep"),
+  mode: S.searchModeSchema,
   ...p("warning:s? warnings:s[]?"),
   reasons: optArr(ew("semantic_fallback source_stale index_uninitialized ignored_or_excluded")),
 });
@@ -451,11 +442,11 @@ export const QueuedInputItemSchema = obj("QueuedInputItem", {
   ...p("text imageCount:i? referenceCount:i?"),
 });
 export const SessionQueueInputRequestSchema = strict("SessionQueueInputRequest", {
-  promptInput: S.agentRunRequestSchema.shape.promptInput.unwrap(),
+  promptInput: S.promptInputSchema,
   mode: queueMode.default("followUp"),
 });
 export const SessionQueueMoveRequestSchema = strict("SessionQueueMoveRequest", {
-  direction: en("up", "down"),
+  direction: z.enum(["up", "down"]),
 });
 export const SessionConnectionSchema = obj("SessionConnection", {
   session: SessionSchema,

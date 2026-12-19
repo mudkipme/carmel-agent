@@ -1,6 +1,6 @@
 import * as Shared from "@carmel-agent/shared";
 import { z } from "zod";
-import { createRouter, forTag, mount } from "../openapi/routes.ts";
+import { createRouter, mount } from "../openapi/routes.ts";
 import * as S from "../openapi/schemas.ts";
 import { refreshHomeMemoryIndex, searchHomeMemory } from "./search.ts";
 import * as svc from "./service.ts";
@@ -22,12 +22,11 @@ const preventLearningParam = qParam(
 
 type AgentCtx = { get(k: "user"): { id: string }; req: { param(k: "agentId"): string } };
 const scope = (c: AgentCtx) => [c.get("user").id, c.req.param("agentId")] as const;
-const raw = forTag("Agents", []);
-const untagged = <T extends { tags?: string[] }>(def: T) => (delete def.tags, def);
 
 export function createHomeMemoryRoutes() {
   const route = createRouter();
   const on = mount(route, "Agents", { errors: [400, 404, 409], okDesc: "Successful operation" });
+  const raw = mount(route, undefined);
 
   on(
     "GET /agents/{agentId}/home/memory getHomeMemory",
@@ -59,37 +58,34 @@ export function createHomeMemoryRoutes() {
       return { mode, retrieval };
     },
   );
-  route.openapi(
-    untagged(
-      raw("post", "/agents/{agentId}/home/memory/search", "searchHomeMemory", {
-        body: Shared.homeMemorySearchSchema,
-        ok: [
-          z.object({
-            memories: z.array(S.HomeMemorySearchHitSchema),
-            mode: z.enum(["fast", "semantic", "deep"]),
-            warning: z.string().optional(),
-            warnings: z.array(z.string()).optional(),
-            reasons: z.array(z.enum(["semantic_fallback", "source_stale"])).optional(),
-          }),
-          "Private Home search results",
-        ],
-      }),
-    ),
-    async (c) =>
-      c.json(await searchHomeMemory(...scope(c), c.req.valid("json"), c.req.raw.signal), 200),
+  raw(
+    "POST /agents/{agentId}/home/memory/search searchHomeMemory",
+    {
+      body: Shared.homeMemorySearchSchema,
+      ok: [
+        z.object({
+          memories: z.array(S.HomeMemorySearchHitSchema),
+          mode: Shared.searchModeSchema,
+          warning: z.string().optional(),
+          warnings: z.array(z.string()).optional(),
+          reasons: z.array(z.enum(["semantic_fallback", "source_stale"])).optional(),
+        }),
+        "Private Home search results",
+      ],
+    },
+    (c) => searchHomeMemory(...scope(c), c.req.valid("json"), c.req.raw.signal),
   );
-  route.openapi(
-    untagged(
-      raw("post", "/agents/{agentId}/home/memory/refresh", "refreshHomeMemoryIndex", {
-        body: Shared.indexRefreshSchema,
-        status: 202,
-        ok: [S.OKSchema, "Private Home index refresh started"],
-      }),
-    ),
-    async (c) => (
-      await refreshHomeMemoryIndex(...scope(c), c.req.valid("json")),
-      c.json({ ok: true }, 202)
-    ),
+  raw(
+    "POST /agents/{agentId}/home/memory/refresh refreshHomeMemoryIndex",
+    {
+      body: Shared.indexRefreshSchema,
+      status: 202,
+      ok: [S.OKSchema, "Private Home index refresh started"],
+    },
+    async (c) => {
+      await refreshHomeMemoryIndex(...scope(c), c.req.valid("json"));
+      return { ok: true };
+    },
   );
   on(
     "POST /agents/{agentId}/home/memory/tidy tidyHomeMemory",
