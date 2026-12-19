@@ -69,18 +69,21 @@ export function homeMemoryTopicGroups(notes: readonly HomeMemory[]) {
 
 export function renderHomeMemoryTopicIndex(notes: readonly HomeMemory[]) {
   const lines: string[] = [];
-  let omitted = 0;
+  let chars = 0,
+    omitted = 0;
   for (const { scope, aliases, notes: items } of homeMemoryTopicGroups(notes)) {
     const cleanAliases = aliases.map(cleanMemoryPromptText).filter(Boolean);
     const line = `- ${cleanMemoryPromptText(scope)}${cleanAliases.length ? ` (also: ${cleanAliases.join(", ")})` : ""} — ${items.length} ${items.length === 1 ? "note" : "notes"}`;
+    const nextChars = chars + (lines.length ? 1 : 0) + line.length;
     if (
       lines.length >= HOME_MEMORY_TOPIC_INDEX_MAX_TOPICS ||
-      [...lines, line].join("\n").length > HOME_MEMORY_TOPIC_INDEX_MAX_CHARS - 60
+      nextChars > HOME_MEMORY_TOPIC_INDEX_MAX_CHARS - 60
     ) {
       omitted++;
       continue;
     }
     lines.push(line);
+    chars = nextChars;
   }
   if (omitted) lines.push(`- …and ${omitted} more ${omitted === 1 ? "topic" : "topics"}`);
   return lines.length ? lines.join("\n") : undefined;
@@ -132,15 +135,12 @@ export function homeMemoryPassage(note: HomeMemorySearchHit, query: string, maxC
   }
   start = Math.max(regionStart, Math.min(start, Math.max(regionStart, regionEnd - limit)));
   const end = Math.min(regionEnd, start + limit);
+  const text = content.slice(start, end);
   const fromLine = content.slice(0, start).split("\n").length;
   return {
-    content:
-      `${start > 0 ? "…" : ""}${content.slice(start, end)}${end < content.length ? "…" : ""}`.slice(
-        0,
-        maxChars,
-      ),
+    content: `${start > 0 ? "…" : ""}${text}${end < content.length ? "…" : ""}`.slice(0, maxChars),
     fromLine,
-    toLine: fromLine + content.slice(start, end).split("\n").length - 1,
+    toLine: fromLine + text.split("\n").length - 1,
     totalLines,
     truncated: start > 0 || end < content.length,
   };

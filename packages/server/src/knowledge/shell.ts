@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db } from "../db/index.ts";
 import { agents, knowledgeConfigs } from "../db/schema.ts";
+import { findOne } from "../services/db-helpers.ts";
 import { knowledgeModelPlan } from "./index-runner.ts";
 
 export async function knowledgeShellResources() {
@@ -21,8 +21,7 @@ export type KnowledgeShellResources = Awaited<ReturnType<typeof knowledgeShellRe
 
 export function knowledgeShellEnv(agent: typeof agents.$inferSelect) {
   const settings = agent.permissions?.read
-    ? db.select().from(knowledgeConfigs).where(eq(knowledgeConfigs.agentId, agent.id)).get()
-        ?.settings
+    ? findOne(knowledgeConfigs, eq(knowledgeConfigs.agentId, agent.id))?.settings
     : undefined;
   const backend = settings?.acceleration === "cpu" ? "false" : (settings?.acceleration ?? "auto");
   return { QMD_LLAMA_GPU: backend, NODE_LLAMA_CPP_GPU: backend };

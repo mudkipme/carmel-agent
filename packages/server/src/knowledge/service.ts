@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { open, realpath, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -27,6 +27,14 @@ import { HttpError, errorMessage } from "../errors.ts";
 import { dataDir } from "../paths.ts";
 import { AgentExecutionEnv } from "../runtime/execution-env.ts";
 import { readVisibleAgent, type AgentRecord } from "../services/agent-access.ts";
+import {
+  byId,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "../services/db-helpers.ts";
 import { extractKnowledgeExcerpt } from "./excerpts.ts";
 import {
   isDefaultExcludedSegment,
@@ -46,12 +54,15 @@ import {
   purgeWorkerIndex,
   runWorkerMaintenance,
 } from "./index-runner.ts";
-import { stopKnowledgeWorker, type KnowledgeWorkerPlan } from "./worker-client.ts";
+import { sha256, stopKnowledgeWorker, type KnowledgeWorkerPlan } from "./worker-client.ts";
 
-const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-export const knowledgeDir = (agentId: string) => resolve(dataDir, "knowledge", hash(agentId));
+const REFRESH_INTERVAL_MS = 5 * 60_000;
+const cfgWhere = (agentId: string) => eq(knowledgeConfigs.agentId, agentId);
+const srcWhere = (agentId: string) => eq(knowledgeSources.agentId, agentId);
+export const knowledgeDir = (agentId: string) => resolve(dataDir, "knowledge", sha256(agentId));
+const defaultSettings = () => knowledgeSettingsSchema.parse({});
 function config(agentId: string) {
-  const row = db.select().from(knowledgeConfigs).where(eq(knowledgeConfigs.agentId, agentId)).get();
+  const row = findOne(knowledgeConfigs, cfgWhere(agentId));
   return row ? { ...row, settings: knowledgeSettingsSchema.parse(row.settings) } : undefined;
 }
 export const knowledgeEnabled = (agentId: string) => config(agentId)?.settings.enabled === true;
@@ -62,17 +73,12 @@ export function knowledgePromptContext(userId: string, agentId: string) {
   return {
     shared: agent.shared,
     permissions: agent.permissions,
-    sources: db
-      .select({
-        id: knowledgeSources.id,
-        name: knowledgeSources.name,
-        description: knowledgeSources.description,
-      })
-      .from(knowledgeSources)
-      .where(eq(knowledgeSources.agentId, agentId))
-      .orderBy(knowledgeSources.createdAt, knowledgeSources.id)
-      .limit(21)
-      .all(),
+    sources: findAll(
+      knowledgeSources,
+      srcWhere(agentId),
+      knowledgeSources.createdAt,
+      knowledgeSources.id,
+    ).slice(0, 21),
   };
 }
 
@@ -85,8 +91,7 @@ function requireAgent(userId: string, agentId: string, owner = false) {
     throw new HttpError("Knowledge requires the agent's read permission.", 403);
   return agent;
 }
-const sources = (agentId: string) =>
-  db.select().from(knowledgeSources).where(eq(knowledgeSources.agentId, agentId)).all();
+const sources = (agentId: string) => findAll(knowledgeSources, srcWhere(agentId));
 const inside = (root: string, path: string) => {
   const rel = relative(root, path);
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith("../");
@@ -114,7 +119,7 @@ async function sourceRoot(agent: AgentRecord, path: string) {
 }
 
 async function plan(agent: AgentRecord, network = false): Promise<KnowledgeWorkerPlan> {
-  const settings = config(agent.id)?.settings ?? knowledgeSettingsSchema.parse({});
+  const settings = config(agent.id)?.settings ?? defaultSettings();
   if (!settings.enabled) throw new HttpError("Knowledge is disabled for this agent.", 409);
   const stateDir = knowledgeDir(agent.id);
   await prepareWorkerStateDirs(stateDir);
@@ -138,18 +143,19 @@ async function plan(agent: AgentRecord, network = false): Promise<KnowledgeWorke
 function setStatus(agentId: string, patch: Partial<KnowledgeStatus>, dirty?: boolean) {
   const current = config(agentId);
   if (current)
-    db.update(knowledgeConfigs)
-      .set({ status: { ...current.status, ...patch }, ...(dirty === undefined ? {} : { dirty }) })
-      .where(eq(knowledgeConfigs.agentId, agentId))
-      .run();
+    updateRows(
+      knowledgeConfigs,
+      { status: { ...current.status, ...patch }, ...(dirty === undefined ? {} : { dirty }) },
+      cfgWhere(agentId),
+    );
 }
 const dirty = (agentId: string) => setStatus(agentId, {}, true);
 
 export const deleteAgentKnowledge = (agentId: string) =>
   knowledgeLock(agentId, () =>
     purgeWorkerIndex(agentId, knowledgeDir(agentId), () => {
-      db.delete(knowledgeConfigs).where(eq(knowledgeConfigs.agentId, agentId)).run();
-      db.delete(knowledgeSources).where(eq(knowledgeSources.agentId, agentId)).run();
+      deleteRows(knowledgeConfigs, cfgWhere(agentId));
+      deleteRows(knowledgeSources, srcWhere(agentId));
     }),
   );
 
@@ -160,7 +166,7 @@ export async function knowledgeOverview(
   requireAgent(userId, agentId);
   const current = config(agentId);
   return {
-    settings: current?.settings ?? knowledgeSettingsSchema.parse({}),
+    settings: current?.settings ?? defaultSettings(),
     embeddingModel: knowledgeEmbeddingModel(),
     sources: sources(agentId),
     status: current?.settings.enabled
@@ -171,7 +177,7 @@ export async function knowledgeOverview(
 
 export function readKnowledgeSettings(userId: string, agentId: string): KnowledgeSettings {
   requireAgent(userId, agentId);
-  return config(agentId)?.settings ?? knowledgeSettingsSchema.parse({});
+  return config(agentId)?.settings ?? defaultSettings();
 }
 
 export const saveKnowledgeSettings = (userId: string, agentId: string, input: KnowledgeSettings) =>
@@ -207,7 +213,7 @@ export const addKnowledgeSource = (
       agentId,
       createdAt: Date.now(),
     };
-    db.insert(knowledgeSources).values(source).run();
+    insertRow(knowledgeSources, source);
     dirty(agentId);
     await stopKnowledgeWorker(agentId);
     return source;
@@ -226,9 +232,10 @@ export async function previewKnowledgeSource(
 export const deleteKnowledgeSource = (userId: string, agentId: string, sourceId: string) =>
   knowledgeLock(agentId, async () => {
     requireAgent(userId, agentId, true);
-    db.delete(knowledgeSources)
-      .where(and(eq(knowledgeSources.id, sourceId), eq(knowledgeSources.agentId, agentId)))
-      .run();
+    deleteRows(
+      knowledgeSources,
+      and(eq(knowledgeSources.id, sourceId), eq(knowledgeSources.agentId, agentId)),
+    );
     await purgeWorkerIndex(agentId, resolve(knowledgeDir(agentId), "index"), () =>
       setStatus(agentId, EMPTY_INDEX_STATUS, true),
     );
@@ -250,8 +257,7 @@ async function readCanonical(agent: AgentRecord, sourceId: string, path: string)
   const actual = await realpath(resolve(root, path)).catch(() => {
     throw new HttpError("Document not found.", 404);
   });
-  if (!inside(await realpath(root), actual))
-    throw new HttpError("Document is outside its source.", 403);
+  if (!inside(root, actual)) throw new HttpError("Document is outside its source.", 403);
   const handle = await open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = await handle.stat();
@@ -267,33 +273,27 @@ async function readCanonical(agent: AgentRecord, sourceId: string, path: string)
     if (offset > MAX_KNOWLEDGE_DOC_BYTES)
       throw new HttpError("Document exceeds the 2 MiB read limit.");
     const content = buffer.subarray(0, offset).toString("utf8");
-    return { content, revision: hash(content) };
+    return { content, lines: content.split(/\r?\n/), revision: sha256(content) };
   } finally {
     await handle.close();
   }
 }
 
-function document(
+function docMeta(
   agentId: string,
   sourceId: string,
   path: string,
-  text: { content: string; revision: string },
+  doc: { lines: string[]; revision: string },
   fromLine: number,
-  maxLines: number,
-): KnowledgeDocument {
-  const lines = text.content.split(/\r?\n/),
-    params = new URLSearchParams({ source: sourceId, path, line: String(fromLine) });
+) {
+  const params = new URLSearchParams({ source: sourceId, path, line: String(fromLine) });
   return {
     sourceId,
     path,
-    title: lines.find((l) => l.startsWith("# "))?.slice(2) ?? path,
-    content: lines
-      .slice(fromLine - 1, fromLine - 1 + maxLines)
-      .join("\n")
-      .slice(0, 30_000),
-    revision: text.revision,
+    title: doc.lines.find((l) => l.startsWith("# "))?.slice(2) ?? path,
+    revision: doc.revision,
     fromLine,
-    totalLines: lines.length,
+    totalLines: doc.lines.length,
     citation: `/agents/${encodeURIComponent(agentId)}/knowledge?${params}`,
   };
 }
@@ -305,9 +305,15 @@ export async function readKnowledge(
 ): Promise<KnowledgeDocument> {
   const agent = requireAgent(userId, agentId),
     args = knowledgeReadSchema.parse(input);
-  const result = await readCanonical(agent, args.sourceId, args.path);
+  const doc = await readCanonical(agent, args.sourceId, args.path);
   requireAgent(userId, agentId);
-  return document(agentId, args.sourceId, args.path, result, args.fromLine, args.maxLines);
+  return {
+    ...docMeta(agentId, args.sourceId, args.path, doc, args.fromLine),
+    content: doc.lines
+      .slice(args.fromLine - 1, args.fromLine - 1 + args.maxLines)
+      .join("\n")
+      .slice(0, 30_000),
+  };
 }
 
 export const searchKnowledge = (
@@ -357,17 +363,13 @@ export const searchKnowledge = (
         );
       }
     }
-    setStatus(agentId, {
-      documents: response.documents,
-      needsEmbedding: response.needsEmbedding,
-      backend: response.backend,
-      devices: response.devices,
-    });
+    const { hits: rawHits, ...stats } = response;
+    setStatus(agentId, stats);
     const currentAgent = requireAgent(userId, agentId),
       sourceById = new Map(sources(agentId).map((s) => [s.id, s]));
     const hits: KnowledgeSearchResult["hits"] = [],
       seen = new Set<string>();
-    for (const hit of response.hits) {
+    for (const hit of rawHits) {
       if (!ids.includes(hit.sourceId) || (args.sourceId && hit.sourceId !== args.sourceId))
         continue;
       const source = sourceById.get(hit.sourceId);
@@ -379,8 +381,8 @@ export const searchKnowledge = (
       if (seen.has(key)) continue;
       seen.add(key);
       try {
-        const text = await readCanonical(currentAgent, hit.sourceId, hit.path);
-        if (hit.hash !== text.revision) {
+        const doc = await readCanonical(currentAgent, hit.sourceId, hit.path);
+        if (hit.hash !== doc.revision) {
           dirty(agentId);
           addWarning(
             "source_stale",
@@ -388,17 +390,9 @@ export const searchKnowledge = (
           );
           continue;
         }
-        const extracted = extractKnowledgeExcerpt(text.content, args.query, hit.match);
-        const { content: _unused, ...rest } = document(
-          agentId,
-          hit.sourceId,
-          hit.path,
-          text,
-          extracted.fromLine,
-          1,
-        );
+        const extracted = extractKnowledgeExcerpt(doc.content, args.query, hit.match);
         hits.push({
-          ...rest,
+          ...docMeta(agentId, hit.sourceId, hit.path, doc, extracted.fromLine),
           toLine: extracted.toLine,
           ...(extracted.headingPath.length ? { headingPath: extracted.headingPath } : {}),
           excerpt: extracted.excerpt,
@@ -428,22 +422,22 @@ const runner = createIndexRunner({
   runOnStart: false,
   label: "Knowledge maintenance",
   onStart() {
-    for (const row of db.select().from(knowledgeConfigs).all())
+    for (const row of findAll(knowledgeConfigs))
       if (row.settings.enabled) setStatus(row.agentId, { state: "idle" }, true);
   },
   async tick({ aborted, busy, retries }) {
     if (busy || aborted) return;
     const nowMs = Date.now();
-    for (const row of db.select().from(knowledgeConfigs).all()) {
+    for (const row of findAll(knowledgeConfigs)) {
       if (
         !row.settings.enabled ||
-        (!row.dirty && nowMs - (row.status.lastUpdatedAt ?? 0) < 5 * 60_000)
+        (!row.dirty && nowMs - (row.status.lastUpdatedAt ?? 0) < REFRESH_INTERVAL_MS)
       )
         continue;
-      const agent = db.select().from(agents).where(eq(agents.id, row.agentId)).get();
+      const agent = byId(agents, row.agentId);
       if (
         !agent?.permissions.read ||
-        (row.status.state === "error" && nowMs - (retries.get(agent.id) ?? 0) < 5 * 60_000)
+        (row.status.state === "error" && nowMs - (retries.get(agent.id) ?? 0) < REFRESH_INTERVAL_MS)
       )
         continue;
       retries.set(agent.id, nowMs);

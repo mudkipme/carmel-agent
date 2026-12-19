@@ -53,7 +53,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
     async (c) => {
       const env = c.get("agentEnv");
       const dir = env.resolveBrowserPath(c.req.query("path") ?? "", "read");
-      if (unwrap(await env.fileInfo(dir, fsCtx)).kind !== "directory")
+      if ((await fileInfo(env, dir)).kind !== "directory")
         throw new HttpError("Path is not a directory.", 400);
       return {
         path: env.toWorkspaceRelativePath(dir),
@@ -117,7 +117,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
       return {
         path: env.toWorkspaceRelativePath(filePath),
         content: body.content,
-        updatedAt: unwrap(await env.fileInfo(filePath, fsCtx)).mtimeMs,
+        updatedAt: (await fileInfo(env, filePath)).mtimeMs,
       } satisfies Shared.AgentFileContent;
     },
   );
@@ -136,8 +136,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
         throw new HttpError("Path and type are required.", 400);
       const env = c.get("agentEnv");
       const targetPath = env.resolveBrowserPath(body.path, "write");
-      if (unwrap(await env.exists(targetPath, fsCtx)))
-        throw new HttpError("Path already exists.", 409);
+      if (await pathExists(env, targetPath)) throw new HttpError("Path already exists.", 409);
       unwrap(
         body.type === "directory"
           ? await env.createDir(targetPath, { recursive: false }, fsCtx)
@@ -159,8 +158,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
       if (!body.path || !body.newPath) throw new HttpError("Path and newPath are required.", 400);
       const env = c.get("agentEnv");
       const nextPath = env.resolveBrowserPath(body.newPath, "write");
-      if (unwrap(await env.exists(nextPath, fsCtx)))
-        throw new HttpError("Path already exists.", 409);
+      if (await pathExists(env, nextPath)) throw new HttpError("Path already exists.", 409);
       unwrap(await env.rename(body.path, body.newPath, true));
       return toFileEntry(env, nextPath);
     },
@@ -195,7 +193,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
       const targets = [];
       for (const path of requested) {
         const absolutePath = env.resolveBrowserPath(path, "read");
-        targets.push({ absolutePath, info: unwrap(await env.fileInfo(absolutePath, fsCtx)) });
+        targets.push({ absolutePath, info: await fileInfo(env, absolutePath) });
       }
       const single = targets.length === 1 ? targets[0] : undefined;
       if (single?.info.kind === "file")
@@ -244,9 +242,9 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
       const env = c.get("agentEnv");
       const targetPath = env.resolveBrowserPath(requestedPath, "write");
       if (targetPath === env.hostCwd) throw new HttpError("A file path is required.", 400);
-      if (unwrap(await env.exists(targetPath, fsCtx))) {
+      if (await pathExists(env, targetPath)) {
         if (c.req.query("overwrite") !== "true") throw new HttpError("Path already exists.", 409);
-        if (unwrap(await env.fileInfo(targetPath, fsCtx)).kind !== "file")
+        if ((await fileInfo(env, targetPath)).kind !== "file")
           throw new HttpError("Path is not a file.", 400);
       }
       await mkdir(env.resolveBrowserPath(dirname(requestedPath), "write"), { recursive: true });
@@ -266,7 +264,7 @@ export function createAgentFilesRoute(readVisibleAgent: ReadVisibleAgent) {
       const { operation, paths, destination } = c.req.valid("json");
       const env = c.get("agentEnv");
       const dest = operation === "delete" ? "" : env.resolveBrowserPath(destination ?? "", "write");
-      if (dest && unwrap(await env.fileInfo(dest, fsCtx)).kind !== "directory")
+      if (dest && (await fileInfo(env, dest)).kind !== "directory")
         throw new HttpError("Destination is not a directory.", 400);
       const result: Shared.AgentFileBatchResult = { completed: [], failed: [] };
       for (const path of paths) {
@@ -308,7 +306,7 @@ async function readFileMeta(
   tooLargeMsg: string,
 ) {
   const filePath = env.resolveBrowserPath(rawPath, "read");
-  const file = unwrap(await env.fileInfo(filePath, fsCtx));
+  const file = await fileInfo(env, filePath);
   if (file.kind !== "file") throw new HttpError("Path is not a file.", 400);
   if (file.size > maxBytes) throw new HttpError(tooLargeMsg, 413);
   return { filePath, file };
@@ -320,7 +318,7 @@ async function collectArchiveEntries(env: AgentExecutionEnv, roots: string[]) {
   let totalBytes = 0;
 
   const visit = async (abs: string, archiveName: string) => {
-    const info = unwrap(await env.fileInfo(abs, fsCtx));
+    const info = await fileInfo(env, abs);
     if (entries.length >= MAX_ARCHIVE_ENTRIES)
       throw new FileError("invalid", "Too many files to download at once.", archiveName);
     if (info.kind !== "directory") {
@@ -389,7 +387,7 @@ async function applyBatchOperation(
     "write",
   );
   if (targetPath === sourcePath) throw new FileError("invalid", `“${name}” is already here.`, path);
-  if (unwrap(await env.exists(targetPath, fsCtx)))
+  if (await pathExists(env, targetPath))
     throw new FileError("invalid", `“${name}” already exists here.`, path);
   if (operation === "move") await renameFile(sourcePath, targetPath);
   else
@@ -451,7 +449,7 @@ async function toFileEntry(
   path: string,
   displayName?: string,
 ): Promise<Shared.AgentFileEntry> {
-  const info = unwrap(await env.fileInfo(unwrap(await env.canonicalPath(path, fsCtx)), fsCtx));
+  const info = await fileInfo(env, unwrap(await env.canonicalPath(path, fsCtx)));
   const name = displayName ?? info.name;
   return {
     name,
@@ -462,6 +460,9 @@ async function toFileEntry(
     hidden: name.startsWith("."),
   };
 }
+
+const fileInfo = (env: AgentExecutionEnv, p: string) => env.fileInfo(p, fsCtx).then(unwrap);
+const pathExists = (env: AgentExecutionEnv, p: string) => env.exists(p, fsCtx).then(unwrap);
 
 function unwrap<T>(result: Result<T, FileError>): T {
   if (!result.ok) throw result.error;

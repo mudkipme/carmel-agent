@@ -10,6 +10,7 @@ import { isPasswordLoginEnabled, readOidcConfig } from "../oidc/config.ts";
 import { connectionIp } from "../security.ts";
 import { serializeUser } from "../serializers.ts";
 import { readBootstrapPayload } from "../services/bootstrap.ts";
+import { byId, findAll, findOne, updateRows } from "../services/db-helpers.ts";
 import { createOidcAuthRoutes } from "./auth-oidc.ts";
 
 const maxLoginFailures = 5;
@@ -39,7 +40,7 @@ export function createAuthRoutes() {
       const attemptKey = `${connectionIp(c)}:${username.toLowerCase()}`;
       if (isLoginRateLimited(attemptKey))
         throw new HttpError("Too many failed login attempts. Try again later.", 429);
-      const user = db.select().from(users).where(eq(users.username, username)).get();
+      const user = findOne(users, eq(users.username, username));
       if (!user?.passwordHash || !(await auth.verifyPassword(body.password, user.passwordHash))) {
         recordFailedLogin(attemptKey);
         throw new HttpError("Invalid username or password.", 401);
@@ -81,11 +82,7 @@ export function createAuthRoutes() {
       const username = rawUsername.trim();
       if (!username || !password) throw new HttpError("Username and password are required.", 400);
       if (password.length < 8) throw new HttpError("Password must be at least 8 characters.", 400);
-      const placeholder = db
-        .select()
-        .from(users)
-        .all()
-        .find((u) => !u.passwordHash);
+      const placeholder = findAll(users).find((u) => !u.passwordHash);
       const userId = placeholder?.id ?? id("user");
       const ts = now();
       const fields = {
@@ -122,15 +119,16 @@ export function createAuthRoutes() {
       const newPassword = body.newPassword?.trim();
       if (newPassword && newPassword.length < 8)
         throw new HttpError("New password must be at least 8 characters.", 400);
-      db.update(users)
-        .set({
+      updateRows(
+        users,
+        {
           email,
           ...(newPassword ? { passwordHash: await auth.hashPassword(newPassword) } : {}),
           updatedAt: now(),
-        })
-        .where(eq(users.id, user.id))
-        .run();
-      return serializeUser(db.select().from(users).where(eq(users.id, user.id)).get()!);
+        },
+        eq(users.id, user.id),
+      );
+      return serializeUser(byId(users, user.id)!);
     },
   );
 

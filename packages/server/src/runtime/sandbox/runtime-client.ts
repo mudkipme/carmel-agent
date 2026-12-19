@@ -57,9 +57,14 @@ type ReqOpts = {
   apiVersion?: string;
 };
 
-function runtimeRequest(opts: ReqOpts): Promise<IncomingMessage> {
+const requireSocketPath = () => {
   const socketPath = resolveRuntimeSocketPath();
-  if (!socketPath) return Promise.reject(new Error(sandboxUnavailableMessage()));
+  if (!socketPath) throw new Error(sandboxUnavailableMessage());
+  return socketPath;
+};
+
+async function runtimeRequest(opts: ReqOpts): Promise<IncomingMessage> {
+  const socketPath = requireSocketPath();
   const qs = opts.query
     ? new URLSearchParams(
         Object.entries(opts.query)
@@ -104,14 +109,13 @@ async function docker(opts: ReqOpts, allowed: number[], context: string) {
   return res;
 }
 
-const dockerJson = async <T>(
-  opts: ReqOpts,
-  allowed: number[],
-  context: string,
-): Promise<T | undefined> => {
-  const text = await readBody(await docker(opts, allowed, context));
+const readJson = async <T>(res: IncomingMessage): Promise<T | undefined> => {
+  const text = await readBody(res);
   return text ? (JSON.parse(text) as T) : undefined;
 };
+
+const dockerJson = async <T>(opts: ReqOpts, allowed: number[], context: string) =>
+  readJson<T>(await docker(opts, allowed, context));
 
 const dockerStatus = async (opts: ReqOpts) => {
   const res = await runtimeRequest(opts);
@@ -195,8 +199,7 @@ export async function startContainer(id: string) {
 export async function isContainerRunning(id: string) {
   const res = await runtimeRequest({ method: "GET", path: `/containers/${id}/json` });
   if (res.statusCode === 404) return (res.resume(), false);
-  const text = await readBody(res);
-  return Boolean(text && (JSON.parse(text) as { State?: { Running?: boolean } }).State?.Running);
+  return Boolean((await readJson<{ State?: { Running?: boolean } }>(res))?.State?.Running);
 }
 
 export async function removeContainer(id: string): Promise<boolean> {
@@ -282,10 +285,9 @@ export async function execInContainer(
     if (options.signal?.aborted) return { exitCode: null };
     throw error;
   }
-  const text = await readBody(
+  const inspect = await readJson<{ ExitCode?: number | null }>(
     await runtimeRequest({ method: "GET", path: `/exec/${execId}/json` }),
   );
-  const inspect = text ? (JSON.parse(text) as { ExitCode?: number | null }) : undefined;
   return { exitCode: typeof inspect?.ExitCode === "number" ? inspect.ExitCode : null };
 }
 
@@ -306,8 +308,7 @@ async function attachExec(
     signal,
     context: "Creating terminal exec",
   });
-  const socketPath = resolveRuntimeSocketPath();
-  if (!socketPath) throw new Error(sandboxUnavailableMessage());
+  const socketPath = requireSocketPath();
   const socket = await new Promise<Duplex>((resolve, reject) => {
     const req = httpRequest({
       socketPath,
@@ -374,18 +375,19 @@ export function bridgeMuxJsonLines(socket: Duplex, handlers: JsonLineHandlers): 
     void close();
   };
 
+  const checkSize = (text: string) => {
+    if (Buffer.byteLength(text) > maxBytes) throw new Error("Sandbox message exceeds size limit.");
+  };
   const demux = createStreamDemuxer((stream, chunk) => {
     if (stream !== 1) return;
     pending += decoder.write(chunk);
     for (let end = pending.indexOf("\n"); end >= 0; end = pending.indexOf("\n")) {
       const line = pending.slice(0, end);
       pending = pending.slice(end + 1);
-      if (Buffer.byteLength(line) > maxBytes)
-        throw new Error("Sandbox message exceeds size limit.");
+      checkSize(line);
       if (line.trim()) handlers.onMessage(JSON.parse(line));
     }
-    if (Buffer.byteLength(pending) > maxBytes)
-      throw new Error("Sandbox message exceeds size limit.");
+    checkSize(pending);
   }, maxBytes);
 
   socket.on("data", (chunk: Buffer) => {

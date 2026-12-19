@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
   clampThinkingLevel,
@@ -10,7 +11,10 @@ import type { HomeMemoryCaptureReport } from "@carmel-agent/shared";
 import { db } from "../db/index.ts";
 import { agentHomes, agents, homeMemorySettings, sessions } from "../db/schema.ts";
 import { readHome } from "../services/agent-homes.ts";
+import { byId } from "../services/db-helpers.ts";
 import { resolveModelContext } from "../services/model-context.ts";
+
+export const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export const listAutomaticHomes = () =>
   db
@@ -128,10 +132,8 @@ export async function askJsonModel(
 ): Promise<string | null> {
   const home = readHome(userId, agentId);
   const modelRefId =
-    (home
-      ? db.select().from(sessions).where(eq(sessions.id, home.sessionId)).get()?.modelRefId
-      : undefined) ??
-    db.select().from(agents).where(eq(agents.id, agentId)).get()?.defaultModelRefId ??
+    (home ? byId(sessions, home.sessionId)?.modelRefId : undefined) ??
+    byId(agents, agentId)?.defaultModelRefId ??
     null;
   if (!modelRefId) return null;
   const resolved = await resolveModel(userId, modelRefId);

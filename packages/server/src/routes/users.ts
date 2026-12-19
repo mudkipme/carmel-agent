@@ -11,6 +11,15 @@ import { HttpError } from "../errors.ts";
 import { serializeUser } from "../serializers.ts";
 import { readActiveRunLeaseForUser } from "../services/active-run-lease.ts";
 import { readUsableModelRef } from "../services/agent-access.ts";
+import {
+  byId,
+  columnValues,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "../services/db-helpers.ts";
 import { deletePiSessions } from "../services/pi-session-storage.ts";
 import { assertNoActiveRun } from "./active-run-conflict.ts";
 
@@ -20,7 +29,7 @@ export function createUserRoutes() {
   const onAdmin = mount(route, "Users", { middleware: requireAdmin });
 
   onAdmin("GET /users listUsers", { ok: [z.array(UserSchema), "Users"] }, () =>
-    db.select().from(T.users).orderBy(asc(T.users.createdAt)).all().map(serializeUser),
+    findAll(T.users, undefined, asc(T.users.createdAt)).map(serializeUser),
   );
 
   onAdmin(
@@ -33,22 +42,20 @@ export function createUserRoutes() {
         throw new HttpError("Username and email are required.", 400);
       if (body.password.length < 8)
         throw new HttpError("Password must be at least 8 characters.", 400);
-      if (db.select({ id: T.users.id }).from(T.users).where(eq(T.users.username, username)).get())
+      if (findOne(T.users, eq(T.users.username, username)))
         throw new HttpError("That username is already taken.", 409);
       const ts = now();
       const userId = id("user");
-      db.insert(T.users)
-        .values({
-          id: userId,
-          username,
-          passwordHash: await hashPassword(body.password),
-          name: body.name?.trim() || username,
-          email: body.email.trim(),
-          role: body.role ?? "user",
-          createdAt: ts,
-          updatedAt: ts,
-        })
-        .run();
+      insertRow(T.users, {
+        id: userId,
+        username,
+        passwordHash: await hashPassword(body.password),
+        name: body.name?.trim() || username,
+        email: body.email.trim(),
+        role: body.role ?? "user",
+        createdAt: ts,
+        updatedAt: ts,
+      });
       return serializeUser(requireUser(userId));
     },
   );
@@ -61,10 +68,11 @@ export function createUserRoutes() {
       if (targetId === c.get("user").id)
         throw new HttpError("You cannot change your own role.", 400);
       requireUser(targetId);
-      db.update(T.users)
-        .set({ role: c.req.valid("json").role, updatedAt: now() })
-        .where(eq(T.users.id, targetId))
-        .run();
+      updateRows(
+        T.users,
+        { role: c.req.valid("json").role, updatedAt: now() },
+        eq(T.users.id, targetId),
+      );
       return serializeUser(requireUser(targetId));
     },
   );
@@ -77,11 +85,12 @@ export function createUserRoutes() {
       requireUser(targetId);
       const { password } = c.req.valid("json");
       if (password.length < 8) throw new HttpError("Password must be at least 8 characters.", 400);
-      db.update(T.users)
-        .set({ passwordHash: await hashPassword(password), updatedAt: now() })
-        .where(eq(T.users.id, targetId))
-        .run();
-      db.delete(T.authSessions).where(eq(T.authSessions.userId, targetId)).run();
+      updateRows(
+        T.users,
+        { passwordHash: await hashPassword(password), updatedAt: now() },
+        eq(T.users.id, targetId),
+      );
+      deleteRows(T.authSessions, eq(T.authSessions.userId, targetId));
     },
   );
 
@@ -91,29 +100,23 @@ export function createUserRoutes() {
     if (targetId === adminId) throw new HttpError("You cannot delete your own account.", 400);
     requireUser(targetId);
     assertNoActiveRun(readActiveRunLeaseForUser(targetId));
-    await deletePiSessions(
-      db.select().from(T.sessions).where(eq(T.sessions.userId, targetId)).all(),
-    );
+    await deletePiSessions(findAll(T.sessions, eq(T.sessions.userId, targetId)));
 
     const ts = now();
-    db.transaction((tx) => {
+    db.transaction(() => {
       for (const table of [T.agents, T.environments, T.modelRefs] as const)
-        tx.update(table)
-          .set({ ownerUserId: adminId, updatedAt: ts })
-          .where(eq(table.ownerUserId, targetId))
-          .run();
-      tx.update(T.providerConfigs)
-        .set({ userId: adminId, updatedAt: ts })
-        .where(eq(T.providerConfigs.userId, targetId))
-        .run();
-      const taskIds = tx
-        .select({ id: T.agentTasks.id })
-        .from(T.agentTasks)
-        .where(eq(T.agentTasks.userId, targetId))
-        .all()
-        .map((t) => t.id);
-      if (taskIds.length)
-        tx.delete(T.agentTaskRuns).where(inArray(T.agentTaskRuns.taskId, taskIds)).run();
+        updateRows(table, { ownerUserId: adminId, updatedAt: ts }, eq(table.ownerUserId, targetId));
+      updateRows(
+        T.providerConfigs,
+        { userId: adminId, updatedAt: ts },
+        eq(T.providerConfigs.userId, targetId),
+      );
+      const taskIds = columnValues(
+        T.agentTasks,
+        T.agentTasks.id,
+        eq(T.agentTasks.userId, targetId),
+      );
+      if (taskIds.length) deleteRows(T.agentTaskRuns, inArray(T.agentTaskRuns.taskId, taskIds));
       for (const table of [
         T.agentTasks,
         T.issues,
@@ -124,8 +127,8 @@ export function createUserRoutes() {
         T.apiKeys,
         T.userIdentities,
       ] as const)
-        tx.delete(table).where(eq(table.userId, targetId)).run();
-      tx.delete(T.users).where(eq(T.users.id, targetId)).run();
+        deleteRows(table, eq(table.userId, targetId));
+      deleteRows(T.users, eq(T.users.id, targetId));
     });
   });
 
@@ -140,10 +143,11 @@ export function createUserRoutes() {
       const fastTaskModelRefId = user.fastTaskModelRefId?.trim() || null;
       if (fastTaskModelRefId && !readUsableModelRef(userId, fastTaskModelRefId))
         throw new HttpError("Fast task model not found.", 404);
-      db.update(T.users)
-        .set({ name: user.name, fastTaskModelRefId, updatedAt: now() })
-        .where(eq(T.users.id, userId))
-        .run();
+      updateRows(
+        T.users,
+        { name: user.name, fastTaskModelRefId, updatedAt: now() },
+        eq(T.users.id, userId),
+      );
       return serializeUser(requireUser(userId));
     },
   );
@@ -152,7 +156,7 @@ export function createUserRoutes() {
 }
 
 function requireUser(userId: string) {
-  const user = db.select().from(T.users).where(eq(T.users.id, userId)).get();
+  const user = byId(T.users, userId);
   if (!user) throw new HttpError("User not found.", 404);
   return user;
 }

@@ -11,6 +11,7 @@ import { HttpError } from "../errors.ts";
 import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import * as homes from "../services/agent-homes.ts";
+import { byId, columnValues, updateRows } from "../services/db-helpers.ts";
 import * as homeEventsSvc from "../services/home-events.ts";
 import { readSessionSnapshot } from "../services/session-snapshot.ts";
 
@@ -31,21 +32,18 @@ export function createHomeRoutes() {
         .all()
         .filter(({ home }) => readVisibleAgent(userId, home.agentId))
         .map(({ home, updatedAt }) => {
-          const work = db
-            .select({ status: issues.status })
-            .from(issues)
-            .where(and(eq(issues.userId, userId), eq(issues.agentId, home.agentId)))
-            .all();
+          const work = columnValues(
+            issues,
+            issues.status,
+            and(eq(issues.userId, userId), eq(issues.agentId, home.agentId)),
+          );
           return {
             agentId: home.agentId,
             sessionId: home.sessionId,
             unread: Math.max(home.updatedAt, updatedAt) > home.lastReadAt,
             working:
-              !!getActiveAgentRunForSession(userId, home.sessionId) ||
-              work.some((i) => i.status === "in_progress"),
-            needsAttention: work.some((i) =>
-              ["in_review", "needs_input", "blocked"].includes(i.status),
-            ),
+              !!getActiveAgentRunForSession(userId, home.sessionId) || work.includes("in_progress"),
+            needsAttention: work.some((s) => ["in_review", "needs_input", "blocked"].includes(s)),
           };
         });
     },
@@ -61,12 +59,13 @@ export function createHomeRoutes() {
     (c) => {
       const home = homes.readHome(c.get("user").id, c.req.param("agentId"));
       if (home)
-        db.update(agentHomes)
-          .set({
+        updateRows(
+          agentHomes,
+          {
             lastReadAt: Math.max(home.lastReadAt, Math.min(Date.now(), c.req.valid("json").readAt)),
-          })
-          .where(eq(agentHomes.sessionId, home.sessionId))
-          .run();
+          },
+          eq(agentHomes.sessionId, home.sessionId),
+        );
     },
   );
 
@@ -76,10 +75,7 @@ export function createHomeRoutes() {
     async (c) => {
       const home = homes.readHome(c.get("user").id, c.req.param("agentId"));
       if (!home) return;
-      db.update(agentHomes)
-        .set({ paused: false })
-        .where(eq(agentHomes.sessionId, home.sessionId))
-        .run();
+      updateRows(agentHomes, { paused: false }, eq(agentHomes.sessionId, home.sessionId));
       await homeEventsSvc.dispatchHome(home.sessionId);
     },
   );
@@ -133,11 +129,7 @@ export function createHomeRoutes() {
               }
             : {}),
         }));
-      const session = db
-        .select({ updatedAt: sessions.updatedAt })
-        .from(sessions)
-        .where(eq(sessions.id, home.sessionId))
-        .get();
+      const session = byId(sessions, home.sessionId);
       const deliveries = db
         .select({
           id: imOutbox.id,
@@ -165,15 +157,11 @@ export function createHomeRoutes() {
     (c) => {
       const home = homes.readHome(c.get("user").id, c.req.param("agentId"));
       if (home)
-        db.update(homeEvents)
-          .set({ errorDismissedAt: now() })
-          .where(
-            and(
-              eq(homeEvents.id, c.req.param("eventId")),
-              eq(homeEvents.sessionId, home.sessionId),
-            ),
-          )
-          .run();
+        updateRows(
+          homeEvents,
+          { errorDismissedAt: now() },
+          and(eq(homeEvents.id, c.req.param("eventId")), eq(homeEvents.sessionId, home.sessionId)),
+        );
     },
   );
 

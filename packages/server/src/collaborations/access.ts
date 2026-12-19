@@ -10,6 +10,7 @@ import {
 } from "../db/schema.ts";
 import { HttpError } from "../errors.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { byId, findAll, findOne, updateRows } from "../services/db-helpers.ts";
 import { abortAgentRun, getActiveAgentRunForSessionId } from "../runtime/run-stream.ts";
 
 export type Collaboration = typeof collaborations.$inferSelect;
@@ -26,22 +27,19 @@ export function authorizeCollaboration(
 ) {
   if (source === target || !readVisibleAgent(userId, source) || !readVisibleAgent(userId, target))
     throw collaborationDenied();
-  const outgoing = db
-    .select()
-    .from(connections)
-    .where(
-      and(
-        eq(connections.agentId, source),
-        eq(connections.peerAgentId, target),
-        eq(connections.direction, "outgoing"),
-      ),
-    )
-    .get();
+  const outgoing = findOne(
+    connections,
+    and(
+      eq(connections.agentId, source),
+      eq(connections.peerAgentId, target),
+      eq(connections.direction, "outgoing"),
+    ),
+  );
   if (!outgoing?.capabilities[capability]) throw collaborationDenied();
 }
 
 export function requireCollaborationSource(owner: CollaborationOwner) {
-  const session = db.select().from(sessions).where(eq(sessions.id, owner.sessionId)).get();
+  const session = byId(sessions, owner.sessionId);
   if (
     !session ||
     session.userId !== owner.userId ||
@@ -88,23 +86,18 @@ export function readCollaborators(userId: string, agentId: string) {
 }
 
 function resolveReceiverScope(sessionId: string, issueId?: string | null) {
-  const session = sessionId
-    ? db.select().from(sessions).where(eq(sessions.id, sessionId)).get()
-    : undefined;
-  const issue = issueId ? db.select().from(issues).where(eq(issues.id, issueId)).get() : undefined;
+  const session = sessionId ? byId(sessions, sessionId) : undefined;
+  const issue = issueId ? byId(issues, issueId) : undefined;
   const scopeId = session?.collaborationId ?? issue?.collaborationId;
   const row = scopeId
-    ? db.select().from(collaborations).where(eq(collaborations.id, scopeId)).get()
-    : db
-        .select()
-        .from(collaborations)
-        .where(
-          or(
-            eq(collaborations.targetSessionId, sessionId),
-            ...(issueId ? [eq(collaborations.targetIssueId, issueId)] : []),
-          ),
-        )
-        .get();
+    ? byId(collaborations, scopeId)
+    : findOne(
+        collaborations,
+        or(
+          eq(collaborations.targetSessionId, sessionId),
+          ...(issueId ? [eq(collaborations.targetIssueId, issueId)] : []),
+        ),
+      );
   return { row, scoped: Boolean(scopeId) };
 }
 
@@ -132,12 +125,13 @@ export function cancelCollaborationRow(
   row: Collaboration,
   cancelTargetIssue?: (userId: string, agentId: string, issueId: string) => void,
 ) {
-  db.update(collaborations)
-    .set({ waiting: false, status: "cancelled" })
-    .where(eq(collaborations.id, row.id))
-    .run();
+  updateRows(
+    collaborations,
+    { waiting: false, status: "cancelled" },
+    eq(collaborations.id, row.id),
+  );
   if (row.targetIssueId && cancelTargetIssue) {
-    const target = db.select().from(issues).where(eq(issues.id, row.targetIssueId)).get();
+    const target = byId(issues, row.targetIssueId);
     if (target && !["in_review", "done", "cancelled"].includes(target.status))
       cancelTargetIssue(row.userId, row.targetAgentId, row.targetIssueId);
   }
@@ -149,15 +143,12 @@ export function cancelSourceCollaborations(
   sessionId: string,
   cancelTargetIssue?: (userId: string, agentId: string, issueId: string) => void,
 ) {
-  for (const row of db
-    .select()
-    .from(collaborations)
-    .where(
-      and(
-        eq(collaborations.sourceSessionId, sessionId),
-        inArray(collaborations.status, ["queued", "working"]),
-      ),
-    )
-    .all())
+  for (const row of findAll(
+    collaborations,
+    and(
+      eq(collaborations.sourceSessionId, sessionId),
+      inArray(collaborations.status, ["queued", "working"]),
+    ),
+  ))
     cancelCollaborationRow(row, cancelTargetIssue);
 }

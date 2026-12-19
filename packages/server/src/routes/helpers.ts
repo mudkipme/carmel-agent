@@ -4,12 +4,12 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createRouter, mount } from "../openapi/routes.ts";
 import { HelperSummarySchema, SessionSchema } from "../openapi/schemas.ts";
-import { db } from "../db/index.ts";
 import { helperHosts, sessions } from "../db/schema.ts";
 import { HttpError } from "../errors.ts";
 import * as helpers from "../runtime/helpers.ts";
 import { serializeSession } from "../serializers.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { byId, findOne, updateRows } from "../services/db-helpers.ts";
 import { readPiSessionPage, withPiSession } from "../services/pi-session-storage.ts";
 
 export function createHelperRoutes() {
@@ -41,9 +41,7 @@ export function createHelperRoutes() {
         const inspection = await pi.native.inspect(BACKGROUND_CONTEXT);
         return {
           helpers: await helpers.readHelpers(pi),
-          error:
-            db.select().from(helperHosts).where(eq(helperHosts.sessionId, row.id)).get()?.error ??
-            null,
+          error: findOne(helperHosts, eq(helperHosts.sessionId, row.id))?.error ?? null,
           tasks: inspection.tasks.map((t) => ({
             id: t.record.id,
             kind: t.record.kind,
@@ -87,7 +85,7 @@ export function createHelperRoutes() {
 
   on("POST /sessions/{id}/helpers/resume resumeSessionHelpers", { ok: true }, async (c) => {
     const { id } = requireHelperSession(c.get("user").id, c.req.param("id"));
-    db.update(helperHosts).set({ error: null }).where(eq(helperHosts.sessionId, id)).run();
+    updateRows(helperHosts, { error: null }, eq(helperHosts.sessionId, id));
     await helpers.resumeHelperHost(id);
   });
 
@@ -108,7 +106,7 @@ export function createHelperRoutes() {
 }
 
 function requireHelperSession(userId: string, sessionId: string) {
-  const row = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
+  const row = byId(sessions, sessionId);
   if (!row || row.userId !== userId || !readVisibleAgent(row.userId, row.agentId))
     throw new HttpError("Session not found.", 404);
   return row;

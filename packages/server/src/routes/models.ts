@@ -10,6 +10,7 @@ import { serializeModelRef } from "../serializers.ts";
 import { readActiveRunLeaseForModels } from "../services/active-run-lease.ts";
 import * as access from "../services/agent-access.ts";
 import { readBootstrapPayload } from "../services/bootstrap.ts";
+import { byId, deleteRows, findOne } from "../services/db-helpers.ts";
 import { assertNoActiveRun } from "./active-run-conflict.ts";
 
 export function createModelRoutes() {
@@ -23,32 +24,22 @@ export function createModelRoutes() {
       const userId = c.get("user").id;
       const modelId = c.req.param("id");
       const model = c.req.valid("json");
-      const current = readModel(modelId);
+      const current = byId(modelRefs, modelId);
       if (current && current.ownerUserId !== userId) throw new HttpError("Model not found.", 404);
       if (current) assertNoActiveRun(readActiveRunLeaseForModels([current.id]));
-      if (
-        model.providerConfigId &&
-        !db
-          .select({ id: providerConfigs.id })
-          .from(providerConfigs)
-          .where(eq(providerConfigs.id, model.providerConfigId))
-          .get()
-      )
+      if (model.providerConfigId && !byId(providerConfigs, model.providerConfigId))
         throw new HttpError("Provider config not found.", 404);
 
-      const duplicate = db
-        .select()
-        .from(modelRefs)
-        .where(
-          and(
-            ne(modelRefs.id, modelId),
-            eq(modelRefs.modelId, model.modelId),
-            model.providerConfigId
-              ? eq(modelRefs.providerConfigId, model.providerConfigId)
-              : and(eq(modelRefs.provider, model.provider), isNull(modelRefs.providerConfigId)),
-          ),
-        )
-        .get();
+      const duplicate = findOne(
+        modelRefs,
+        and(
+          ne(modelRefs.id, modelId),
+          eq(modelRefs.modelId, model.modelId),
+          model.providerConfigId
+            ? eq(modelRefs.providerConfigId, model.providerConfigId)
+            : and(eq(modelRefs.provider, model.provider), isNull(modelRefs.providerConfigId)),
+        ),
+      );
       if (duplicate) {
         if (duplicate.ownerUserId === userId || duplicate.shared)
           return serializeModelRef(duplicate);
@@ -76,7 +67,7 @@ export function createModelRoutes() {
         .values({ ...model, ...fields, id: modelId, createdAt: ts })
         .onConflictDoUpdate({ target: modelRefs.id, set: fields })
         .run();
-      return serializeModelRef(readModel(modelId)!);
+      return serializeModelRef(byId(modelRefs, modelId)!);
     },
   );
 
@@ -86,7 +77,7 @@ export function createModelRoutes() {
     (c) => {
       const userId = c.get("user").id;
       const modelId = c.req.param("id");
-      const model = readModel(modelId);
+      const model = byId(modelRefs, modelId);
       if (!model || model.ownerUserId !== userId) throw new HttpError("Model not found.", 404);
       assertNoActiveRun(readActiveRunLeaseForModels([modelId]));
       const deleted = new Set([modelId]);
@@ -101,7 +92,7 @@ export function createModelRoutes() {
         );
       db.transaction(() => {
         access.reassignModelReferences(deleted);
-        db.delete(modelRefs).where(eq(modelRefs.id, modelId)).run();
+        deleteRows(modelRefs, eq(modelRefs.id, modelId));
       });
       return readBootstrapPayload(userId);
     },
@@ -109,5 +100,3 @@ export function createModelRoutes() {
 
   return route;
 }
-
-const readModel = (id: string) => db.select().from(modelRefs).where(eq(modelRefs.id, id)).get();

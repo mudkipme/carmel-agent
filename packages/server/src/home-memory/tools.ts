@@ -9,10 +9,10 @@ import {
   type HomeMemory,
   type HomeMemorySearchHit,
 } from "@carmel-agent/shared";
-import { db } from "../db/index.ts";
 import { homeEvents } from "../db/schema.ts";
 import type { ToolRegistration } from "../effectors/pi-durable/index.ts";
 import { readHome } from "../services/agent-homes.ts";
+import { findOne } from "../services/db-helpers.ts";
 import { applyTextEdits } from "../services/text-edits.ts";
 import {
   cleanMemoryPromptText,
@@ -33,6 +33,7 @@ import {
   homeMemoryQueryTerms,
   memoryQueryEffectiveLength,
   memoryTokens,
+  noteSearchText,
   passageMatches,
   readHomeMemory,
   readHomeMemorySettings,
@@ -50,23 +51,17 @@ export function humanHomeMemoryEvent(
   eventId?: string,
 ) {
   if (!eventId || readHome(userId, agentId)?.sessionId !== sessionId) return undefined;
-  const event = db
-    .select()
-    .from(homeEvents)
-    .where(and(eq(homeEvents.id, eventId), eq(homeEvents.sessionId, sessionId)))
-    .get();
+  const event = findOne(
+    homeEvents,
+    and(eq(homeEvents.id, eventId), eq(homeEvents.sessionId, sessionId)),
+  );
   return event?.kind === "input" && (event.origin === "web" || event.origin === "im")
     ? event
     : undefined;
 }
 
 const resolveUntil = (until: string | null | undefined) =>
-  until === undefined
-    ? undefined
-    : until === null
-      ? null
-      : Date.parse(`${until}T00:00:00Z`) + 86400000;
-const noteHaystack = (n: HomeMemory) => `${n.title} ${n.scope} ${n.content} ${n.aliases.join(" ")}`;
+  typeof until === "string" ? Date.parse(`${until}T00:00:00Z`) + 86400000 : until;
 
 function findMatchingMemory(
   userId: string,
@@ -76,7 +71,7 @@ function findMatchingMemory(
   const active = activeHomeMemories(userId, agentId).map(serializeHomeMemory);
   return (
     active.find((n) => n.id === query) ??
-    active.find((n) => passageMatches(noteHaystack(n), query)) ??
+    active.find((n) => passageMatches(noteSearchText(n), query)) ??
     searchHomeMemories(userId, agentId, query, 1)[0]
   );
 }
@@ -191,25 +186,13 @@ export function createHomeMemoryTools(
         let tokens = 0,
           truncated = false;
         for (const note of result.memories) {
-          const passage = homeMemoryPassage(note, input.query, 1200);
-          const size = memoryTokens({ ...note, content: passage.content });
+          const { truncated: cut, ...p } = homeMemoryPassage(note, input.query, 1200);
+          const size = memoryTokens({ ...note, content: p.content });
           if (memories.length === 8 || tokens + size > 2000) break;
           tokens += size;
-          truncated ||= passage.truncated;
-          memories.push({
-            id: note.id,
-            revision: note.revision,
-            scope: note.scope,
-            title: note.title,
-            content: passage.content,
-            fromLine: passage.fromLine,
-            toLine: passage.toLine,
-            totalLines: passage.totalLines,
-            kind: note.kind,
-            placement: note.placement,
-            aliases: note.aliases,
-            expiresAt: note.expiresAt,
-          });
+          truncated ||= cut;
+          const { id, revision, scope, title, kind, placement, aliases, expiresAt } = note;
+          memories.push({ id, revision, scope, title, ...p, kind, placement, aliases, expiresAt });
         }
         return {
           memories,
@@ -280,11 +263,9 @@ export function createHomeMemoryTools(
                 .find(
                   (n) =>
                     n.content.includes(v.edits![0]!.oldText) &&
-                    (!v.query || passageMatches(noteHaystack(n), v.query)),
+                    (!v.query || passageMatches(noteSearchText(n), v.query)),
                 )
-            : v.query
-              ? findMatchingMemory(userId, agentId, v.query)
-              : undefined;
+            : findMatchingMemory(userId, agentId, v.query!);
         if (!target) throw new Error("Memory not found.");
         const { until, ...restPatch } = v.patch ?? {};
         const untilExpiresAt = resolveUntil(until);
@@ -303,16 +284,18 @@ export function createHomeMemoryTools(
       "Forget private Home memory by query, id, or all:true (explicit request only). Blocks automatic relearning unless preventLearning:false.",
       forgetSchema,
       async (v) => {
-        if ("all" in v) {
-          await forgetHomeMemory(userId, agentId, undefined, undefined, v.preventLearning);
-          return { forgotten: true };
-        }
         if ("query" in v)
           return {
             forgotten: true,
             count: await forgetHomeMemoryByQuery(userId, agentId, v.query, v.preventLearning),
           };
-        await forgetHomeMemory(userId, agentId, v.id, v.expectedRevision, v.preventLearning);
+        await forgetHomeMemory(
+          userId,
+          agentId,
+          "id" in v ? v.id : undefined,
+          "id" in v ? v.expectedRevision : undefined,
+          v.preventLearning,
+        );
         return { forgotten: true };
       },
     ),
@@ -359,12 +342,11 @@ export function buildHomeMemorySections(
   }));
   const budget = Math.max(0, Math.floor(contextWindow / 2) - 500);
   const coreNotes: HomeMemory[] = [];
-  for (const note of [...coreHomeMemories(userId, agentId), ...shared])
-    if (
-      homeMemoryNotebookFits([...coreNotes, note]) &&
-      estimateTextTokens(renderHomeMemoryNotes([...coreNotes, note])) <= budget
-    )
+  for (const note of [...coreHomeMemories(userId, agentId), ...shared]) {
+    const next = [...coreNotes, note];
+    if (homeMemoryNotebookFits(next) && estimateTextTokens(renderHomeMemoryNotes(next)) <= budget)
       coreNotes.push(note);
+  }
   const coreText = renderHomeMemoryNotes(coreNotes);
   const topics = renderHomeMemoryTopicIndex(active);
   const withinBudget = (text: string, maxChars = HOME_MEMORY_RECALL_MAX_CHARS) =>
@@ -377,6 +359,7 @@ export function buildHomeMemorySections(
   if (memoryQueryEffectiveLength(recallQuery) >= 8) {
     const terms = homeMemoryQueryTerms(recallQuery);
     const matches = recalled ?? searchHomeMemories(userId, agentId, recallQuery, 12);
+    const matchRank = new Map(matches.map((n, i) => [n.id, i]));
     const groups = homeMemoryTopicGroups(active)
       .map((group) => {
         const text = `${group.scope} ${group.aliases.join(" ")}`.normalize("NFKC").toLowerCase();
@@ -384,19 +367,14 @@ export function buildHomeMemorySections(
         const named = terms.some(
           (t) => text.includes(t) || words.some((w) => sameMemoryWord(t, w)),
         );
-        return {
-          ...group,
-          named,
-          hits: matches.filter((n) => group.notes.some((i) => i.id === n.id)),
-        };
+        const hits = matches.filter((n) => group.notes.some((i) => i.id === n.id));
+        const rank = hits.length ? (matchRank.get(hits[0]!.id) ?? 99) : 99;
+        return { ...group, named, hits, rank };
       })
       .filter((g) => g.named || g.hits.length)
       .sort(
         (a, b) =>
-          Number(b.named) - Number(a.named) ||
-          (a.hits.length ? matches.findIndex((n) => n.id === a.hits[0]!.id) : 99) -
-            (b.hits.length ? matches.findIndex((n) => n.id === b.hits[0]!.id) : 99) ||
-          a.scope.localeCompare(b.scope),
+          Number(b.named) - Number(a.named) || a.rank - b.rank || a.scope.localeCompare(b.scope),
       )
       .slice(0, 4);
     for (const group of groups) {

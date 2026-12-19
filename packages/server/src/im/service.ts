@@ -18,6 +18,14 @@ import { protectSecret, revealSecret } from "../security.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import { readHome } from "../services/agent-homes.ts";
 import {
+  byId,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "../services/db-helpers.ts";
+import {
   safeFetch,
   validateImCredential,
   type BotIdentity,
@@ -37,15 +45,10 @@ export type SetupState = {
 };
 
 const patchSetup = (setupId: string, patch: Partial<typeof imSetups.$inferInsert>) =>
-  db.update(imSetups).set(patch).where(eq(imSetups.id, setupId)).run();
-const getSetup = (setupId: string) =>
-  db.select().from(imSetups).where(eq(imSetups.id, setupId)).get();
+  updateRows(imSetups, patch, eq(imSetups.id, setupId));
 
 export function assertImAccess(userId: string, agentId: string) {
-  if (
-    !db.select({ id: users.id }).from(users).where(eq(users.id, userId)).get() ||
-    !readVisibleAgent(userId, agentId)
-  )
+  if (!byId(users, userId) || !readVisibleAgent(userId, agentId))
     throw new HttpError("Agent not found.", 404);
 }
 
@@ -58,18 +61,14 @@ export function encryptIm(value: unknown) {
 export const setupState = (row: SetupRecord): SetupState => JSON.parse(revealSecret(row.state)!);
 
 export function integrationCredential(integrationId: string): ImCredential {
-  const row = db
-    .select()
-    .from(imCredentials)
-    .where(eq(imCredentials.integrationId, integrationId))
-    .get();
+  const row = findOne(imCredentials, eq(imCredentials.integrationId, integrationId));
   if (!row) throw new HttpError("Messaging credentials are unavailable.");
   return JSON.parse(revealSecret(row.value)!);
 }
 
 export function ownedIntegration(userId: string, agentId: string, integrationId: string) {
   assertImAccess(userId, agentId);
-  const row = db.select().from(imIntegrations).where(eq(imIntegrations.id, integrationId)).get();
+  const row = byId(imIntegrations, integrationId);
   if (!row || row.userId !== userId || row.agentId !== agentId)
     throw new HttpError("Integration not found.", 404);
   return row;
@@ -77,7 +76,7 @@ export function ownedIntegration(userId: string, agentId: string, integrationId:
 
 export function ownedSetup(userId: string, agentId: string, setupId: string) {
   assertImAccess(userId, agentId);
-  const row = getSetup(setupId);
+  const row = byId(imSetups, setupId);
   if (!row || row.userId !== userId || row.agentId !== agentId)
     throw new HttpError("Setup not found.", 404);
   if (row.expiresAt <= now() && ["authorizing", "pairing"].includes(row.status)) {
@@ -116,12 +115,11 @@ export function listImIntegrations(userId: string, agentId: string): ImIntegrati
 export function listImSetups(userId: string, agentId: string): ImSetup[] {
   assertImAccess(userId, agentId);
   const seen = new Set<ImPlatform>();
-  return db
-    .select()
-    .from(imSetups)
-    .where(and(eq(imSetups.userId, userId), eq(imSetups.agentId, agentId)))
-    .orderBy(desc(imSetups.createdAt))
-    .all()
+  return findAll(
+    imSetups,
+    and(eq(imSetups.userId, userId), eq(imSetups.agentId, agentId)),
+    desc(imSetups.createdAt),
+  )
     .filter(
       (r) =>
         !seen.has(r.platform) &&
@@ -159,29 +157,26 @@ export function listImDeliveries(
     .map(({ error, ...row }) => ({ ...row, error: error ?? undefined }));
 }
 
-function cancelIntegrationQueues(
-  tx: Pick<typeof db, "update">,
-  integrationId: string,
-  outboxError?: string,
-) {
-  tx.update(homeEvents)
-    .set({ status: "cancelled" })
-    .where(
-      and(
-        eq(homeEvents.integrationId, integrationId),
-        inArray(homeEvents.status, ["preparing", "queued"]),
-      ),
-    )
-    .run();
+function cancelIntegrationQueues(integrationId: string, outboxError?: string) {
+  updateRows(
+    homeEvents,
+    { status: "cancelled" },
+    and(
+      eq(homeEvents.integrationId, integrationId),
+      inArray(homeEvents.status, ["preparing", "queued"]),
+    ),
+  );
   if (!outboxError) return;
-  tx.update(imOutbox)
-    .set({ status: "cancelled", error: outboxError })
-    .where(and(eq(imOutbox.integrationId, integrationId), eq(imOutbox.status, "pending")))
-    .run();
-  tx.update(imInbox)
-    .set({ status: "interrupted" })
-    .where(and(eq(imInbox.integrationId, integrationId), eq(imInbox.status, "queued")))
-    .run();
+  updateRows(
+    imOutbox,
+    { status: "cancelled", error: outboxError },
+    and(eq(imOutbox.integrationId, integrationId), eq(imOutbox.status, "pending")),
+  );
+  updateRows(
+    imInbox,
+    { status: "interrupted" },
+    and(eq(imInbox.integrationId, integrationId), eq(imInbox.status, "queued")),
+  );
 }
 
 export function updateImIntegration(
@@ -191,82 +186,72 @@ export function updateImIntegration(
   patch: { enabled?: boolean; proactive?: boolean; notificationDefault?: boolean },
 ) {
   const current = ownedIntegration(userId, agentId, integrationId);
-  db.transaction((tx) => {
+  db.transaction(() => {
     if (patch.notificationDefault)
-      tx.update(imIntegrations)
-        .set({ notificationDefault: false })
-        .where(and(eq(imIntegrations.agentId, agentId), eq(imIntegrations.userId, userId)))
-        .run();
-    tx.update(imIntegrations)
-      .set({
+      updateRows(
+        imIntegrations,
+        { notificationDefault: false },
+        and(eq(imIntegrations.agentId, agentId), eq(imIntegrations.userId, userId)),
+      );
+    updateRows(
+      imIntegrations,
+      {
         ...patch,
         updatedAt: Math.max(now(), current.updatedAt + 1),
         ...(patch.enabled ? { status: "connecting" as const, error: null } : {}),
-      })
-      .where(eq(imIntegrations.id, integrationId))
-      .run();
-    if (patch.enabled === false)
-      cancelIntegrationQueues(tx, integrationId, "Integration disabled.");
+      },
+      eq(imIntegrations.id, integrationId),
+    );
+    if (patch.enabled === false) cancelIntegrationQueues(integrationId, "Integration disabled.");
     else if (patch.proactive === false)
-      tx.update(imOutbox)
-        .set({ status: "cancelled", error: "Proactive messages disabled." })
-        .where(
-          and(
-            eq(imOutbox.integrationId, integrationId),
-            eq(imOutbox.proactive, true),
-            eq(imOutbox.status, "pending"),
-          ),
-        )
-        .run();
+      updateRows(
+        imOutbox,
+        { status: "cancelled", error: "Proactive messages disabled." },
+        and(
+          eq(imOutbox.integrationId, integrationId),
+          eq(imOutbox.proactive, true),
+          eq(imOutbox.status, "pending"),
+        ),
+      );
   });
 }
 
 export function deleteImIntegration(userId: string, agentId: string, integrationId: string) {
   const current = ownedIntegration(userId, agentId, integrationId);
   cancelSetups(userId, agentId, current.platform);
-  cancelIntegrationQueues(db, integrationId);
-  db.delete(imIntegrations).where(eq(imIntegrations.id, integrationId)).run();
+  cancelIntegrationQueues(integrationId);
+  deleteRows(imIntegrations, eq(imIntegrations.id, integrationId));
 }
 
 const cancelSetups = (userId: string, agentId: string, platform: ImPlatform) =>
-  db
-    .update(imSetups)
-    .set({ status: "cancelled", state: "{}" })
-    .where(
-      and(
-        eq(imSetups.userId, userId),
-        eq(imSetups.agentId, agentId),
-        eq(imSetups.platform, platform),
-        inArray(imSetups.status, ["authorizing", "pairing"]),
-      ),
-    )
-    .run();
+  updateRows(
+    imSetups,
+    { status: "cancelled", state: "{}" },
+    and(
+      eq(imSetups.userId, userId),
+      eq(imSetups.agentId, agentId),
+      eq(imSetups.platform, platform),
+      inArray(imSetups.status, ["authorizing", "pairing"]),
+    ),
+  );
 
 export const finishSetup = (setupId: string, status: ImSetup["status"], error?: string) =>
   patchSetup(setupId, { status, state: "{}", error: error ?? null });
 
 function assertBotAvailable(userId: string, agentId: string, platform: ImPlatform, botId: string) {
-  const existing = db
-    .select()
-    .from(imIntegrations)
-    .where(and(eq(imIntegrations.platform, platform), eq(imIntegrations.botId, botId)))
-    .get();
+  const existing = findOne(
+    imIntegrations,
+    and(eq(imIntegrations.platform, platform), eq(imIntegrations.botId, botId)),
+  );
   if (existing && (existing.userId !== userId || existing.agentId !== agentId))
     throw new HttpError(
       "This bot is already assigned to another integration. Use a dedicated bot.",
       409,
     );
-  const staging = db
-    .select()
-    .from(imSetups)
-    .where(
-      and(
-        eq(imSetups.platform, platform),
-        eq(imSetups.botId, botId),
-        eq(imSetups.status, "pairing"),
-      ),
-    )
-    .all();
+  const staging = findAll(
+    imSetups,
+    and(eq(imSetups.platform, platform), eq(imSetups.botId, botId), eq(imSetups.status, "pairing")),
+  );
   if (staging.some((r) => r.expiresAt > now() && (r.userId !== userId || r.agentId !== agentId)))
     throw new HttpError("This bot already has a pending setup. Use a dedicated bot.", 409);
   return existing;
@@ -286,11 +271,7 @@ export async function beginImConnect(
   const state: SetupState = { credential, pairToken: randomBytes(24).toString("base64url") };
   const row = createSetup(userId, agentId, platform, "pairing", state, identity);
   if (existing) {
-    const binding = db
-      .select()
-      .from(imBindings)
-      .where(eq(imBindings.integrationId, existing.id))
-      .get();
+    const binding = findOne(imBindings, eq(imBindings.integrationId, existing.id));
     if (binding)
       completeImPair(row.id, {
         senderId: binding.senderId,
@@ -300,7 +281,7 @@ export async function beginImConnect(
         imageKeys: [],
       });
   }
-  return serializeImSetup(getSetup(row.id)!);
+  return serializeImSetup(byId(imSetups, row.id)!);
 }
 
 function createSetup(
@@ -332,7 +313,7 @@ function createSetup(
   };
   db.transaction(() => {
     cancelSetups(userId, agentId, platform);
-    db.insert(imSetups).values(row).run();
+    insertRow(imSetups, row);
   });
   return row;
 }
@@ -422,7 +403,7 @@ export async function pollImQr(row: SetupRecord) {
     device_code: state.deviceCode,
   });
   const active = () => {
-    const current = getSetup(row.id);
+    const current = byId(imSetups, row.id);
     if (!current || current.status !== "authorizing" || current.expiresAt <= now()) return false;
     assertImAccess(row.userId, row.agentId);
     return true;
@@ -492,7 +473,7 @@ export function serializeImSetup(row: SetupRecord): ImSetup {
 }
 
 export function completeImPair(setupId: string, event: ImIncoming): string | undefined {
-  const row = getSetup(setupId);
+  const row = byId(imSetups, setupId);
   if (!row || row.status !== "pairing" || row.expiresAt <= now()) return;
   assertImAccess(row.userId, row.agentId);
   const state = setupState(row),
@@ -501,17 +482,14 @@ export function completeImPair(setupId: string, event: ImIncoming): string | und
   if (!supplied || !state.pairToken || !timingSafeEqual(digest(supplied), digest(state.pairToken)))
     return;
   assertBotAvailable(row.userId, row.agentId, row.platform, row.botId!);
-  const current = db
-    .select()
-    .from(imIntegrations)
-    .where(
-      and(
-        eq(imIntegrations.agentId, row.agentId),
-        eq(imIntegrations.userId, row.userId),
-        eq(imIntegrations.platform, row.platform),
-      ),
-    )
-    .get();
+  const current = findOne(
+    imIntegrations,
+    and(
+      eq(imIntegrations.agentId, row.agentId),
+      eq(imIntegrations.userId, row.userId),
+      eq(imIntegrations.platform, row.platform),
+    ),
+  );
   const sameBot = current?.botId === row.botId,
     integrationId = sameBot ? current!.id : id("im");
   const offset = Math.max(
@@ -522,50 +500,45 @@ export function completeImPair(setupId: string, event: ImIncoming): string | und
       : 0,
   );
   const encrypted = encryptIm(state.credential);
-  db.transaction((tx) => {
-    if (current && !sameBot)
-      tx.delete(imIntegrations).where(eq(imIntegrations.id, current.id)).run();
+  db.transaction(() => {
+    if (current && !sameBot) deleteRows(imIntegrations, eq(imIntegrations.id, current.id));
     if (sameBot)
-      tx.update(imIntegrations)
-        .set({
+      updateRows(
+        imIntegrations,
+        {
           enabled: true,
           status: "connecting",
           error: null,
           botName: row.botName!,
           offset,
           updatedAt: Math.max(now(), current!.updatedAt + 1),
-        })
-        .where(eq(imIntegrations.id, integrationId))
-        .run();
+        },
+        eq(imIntegrations.id, integrationId),
+      );
     else
-      tx.insert(imIntegrations)
-        .values({
-          id: integrationId,
-          agentId: row.agentId,
-          userId: row.userId,
-          platform: row.platform,
-          botId: row.botId!,
-          botName: row.botName!,
-          status: "connecting",
-          offset,
-          updatedAt: now(),
-        })
-        .run();
-    tx.insert(imCredentials)
+      insertRow(imIntegrations, {
+        id: integrationId,
+        agentId: row.agentId,
+        userId: row.userId,
+        platform: row.platform,
+        botId: row.botId!,
+        botName: row.botName!,
+        status: "connecting",
+        offset,
+        updatedAt: now(),
+      });
+    db.insert(imCredentials)
       .values({ integrationId, value: encrypted })
       .onConflictDoUpdate({ target: imCredentials.integrationId, set: { value: encrypted } })
       .run();
-    tx.insert(imBindings)
+    db.insert(imBindings)
       .values({ integrationId, senderId: event.senderId, chatId: event.chatId })
       .onConflictDoUpdate({
         target: imBindings.integrationId,
         set: { senderId: event.senderId, chatId: event.chatId },
       })
       .run();
-    tx.update(imSetups)
-      .set({ status: "completed", state: "{}" })
-      .where(eq(imSetups.id, row.id))
-      .run();
+    patchSetup(row.id, { status: "completed", state: "{}" });
   });
   enqueueImMessage(
     integrationId,
@@ -620,14 +593,15 @@ export function enqueueImMessage(
 ): ImDelivery {
   if (!text.trim() || text.length > 100_000)
     throw new HttpError("A message must contain between 1 and 100,000 characters.");
-  const row = db.select().from(imIntegrations).where(eq(imIntegrations.id, integrationId)).get();
+  const row = byId(imIntegrations, integrationId);
   if (!row) throw new HttpError("Integration not found.", 404);
   assertImAccess(row.userId, row.agentId);
   if (!row.enabled || (proactive && !row.proactive))
     throw new HttpError("Messaging is disabled for this integration.");
   const storedKey = dedupKey.startsWith("tool:") ? dedupKey : `${integrationId}:${dedupKey}`;
-  db.insert(imOutbox)
-    .values({
+  insertRow(
+    imOutbox,
+    {
       id: id("im_delivery"),
       integrationId,
       dedupKey: storedKey,
@@ -638,18 +612,12 @@ export function enqueueImMessage(
       status: "pending",
       createdAt: now(),
       nextAttemptAt: now(),
-    })
-    .onConflictDoNothing()
-    .run();
-  const delivery = db.select().from(imOutbox).where(eq(imOutbox.dedupKey, storedKey)).get()!;
+    },
+    true,
+  );
+  const delivery = findOne(imOutbox, eq(imOutbox.dedupKey, storedKey))!;
   const actual =
-    delivery.integrationId === row.id
-      ? row
-      : db
-          .select()
-          .from(imIntegrations)
-          .where(eq(imIntegrations.id, delivery.integrationId))
-          .get()!;
+    delivery.integrationId === row.id ? row : byId(imIntegrations, delivery.integrationId)!;
   return {
     id: delivery.id,
     platform: actual.platform,
@@ -660,15 +628,16 @@ export function enqueueImMessage(
 }
 
 export function failImAccess(row: IntegrationRecord) {
-  db.transaction((tx) => {
-    tx.update(imIntegrations)
-      .set({
+  db.transaction(() => {
+    updateRows(
+      imIntegrations,
+      {
         enabled: false,
         status: "error",
         error: "The agent is no longer available to this user.",
-      })
-      .where(eq(imIntegrations.id, row.id))
-      .run();
-    cancelIntegrationQueues(tx, row.id, "Access revoked.");
+      },
+      eq(imIntegrations.id, row.id),
+    );
+    cancelIntegrationQueues(row.id, "Access revoked.");
   });
 }

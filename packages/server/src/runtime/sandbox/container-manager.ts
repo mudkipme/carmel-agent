@@ -1,12 +1,11 @@
 import { rmSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import type { AgentMount } from "@carmel-agent/shared";
-import { eq } from "drizzle-orm";
-import { db } from "../../db/index.ts";
 import { environments } from "../../db/schema.ts";
 import { errorMessage } from "../../errors.ts";
 import { knowledgeShellResources, type KnowledgeShellResources } from "../../knowledge/shell.ts";
 import { agentFolderName, dataDir, ensureDir, resolveDataPath } from "../../paths.ts";
+import { byId, findAll } from "../../services/db-helpers.ts";
 import {
   containerHome,
   containerWorkspace,
@@ -88,6 +87,18 @@ export const resolveEnvironmentTmpDirPath = (e: EnvironmentRecord) =>
   resolveDataPath(`${e.storageDir}/tmp`);
 export const resolveEnvironmentHomeDirPath = (e: EnvironmentRecord) =>
   resolveDataPath(`${e.storageDir}/home`);
+const envDirs = (e: EnvironmentRecord) =>
+  [
+    resolveEnvironmentWorkspacePath(e),
+    resolveEnvironmentTmpDirPath(e),
+    resolveEnvironmentHomeDirPath(e),
+  ] as const;
+const removeContainerOrThrow = async (containerId: string) => {
+  if (!(await removeContainer(containerId)))
+    throw new Error(
+      `Could not remove sandbox ${containerId}; refusing to reuse its browser profile.`,
+    );
+};
 export const isEnvironmentContainerHeld = (id: string) => (containerHolds.get(id) ?? 0) > 0;
 export const holdEnvironmentContainer = (id: string) =>
   void containerHolds.set(id, (containerHolds.get(id) ?? 0) + 1);
@@ -140,12 +151,13 @@ export function containerSignature(
   identity?: SandboxIdentity,
   knowledge?: KnowledgeShellResources,
 ) {
+  const [ws, tmp, home] = envDirs(env);
   return JSON.stringify({
     binds: buildBinds(
-      toHostPath(resolveEnvironmentWorkspacePath(env)),
+      toHostPath(ws),
       containerWorkspace,
-      toHostPath(resolveEnvironmentTmpDirPath(env)),
-      toHostPath(resolveEnvironmentHomeDirPath(env)),
+      toHostPath(tmp),
+      toHostPath(home),
       env.mounts,
     ),
     network: env.network,
@@ -175,7 +187,6 @@ export async function openSandboxJsonLines(
     if (handlers.signal?.aborted || handlers.isCancelled?.()) {
       socket.end();
       socket.destroy();
-      release();
       throw new Error("Sandbox stream was cancelled.");
     }
     return bridgeMuxJsonLines(socket, { ...handlers, onDispose: release });
@@ -195,10 +206,7 @@ function stopTrackedContainer(id: string, entry: ContainerEntry): Promise<void> 
   const pending = pendingStops.get(id);
   if (pending) return pending;
   const stopping = (async () => {
-    if (!(await removeContainer(entry.containerId)))
-      throw new Error(
-        `Could not remove sandbox ${entry.containerId}; refusing to reuse its browser profile.`,
-      );
+    await removeContainerOrThrow(entry.containerId);
     if (containers.get(id) === entry) {
       clearTmp(entry.tmpPath);
       containers.delete(id);
@@ -240,12 +248,9 @@ export function mountedFolder(mounts: AgentMount[], containerPath: string) {
 }
 
 export function toContainerWorkdir(env: EnvironmentRecord, cwd: string) {
-  const mappings = buildEnvironmentMounts(
-    resolveEnvironmentWorkspacePath(env),
-    resolveEnvironmentTmpDirPath(env),
-    resolveEnvironmentHomeDirPath(env),
-    env.mounts,
-  ).sort((a, b) => b.hostPath.length - a.hostPath.length);
+  const mappings = buildEnvironmentMounts(...envDirs(env), env.mounts).sort(
+    (a, b) => b.hostPath.length - a.hostPath.length,
+  );
   for (const { hostPath, containerPath } of mappings)
     if (relativeInside(hostPath, cwd) !== undefined)
       return containerWorkdir(hostPath, cwd, containerPath);
@@ -279,7 +284,7 @@ export async function reapManagedContainers() {
   if (!isSandboxConfigured()) return;
   const stale = await listManagedContainers(`${managedLabel}=1`);
   await removeUntrackedRunners(stale, stale);
-  for (const env of db.select().from(environments).all())
+  for (const env of findAll(environments))
     if (!hasRunner(env.id)) clearTmp(resolveEnvironmentTmpDirPath(env));
 }
 
@@ -287,8 +292,7 @@ async function removeUntrackedRunners(managed: ManagedContainer[], stale: Manage
   const removed = new Set<string>();
   const results = await Promise.allSettled(
     stale.map(async (c) => {
-      if (!(await removeContainer(c.Id)))
-        throw new Error(`Could not remove sandbox ${c.Id}; refusing to reuse its browser profile.`);
+      await removeContainerOrThrow(c.Id);
       removed.add(c.Id);
     }),
   );
@@ -300,7 +304,7 @@ async function removeUntrackedRunners(managed: ManagedContainer[], stale: Manage
       managed.some((c) => c.Labels?.[environmentLabel] === envId && !removed.has(c.Id))
     )
       continue;
-    const env = db.select().from(environments).where(eq(environments.id, envId)).get();
+    const env = byId(environments, envId);
     if (env) clearTmp(resolveEnvironmentTmpDirPath(env));
   }
   const failed = results.find((r) => r.status === "rejected");
@@ -331,12 +335,8 @@ async function createEnvironmentContainer(
     throw e;
   }));
 
-  const workspacePath = resolveEnvironmentWorkspacePath(env);
-  const tmpPath = resolveEnvironmentTmpDirPath(env);
-  const homePath = resolveEnvironmentHomeDirPath(env);
-  ensureDir(workspacePath);
-  ensureDir(tmpPath);
-  ensureDir(homePath);
+  const [workspacePath, tmpPath, homePath] = envDirs(env);
+  for (const dir of [workspacePath, tmpPath, homePath]) ensureDir(dir);
 
   const normalizedMounts = normalizeMountEntries(env.mounts);
   const knowledgeMounts = knowledge.mounts.map((m) => ({ ...m, source: toHostPath(m.source) }));

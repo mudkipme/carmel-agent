@@ -9,6 +9,14 @@ import { carmelPublicBaseUrl } from "../runtime/carmel-links.ts";
 import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
 import { clearHome, readHome, resetHome } from "../services/agent-homes.ts";
 import {
+  byId,
+  columnValues,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "../services/db-helpers.ts";
+import {
   admitHomeInput,
   dispatchHome,
   queuedHomeInputs,
@@ -50,9 +58,11 @@ const CONTROL_COMMANDS = new Set([
   "pair",
 ]);
 const patchOutbox = (oid: string, patch: Partial<typeof imOutbox.$inferInsert>) =>
-  db.update(imOutbox).set(patch).where(eq(imOutbox.id, oid)).run();
+  updateRows(imOutbox, patch, eq(imOutbox.id, oid));
 const patchInbox = (iid: string, patch: Partial<typeof imInbox.$inferInsert>) =>
-  db.update(imInbox).set(patch).where(eq(imInbox.id, iid)).run();
+  updateRows(imInbox, patch, eq(imInbox.id, iid));
+const patchIntegration = (iid: string, patch: Partial<typeof imIntegrations.$inferInsert>) =>
+  updateRows(imIntegrations, patch, eq(imIntegrations.id, iid));
 
 export function imSessionLink(agentId: string, sessionId?: string) {
   const path = sessionId
@@ -63,7 +73,7 @@ export function imSessionLink(agentId: string, sessionId?: string) {
 }
 
 function activeIntegration(integrationId: string) {
-  const row = db.select().from(imIntegrations).where(eq(imIntegrations.id, integrationId)).get();
+  const row = byId(imIntegrations, integrationId);
   if (!row?.enabled) return;
   try {
     assertImAccess(row.userId, row.agentId);
@@ -76,11 +86,7 @@ function activeIntegration(integrationId: string) {
 
 export async function receiveImMessage(integrationId: string, event: ImIncoming) {
   const integration = activeIntegration(integrationId);
-  const binding = db
-    .select()
-    .from(imBindings)
-    .where(eq(imBindings.integrationId, integrationId))
-    .get();
+  const binding = findOne(imBindings, eq(imBindings.integrationId, integrationId));
   if (
     !integration ||
     !binding ||
@@ -96,9 +102,9 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
   const tooLarge = event.text.length > 100_000 || event.imageKeys.length > 5;
   let admissionError: string | undefined;
   const inserted = db.transaction(() => {
-    const res = db
-      .insert(imInbox)
-      .values({
+    const res = insertRow(
+      imInbox,
+      {
         id: inboxId,
         integrationId,
         eventId: event.eventId,
@@ -107,9 +113,9 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
         messageId: event.messageId,
         status: control || tooLarge ? "done" : "queued",
         createdAt: now(),
-      })
-      .onConflictDoNothing()
-      .run();
+      },
+      true,
+    );
     if (!res.changes || control || tooLarge) return res;
     try {
       const admitted = admitHomeInput(integration.userId, integration.agentId, {
@@ -172,13 +178,13 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
         "Cannot clear Home.",
       ),
     status: () => {
-      const work = db
-        .select({ status: issues.status })
-        .from(issues)
-        .where(and(eq(issues.userId, integration.userId), eq(issues.agentId, integration.agentId)))
-        .all();
+      const work = columnValues(
+        issues,
+        issues.status,
+        and(eq(issues.userId, integration.userId), eq(issues.agentId, integration.agentId)),
+      );
       reply(
-        `${integration.botName}: ${integration.status}. Home ${active ? "replying" : "idle"}. ${queued} pending message(s). ${work.filter((i) => i.status === "in_progress").length} issue(s) running, ${work.filter((i) => ["in_review", "needs_input", "blocked"].includes(i.status)).length} need attention.`,
+        `${integration.botName}: ${integration.status}. Home ${active ? "replying" : "idle"}. ${queued} pending message(s). ${work.filter((s) => s === "in_progress").length} issue(s) running, ${work.filter((s) => ["in_review", "needs_input", "blocked"].includes(s)).length} need attention.`,
       );
     },
     web: () => reply(imSessionLink(integration.agentId)),
@@ -189,13 +195,14 @@ export async function receiveImMessage(integrationId: string, event: ImIncoming)
 }
 
 export function recoverImWork() {
-  db.update(imOutbox)
-    .set({
+  updateRows(
+    imOutbox,
+    {
       status: "uncertain",
       error: "Server restarted during delivery. Check the chat before resending.",
-    })
-    .where(eq(imOutbox.status, "sending"))
-    .run();
+    },
+    eq(imOutbox.status, "sending"),
+  );
 }
 
 export class ImManager {
@@ -255,11 +262,7 @@ export class ImManager {
     };
     const currentNow = now();
     const desired = new Set<string>();
-    for (const setup of db
-      .select()
-      .from(imSetups)
-      .where(inArray(imSetups.status, ["authorizing", "pairing"]))
-      .all()) {
+    for (const setup of findAll(imSetups, inArray(imSetups.status, ["authorizing", "pairing"]))) {
       if (setup.expiresAt <= currentNow) {
         finishSetup(setup.id, "expired");
         continue;
@@ -307,22 +310,17 @@ export class ImManager {
           receive: async (event) => {
             if (completeImPair(setup.id, event)) this.dropConnection(key);
           },
-          checkpoint: (offset) =>
-            db.update(imSetups).set({ offset }).where(eq(imSetups.id, setup.id)).run(),
+          checkpoint: (offset) => updateRows(imSetups, { offset }, eq(imSetups.id, setup.id)),
           health: (error) =>
-            db
-              .update(imSetups)
-              .set({ error: error ?? null })
-              .where(and(eq(imSetups.id, setup.id), eq(imSetups.status, "pairing")))
-              .run(),
+            updateRows(
+              imSetups,
+              { error: error ?? null },
+              and(eq(imSetups.id, setup.id), eq(imSetups.status, "pairing")),
+            ),
         });
       }
     }
-    for (const row of db
-      .select()
-      .from(imIntegrations)
-      .where(eq(imIntegrations.enabled, true))
-      .all()) {
+    for (const row of findAll(imIntegrations, eq(imIntegrations.enabled, true))) {
       if (!activeIntegration(row.id)) continue;
       const key = `integration:${row.id}`;
       desired.add(key);
@@ -335,24 +333,20 @@ export class ImManager {
             credential: integrationCredential(row.id),
             offset: row.offset,
             receive: (event) => receiveImMessage(row.id, event),
-            checkpoint: (offset) =>
-              db.update(imIntegrations).set({ offset }).where(eq(imIntegrations.id, row.id)).run(),
+            checkpoint: (offset) => patchIntegration(row.id, { offset }),
             health: (error) => {
               if (this.connections.get(key)?.version !== version) return;
-              db.update(imIntegrations)
-                .set({ status: error ? "error" : "connected", error: error ?? null })
-                .where(eq(imIntegrations.id, row.id))
-                .run();
+              patchIntegration(row.id, {
+                status: error ? "error" : "connected",
+                error: error ?? null,
+              });
             },
           });
         } catch {
-          db.update(imIntegrations)
-            .set({
-              status: "error",
-              error: "Cannot decrypt messaging credentials. Check CARMEL_SECRET_KEY.",
-            })
-            .where(eq(imIntegrations.id, row.id))
-            .run();
+          patchIntegration(row.id, {
+            status: "error",
+            error: "Cannot decrypt messaging credentials. Check CARMEL_SECRET_KEY.",
+          });
         }
       }
       if (this.connections.has(key)) {
@@ -396,11 +390,7 @@ export class ImManager {
         const current = activeIntegration(integrationId);
         return Boolean(current && (!delivery.proactive || current.proactive));
       };
-      const binding = db
-        .select()
-        .from(imBindings)
-        .where(eq(imBindings.integrationId, integrationId))
-        .get();
+      const binding = findOne(imBindings, eq(imBindings.integrationId, integrationId));
       if (!canDeliver() || !binding) {
         patchOutbox(delivery.id, {
           status: "cancelled",
@@ -460,9 +450,7 @@ export class ImManager {
         .orderBy(asc(imInbox.createdAt), asc(sql`rowid`))
         .get();
       if (!input) return;
-      const event = input.homeEventId
-        ? db.select().from(homeEvents).where(eq(homeEvents.id, input.homeEventId)).get()
-        : undefined;
+      const event = input.homeEventId ? byId(homeEvents, input.homeEventId) : undefined;
       if (!event) {
         patchInbox(input.id, { status: "interrupted" });
         continue;
@@ -475,27 +463,20 @@ export class ImManager {
           for (const key of input.imageKeys)
             images.push(await transport.image(key, input.messageId ?? undefined));
           if (!activeIntegration(snapshot.id) || this.stopped) return;
-          db.update(homeEvents)
-            .set({ prompt: { ...input.prompt, images }, status: "queued" })
-            .where(and(eq(homeEvents.id, event.id), eq(homeEvents.status, "preparing")))
-            .run();
-        } catch {
-          db.update(homeEvents)
-            .set({
-              status: "failed",
-              error: "Cannot download this image. Send it again.",
-              finishedAt: now(),
-            })
-            .where(eq(homeEvents.id, event.id))
-            .run();
-          patchInbox(input.id, { status: "done" });
-          enqueueImMessage(
-            snapshot.id,
-            "Cannot download this image. Send it again.",
-            `image-error:${input.id}`,
-            false,
-            event.sessionId,
+          updateRows(
+            homeEvents,
+            { prompt: { ...input.prompt, images }, status: "queued" },
+            and(eq(homeEvents.id, event.id), eq(homeEvents.status, "preparing")),
           );
+        } catch {
+          const msg = "Cannot download this image. Send it again.";
+          updateRows(
+            homeEvents,
+            { status: "failed", error: msg, finishedAt: now() },
+            eq(homeEvents.id, event.id),
+          );
+          patchInbox(input.id, { status: "done" });
+          enqueueImMessage(snapshot.id, msg, `image-error:${input.id}`, false, event.sessionId);
           return;
         }
       }

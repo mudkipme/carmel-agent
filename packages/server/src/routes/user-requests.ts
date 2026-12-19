@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { secretAnswerSchema } from "@carmel-agent/shared";
-import { db } from "../db/index.ts";
 import { userRequests } from "../db/schema.ts";
 import { HttpError } from "../errors.ts";
 import { createRouter, mount } from "../openapi/routes.ts";
 import { OKSchema, SessionSecretSchema, UserRequestSchema } from "../openapi/schemas.ts";
 import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
+import { findOne } from "../services/db-helpers.ts";
 import * as secrets from "../services/environment-secrets.ts";
 import { withPiSession } from "../services/pi-session-storage.ts";
 import * as reqs from "../services/user-requests.ts";
@@ -91,11 +91,10 @@ export function createUserRequestRoutes() {
 async function writableRequest(userId: string, sessionId: string, requestId: string) {
   const session = secrets.assertSessionOwner(userId, sessionId);
   if (session.issueId) throw new HttpError("Issue attempt history is read-only.", 409);
-  const request = db
-    .select()
-    .from(userRequests)
-    .where(and(eq(userRequests.id, requestId), eq(userRequests.sessionId, sessionId)))
-    .get();
+  const request = findOne(
+    userRequests,
+    and(eq(userRequests.id, requestId), eq(userRequests.sessionId, sessionId)),
+  );
   if (!request) throw new HttpError("Request not found.", 404);
   await withPiSession(sessionId, async (pi) => {
     if (request.conversationId !== String(pi.conversation.id))

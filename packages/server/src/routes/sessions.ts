@@ -25,6 +25,7 @@ import { readActiveRunLeaseForSession } from "../services/active-run-lease.ts";
 import * as access from "../services/agent-access.ts";
 import { sessionHome } from "../services/agent-homes.ts";
 import { readSessionMetadataForUser } from "../services/bootstrap.ts";
+import { byId, deleteRows, findAll, insertRow, updateRows } from "../services/db-helpers.ts";
 import * as piStorage from "../services/pi-session-storage.ts";
 import { insertSession } from "../services/session-launch.ts";
 import { entryImageResponse } from "../services/session-images.ts";
@@ -81,19 +82,15 @@ export function createSessionRoutes() {
       const userId = c.get("user").id;
       const agent = access.readVisibleAgent(userId, c.req.param("agentId"));
       if (!agent) throw new HttpError("Agent not found.", 404);
-      return db
-        .select()
-        .from(sessions)
-        .where(
-          and(
-            eq(sessions.userId, userId),
-            eq(sessions.agentId, agent.id),
-            isNotNull(sessions.archivedAt),
-          ),
-        )
-        .orderBy(desc(sessions.archivedAt))
-        .all()
-        .map(sessionMetadataSerializer(userId));
+      return findAll(
+        sessions,
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.agentId, agent.id),
+          isNotNull(sessions.archivedAt),
+        ),
+        desc(sessions.archivedAt),
+      ).map(sessionMetadataSerializer(userId));
     },
   );
 
@@ -179,8 +176,7 @@ export function createSessionRoutes() {
     },
     async (c) => {
       const patch = c.req.valid("json");
-      const current = ownedSessionRecord(c);
-      if (!current) throw new HttpError("Session not found.", 404);
+      const current = requireOwnedSession(c);
       if (current.issueId) throw new HttpError("Issue attempt history is read-only.", 409);
       if (patch.archivedAt && sessionHome(current.id))
         throw new HttpError("Home cannot be archived.", 409);
@@ -192,14 +188,15 @@ export function createSessionRoutes() {
         keys.length &&
         keys.every((k) => k === "pinnedAt" || k === "archivedAt" || k === "taskId")
       ) {
-        db.update(sessions)
-          .set({
+        updateRows(
+          sessions,
+          {
             ...(patch.pinnedAt !== undefined ? { pinnedAt: patch.pinnedAt } : {}),
             ...(patch.archivedAt !== undefined ? { archivedAt: patch.archivedAt } : {}),
             ...(patch.taskId === null ? { taskId: null } : {}),
-          })
-          .where(eq(sessions.id, current.id))
-          .run();
+          },
+          eq(sessions.id, current.id),
+        );
         return serializeSession((await loadSession(current.id))!);
       }
 
@@ -210,9 +207,7 @@ export function createSessionRoutes() {
       if (patch.modelRefId && !nextModelRef) throw new HttpError("Model not found.", 404);
       let thinkingLevel = patch.thinkingLevel ?? current.thinkingLevel;
       if (patch.thinkingLevel !== undefined) {
-        const modelRef =
-          nextModelRef ??
-          db.select().from(modelRefs).where(eq(modelRefs.id, current.modelRefId)).get();
+        const modelRef = nextModelRef ?? byId(modelRefs, current.modelRefId);
         if (modelRef) thinkingLevel = access.resolveSupportedThinkingLevel(modelRef, thinkingLevel);
       }
       return commitSessionChange(current.id, {
@@ -328,15 +323,14 @@ export function createSessionRoutes() {
     "DELETE /sessions/{id} deleteSession",
     { ok: true, errors: [404], responses: { 409: activeRunConflict } },
     async (c) => {
-      const session = ownedSessionRecord(c);
-      if (!session) throw new HttpError("Session not found.", 404);
+      const session = requireOwnedSession(c);
       if (sessionHome(session.id))
         throw new HttpError("Home cannot be deleted from Sessions.", 409);
       if (session.issueId)
         throw new HttpError("Delete the issue to remove its attempt history.", 409);
       assertNoActiveRun(readActiveRunLeaseForSession(session.id));
       await piStorage.deletePiSession(session);
-      db.delete(sessions).where(eq(sessions.id, session.id)).run();
+      deleteRows(sessions, eq(sessions.id, session.id));
     },
   );
 
@@ -391,15 +385,15 @@ export function createSessionRoutes() {
 }
 
 async function persistOrRollback(rows: Shared.Session[], writePi: () => Promise<unknown>) {
-  db.transaction((tx) => {
-    for (const s of rows) tx.insert(sessions).values(Shared.toSessionRow(s)).run();
+  db.transaction(() => {
+    for (const s of rows) insertRow(sessions, Shared.toSessionRow(s));
   });
   try {
     await writePi();
   } catch (err) {
     for (const s of rows) {
       await piStorage.deletePiSession(Shared.toSessionRow(s)).catch(() => undefined);
-      db.delete(sessions).where(eq(sessions.id, s.id)).run();
+      deleteRows(sessions, eq(sessions.id, s.id));
     }
     throw err;
   }
@@ -463,18 +457,17 @@ async function commitSessionChange(
   sessionId: string,
   patch: Partial<typeof sessions.$inferInsert>,
 ) {
-  db.update(sessions)
-    .set({ ...patch, revision: sql`${sessions.revision} + 1` })
-    .where(eq(sessions.id, sessionId))
-    .run();
+  updateRows(
+    sessions,
+    { ...patch, revision: sql`${sessions.revision} + 1` },
+    eq(sessions.id, sessionId),
+  );
   return serializeSession((await loadSession(sessionId))!);
 }
 
 function ownedSessionRecord(c: Ctx) {
   const sessionId = c.req.param("id");
-  const record = sessionId
-    ? db.select().from(sessions).where(eq(sessions.id, sessionId)).get()
-    : undefined;
+  const record = sessionId ? byId(sessions, sessionId) : undefined;
   return record?.userId === c.get("user").id ? record : undefined;
 }
 

@@ -10,13 +10,13 @@ import {
   mount,
   RouteResponseError,
 } from "../openapi/routes.ts";
-import { db } from "../db/index.ts";
 import { agentHomes, agents, collaborations, sessions } from "../db/schema.ts";
 import { errorMessage, HttpError } from "../errors.ts";
 import * as runtime from "../runtime/agent-runtime.ts";
 import * as stream from "../runtime/run-stream.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import { sessionHome } from "../services/agent-homes.ts";
+import { byId, columnValues, updateRows } from "../services/db-helpers.ts";
 import * as homeEvents from "../services/home-events.ts";
 import { NO_PROVIDER_AUTH_MESSAGE, resolveRunModel } from "../services/model-context.ts";
 import { withPiSession } from "../services/pi-session-storage.ts";
@@ -37,14 +37,13 @@ export function createAgentRunRoutes() {
     },
     (c) => {
       const userId = c.get("user").id;
-      const agent = readVisibleAgent(userId, c.req.param("id"));
-      if (!agent) throw new HttpError("Agent not found.", 404);
+      const agent = requireVisibleAgent(userId, c.req.param("id"));
       const activeIds = stream.getActiveSessionIdsForUser(userId);
       if (!activeIds.length) return { sessionIds: [] };
-      const listed = db
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(
+      return {
+        sessionIds: columnValues(
+          sessions,
+          sessions.id,
           and(
             inArray(sessions.id, activeIds),
             eq(sessions.userId, userId),
@@ -53,9 +52,8 @@ export function createAgentRunRoutes() {
             isNull(sessions.taskId),
             isNull(sessions.issueId),
           ),
-        )
-        .all();
-      return { sessionIds: listed.map((row) => row.id) };
+        ),
+      };
     },
   );
 
@@ -86,10 +84,7 @@ export function createAgentRunRoutes() {
       const sessionId = c.req.param("id");
       const session = requireOwnedSession(userId, sessionId);
       if (session.issueId) throw new HttpError("Stop the attempt from the issue.", 409);
-      db.update(collaborations)
-        .set({ waiting: false })
-        .where(eq(collaborations.sourceSessionId, sessionId))
-        .run();
+      updateRows(collaborations, { waiting: false }, eq(collaborations.sourceSessionId, sessionId));
       const home = sessionHome(sessionId);
       if (home) return void (await homeEvents.stopHome(userId, home.agentId));
       await withPiSession(sessionId, async (pi) => {
@@ -129,8 +124,7 @@ export function createAgentRunRoutes() {
     },
     async (c) => {
       const userId = c.get("user").id;
-      const agent = readVisibleAgent(userId, c.req.param("id"));
-      if (!agent) throw new HttpError("Agent not found.", 404);
+      const agent = requireVisibleAgent(userId, c.req.param("id"));
       const body = c.req.valid("json");
       const session = requireOwnedSession(userId, body.sessionId, agent.id);
       if (session.issueId) throw new HttpError("Start a new attempt from the issue.", 409);
@@ -182,10 +176,7 @@ export function createAgentRunRoutes() {
         timezone: body.timezone,
       });
       if (sessionHome(currentSession.id))
-        db.update(agentHomes)
-          .set({ paused: false })
-          .where(eq(agentHomes.sessionId, currentSession.id))
-          .run();
+        updateRows(agentHomes, { paused: false }, eq(agentHomes.sessionId, currentSession.id));
       c.header("x-agent-run-id", run.runId);
       return { runId: run.runId };
     },
@@ -205,8 +196,7 @@ export function createAgentRunRoutes() {
       const userId = c.get("user").id;
       const session = requireOwnedSession(userId, c.req.param("id"));
       if (session.issueId) throw new HttpError("Send updates from the issue.", 409);
-      const agent = readVisibleAgent(userId, session.agentId);
-      if (!agent) throw new HttpError("Agent not found.", 404);
+      const agent = requireVisibleAgent(userId, session.agentId);
       if (blockingUserRequest(session.id))
         throw new HttpError("Respond to the pending request before sending another message.", 409);
       if (!runtime.getActiveAgentRunForSession(userId, session.id))
@@ -249,8 +239,7 @@ export function createAgentRunRoutes() {
     (c) => {
       const userId = c.get("user").id;
       const session = requireOwnedSession(userId, c.req.param("id"));
-      const agent = readVisibleAgent(userId, session.agentId);
-      if (!agent) throw new HttpError("Agent not found.", 404);
+      const agent = requireVisibleAgent(userId, session.agentId);
       return mutateQueueItem(
         userId,
         session.id,
@@ -308,10 +297,14 @@ async function mutateQueueItem(
   if (!done) throw new HttpError(conflictMsg, 409);
 }
 
+function requireVisibleAgent(userId: string, agentId: string) {
+  const agent = readVisibleAgent(userId, agentId);
+  if (!agent) throw new HttpError("Agent not found.", 404);
+  return agent;
+}
+
 function requireOwnedSession(userId: string, sessionId: string | undefined, agentId?: string) {
-  const session = sessionId
-    ? db.select().from(sessions).where(eq(sessions.id, sessionId)).get()
-    : undefined;
+  const session = sessionId ? byId(sessions, sessionId) : undefined;
   if (!session || session.userId !== userId || (agentId && session.agentId !== agentId))
     throw new HttpError("Session not found.", 404);
   return session;

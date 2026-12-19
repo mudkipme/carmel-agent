@@ -1,7 +1,5 @@
-import { createHash } from "node:crypto";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { and, eq } from "drizzle-orm";
 import {
   homeMemorySearchSchema,
   type HomeMemory,
@@ -10,7 +8,6 @@ import {
   type HomeMemorySearchResult,
   type KnowledgeStatus,
 } from "@carmel-agent/shared";
-import { db } from "../db/index.ts";
 import { homeMemorySettings } from "../db/schema.ts";
 import { HttpError, errorMessage } from "../errors.ts";
 import {
@@ -26,8 +23,11 @@ import {
 import { callKnowledgeWorker, type KnowledgeWorkerPlan } from "../knowledge/worker-client.ts";
 import { dataDir } from "../paths.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { findAll } from "../services/db-helpers.ts";
+import { sha256 } from "./llm.ts";
 import {
   activeHomeMemories,
+  patchHomeMemorySettings,
   readHomeMemorySettings,
   searchHomeMemories,
   serializeHomeMemory,
@@ -35,26 +35,20 @@ import {
 
 export { EMPTY_INDEX_STATUS as emptyMemoryIndexStatus };
 
-const owner = (userId: string, agentId: string) =>
-  and(eq(homeMemorySettings.userId, userId), eq(homeMemorySettings.agentId, agentId));
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const fingerprint = (notes: readonly HomeMemory[]) =>
-  hash(JSON.stringify(notes.map((n) => [n.id, n.revision]).sort()));
+  sha256(JSON.stringify(notes.map((n) => [n.id, n.revision]).sort()));
 
 export const homeMemoryIndexKey = (userId: string, agentId: string) =>
-  `home-memory:${hash(JSON.stringify([userId, agentId]))}`;
+  `home-memory:${sha256(JSON.stringify([userId, agentId]))}`;
 export const homeMemoryIndexDir = (userId: string, agentId: string) =>
   resolve(dataDir, "home-memory", homeMemoryIndexKey(userId, agentId).slice(12));
 
 export async function purgeHomeMemoryIndex(userId: string, agentId: string) {
   const key = homeMemoryIndexKey(userId, agentId);
   await knowledgeLock(key, () =>
-    purgeWorkerIndex(key, homeMemoryIndexDir(userId, agentId), () => {
-      db.update(homeMemorySettings)
-        .set({ indexStatus: null, indexDirty: true })
-        .where(owner(userId, agentId))
-        .run();
-    }),
+    purgeWorkerIndex(key, homeMemoryIndexDir(userId, agentId), () =>
+      patchHomeMemorySettings(userId, agentId, { indexStatus: null, indexDirty: true }),
+    ),
   );
 }
 
@@ -70,13 +64,10 @@ function setStatus(
   dirty?: boolean,
 ) {
   const current = readHomeMemorySettings(userId, agentId);
-  db.update(homeMemorySettings)
-    .set({
-      indexStatus: { ...(current.indexStatus ?? EMPTY_INDEX_STATUS), ...patch },
-      ...(dirty === undefined ? {} : { indexDirty: dirty }),
-    })
-    .where(owner(userId, agentId))
-    .run();
+  patchHomeMemorySettings(userId, agentId, {
+    indexStatus: { ...(current.indexStatus ?? EMPTY_INDEX_STATUS), ...patch },
+    ...(dirty === undefined ? {} : { indexDirty: dirty }),
+  });
 }
 
 export async function homeMemoryWorkerPlan(
@@ -148,7 +139,7 @@ export async function searchHomeMemory(
         let stale = false;
         for (const hit of response.hits) {
           const note = hit.sourceId === "memories" ? notesByPath.get(hit.path) : undefined;
-          if (!note || hit.hash !== hash(homeMemoryDocument(note))) {
+          if (!note || hit.hash !== sha256(homeMemoryDocument(note))) {
             stale = true;
             continue;
           }
@@ -167,11 +158,7 @@ export async function searchHomeMemory(
             seen.add(note.id);
             memories.push(note);
           }
-        if (stale)
-          db.update(homeMemorySettings)
-            .set({ indexDirty: true })
-            .where(owner(userId, agentId))
-            .run();
+        if (stale) patchHomeMemorySettings(userId, agentId, { indexDirty: true });
         const staleWarning =
           stale || current.indexDirty
             ? "Some memory changes are awaiting index refresh; current keyword matches are included."
@@ -194,13 +181,13 @@ export async function searchHomeMemory(
     signal?.throwIfAborted();
     if (readHomeMemorySettings(userId, agentId).mode === "off")
       return { memories: [], mode: "fast" };
-    const fallbackWarning =
+    const warning =
       `Semantic retrieval unavailable; using keyword search. ${errorMessage(error, "")}`.trim();
     return {
       memories: keyword(),
       mode: "fast",
-      warning: fallbackWarning,
-      warnings: [fallbackWarning],
+      warning,
+      warnings: [warning],
       reasons: ["semantic_fallback"],
     };
   }
@@ -233,7 +220,7 @@ const runner = createIndexRunner({
     if (busy || aborted) return undefined;
     const nowMs = Date.now();
     let nextDueAt: number | undefined;
-    for (const row of db.select().from(homeMemorySettings).all()) {
+    for (const row of findAll(homeMemorySettings)) {
       if (
         row.mode === "off" ||
         !row.retrieval.enabled ||
@@ -244,7 +231,7 @@ const runner = createIndexRunner({
       const key = homeMemoryIndexKey(row.userId, row.agentId);
       const retryAt = (retries.get(key) ?? 0) + 5 * 60_000;
       if (nowMs < retryAt) {
-        if (nextDueAt === undefined || retryAt < nextDueAt) nextDueAt = retryAt;
+        nextDueAt = nextDueAt === undefined ? retryAt : Math.min(nextDueAt, retryAt);
         continue;
       }
       retries.set(key, nowMs);

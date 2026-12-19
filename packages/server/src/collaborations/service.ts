@@ -15,6 +15,7 @@ import {
 } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { byId, findAll, findOne, insertRow, updateRows } from "../services/db-helpers.ts";
 import {
   createIssue,
   runIssue,
@@ -55,27 +56,26 @@ export {
   type CollaborationOwner,
 };
 
-const getCollab = (cid: string) =>
-  db.select().from(collaborations).where(eq(collaborations.id, cid)).get();
-const getIssue = (iid: string) => db.select().from(issues).where(eq(issues.id, iid)).get();
 const patchCollab = (cid: string, patch: Partial<typeof collaborations.$inferInsert>) =>
-  db.update(collaborations).set(patch).where(eq(collaborations.id, cid)).run();
+  updateRows(collaborations, patch, eq(collaborations.id, cid));
 const addExchange = (collaborationId: string, agentId: string, text: string, delivered = false) =>
-  db
-    .insert(messages)
-    .values({ id: id("exchange"), collaborationId, agentId, text, delivered, createdAt: now() })
-    .run();
+  insertRow(messages, {
+    id: id("exchange"),
+    collaborationId,
+    agentId,
+    text,
+    delivered,
+    createdAt: now(),
+  });
 const capFor = (row: Collaboration): "consult" | "createTask" =>
   row.kind === "consult" ? "consult" : "createTask";
 
 export function readConnections(userId: string, agentId: string): CollaborationConnection[] {
   if (readVisibleAgent(userId, agentId)?.ownerUserId !== userId) throw denied();
-  return db
-    .select()
-    .from(connections)
-    .where(and(eq(connections.agentId, agentId), eq(connections.direction, "outgoing")))
-    .all()
-    .map(({ peerAgentId, capabilities }) => ({ peerAgentId, direction: "outgoing", capabilities }));
+  return findAll(
+    connections,
+    and(eq(connections.agentId, agentId), eq(connections.direction, "outgoing")),
+  ).map(({ peerAgentId, capabilities }) => ({ peerAgentId, direction: "outgoing", capabilities }));
 }
 
 export function saveConnection(userId: string, agentId: string, input: CollaborationConnection) {
@@ -96,14 +96,11 @@ export function saveConnection(userId: string, agentId: string, input: Collabora
 }
 
 export function readCollaboration(owner: CollaborationOwner, collaborationId: string) {
-  const row = getCollab(collaborationId);
+  const row = byId(collaborations, collaborationId);
   const isSource = row?.sourceAgentId === owner.agentId && row.sourceSessionId === owner.sessionId;
   const isTarget =
     row?.targetAgentId === owner.agentId &&
-    receiverCollaboration(
-      owner.sessionId,
-      db.select().from(sessions).where(eq(sessions.id, owner.sessionId)).get()?.issueId,
-    )?.id === row.id;
+    receiverCollaboration(owner.sessionId, byId(sessions, owner.sessionId)?.issueId)?.id === row.id;
   if (!row || row.userId !== owner.userId || (!isSource && !isTarget)) throw denied();
   authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, capFor(row));
   return row;
@@ -114,7 +111,7 @@ export function collaborationView(owner: CollaborationOwner, collaborationId: st
   return {
     ...row,
     sourceKey: undefined,
-    messages: db.select().from(messages).where(eq(messages.collaborationId, row.id)).all(),
+    messages: findAll(messages, eq(messages.collaborationId, row.id)),
     link: row.targetIssueId
       ? `/agents/${row.targetAgentId}/tasks/${row.targetIssueId}`
       : row.targetSessionId
@@ -134,22 +131,15 @@ export function createCollaboration(
   authorizeCollaboration(owner.userId, owner.agentId, target, task ? "createTask" : "consult");
   if (task?.queue) authorizeCollaboration(owner.userId, owner.agentId, target, "queueTask");
   const sourceKey = `${owner.sessionId}:${key}`;
-  const existing = db
-    .select()
-    .from(collaborations)
-    .where(eq(collaborations.sourceKey, sourceKey))
-    .get();
+  const existing = findOne(collaborations, eq(collaborations.sourceKey, sourceKey));
   if (existing) return collaborationView(owner, existing.id);
-  const outstanding = db
-    .select()
-    .from(collaborations)
-    .where(
-      and(
-        eq(collaborations.sourceSessionId, source.id),
-        inArray(collaborations.status, ["queued", "working"]),
-      ),
-    )
-    .all();
+  const outstanding = findAll(
+    collaborations,
+    and(
+      eq(collaborations.sourceSessionId, source.id),
+      inArray(collaborations.status, ["queued", "working"]),
+    ),
+  );
   if (outstanding.length >= 4)
     throw new HttpError(
       "Collect or cancel outstanding collaborations before starting more (maximum four).",
@@ -161,25 +151,23 @@ export function createCollaboration(
     const targetIssue = task
       ? createIssue(owner.userId, target, { ...task, queue: false })
       : undefined;
-    db.insert(collaborations)
-      .values({
-        id: collaborationId,
-        userId: owner.userId,
-        sourceAgentId: owner.agentId,
-        sourceSessionId: source.id,
-        sourceIssueId: source.issueId,
-        targetAgentId: target,
-        targetIssueId: targetIssue?.id,
-        kind: task ? "task" : "consult",
-        status: "queued",
-        request,
-        sourceKey,
-        createdAt: now(),
-      })
-      .run();
+    insertRow(collaborations, {
+      id: collaborationId,
+      userId: owner.userId,
+      sourceAgentId: owner.agentId,
+      sourceSessionId: source.id,
+      sourceIssueId: source.issueId,
+      targetAgentId: target,
+      targetIssueId: targetIssue?.id,
+      kind: task ? "task" : "consult",
+      status: "queued",
+      request,
+      sourceKey,
+      createdAt: now(),
+    });
     addExchange(collaborationId, owner.agentId, request);
     if (!targetIssue) return;
-    db.update(issues).set({ collaborationId }).where(eq(issues.id, targetIssue.id)).run();
+    updateRows(issues, { collaborationId }, eq(issues.id, targetIssue.id));
     addIssueNote(
       owner.userId,
       target,
@@ -217,7 +205,7 @@ export async function sendCollaborationMessage(
   else if (row.kind === "consult")
     patchCollab(row.id, { request: text, answer: null, status: "queued", deliveredKey: null });
   else if (row.targetIssueId) {
-    const issue = getIssue(row.targetIssueId);
+    const issue = byId(issues, row.targetIssueId);
     if (issue?.status === "in_progress")
       await sendIssueUpdate(row.userId, row.targetAgentId, issue.id, text);
     else if (issue && !["done", "cancelled"].includes(issue.status)) {
@@ -245,20 +233,20 @@ export function waitForCollaboration(owner: CollaborationOwner, collaborationId:
     patchCollab(row.id, { waiting: true });
     if (!row.sourceIssueId) return;
     const summary = `Waiting for ${readVisibleAgent(row.userId, row.targetAgentId)!.name}.`;
-    db.update(issues)
-      .set({ verdict: "waiting", verdictSummary: summary })
-      .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "in_progress")))
-      .run();
-    db.update(issueAttempts)
-      .set({ summary, evidence: "The collaboration reply will continue this task automatically." })
-      .where(
-        and(
-          eq(issueAttempts.issueId, row.sourceIssueId),
-          eq(issueAttempts.sessionId, owner.sessionId),
-          eq(issueAttempts.outcome, "running"),
-        ),
-      )
-      .run();
+    updateRows(
+      issues,
+      { verdict: "waiting", verdictSummary: summary },
+      and(eq(issues.id, row.sourceIssueId), eq(issues.status, "in_progress")),
+    );
+    updateRows(
+      issueAttempts,
+      { summary, evidence: "The collaboration reply will continue this task automatically." },
+      and(
+        eq(issueAttempts.issueId, row.sourceIssueId),
+        eq(issueAttempts.sessionId, owner.sessionId),
+        eq(issueAttempts.outcome, "running"),
+      ),
+    );
   });
   return {
     id: row.id,
@@ -279,13 +267,14 @@ export const drainCollaborationResults = async () => {
 
 export function startCollaborationDispatcher() {
   if (dispatcherLoop) return;
-  db.update(collaborations)
-    .set({
+  updateRows(
+    collaborations,
+    {
       status: "failed",
       answer: "The server restarted during this consultation. Send a follow-up to retry.",
-    })
-    .where(and(eq(collaborations.kind, "consult"), eq(collaborations.status, "working")))
-    .run();
+    },
+    and(eq(collaborations.kind, "consult"), eq(collaborations.status, "working")),
+  );
   dispatcherLoop = startWakeLoop({
     topics: ["issues", "sessions"],
     sweepMs: 60_000,
@@ -300,42 +289,33 @@ export function stopCollaborationDispatcher() {
 }
 
 export async function dispatchCollaborations() {
-  for (const row of db
-    .select()
-    .from(collaborations)
-    .where(inArray(collaborations.status, ["queued", "working", "answered", "failed"]))
-    .all()) {
+  for (const row of findAll(
+    collaborations,
+    inArray(collaborations.status, ["queued", "working", "answered", "failed"]),
+  )) {
     const settle = async (answer: string, status: "answered" | "failed", key: string) => {
       if (row.deliveredKey === key) return;
       patchCollab(row.id, { answer, status });
       await deliver(row, answer, key);
     };
     try {
-      for (const m of db
-        .select()
-        .from(messages)
-        .where(
-          and(
-            eq(messages.collaborationId, row.id),
-            eq(messages.agentId, row.targetAgentId),
-            eq(messages.delivered, false),
-          ),
-        )
-        .all()) {
+      for (const m of findAll(
+        messages,
+        and(
+          eq(messages.collaborationId, row.id),
+          eq(messages.agentId, row.targetAgentId),
+          eq(messages.delivered, false),
+        ),
+      )) {
         if (await deliver(row, m.text, `exchange:${m.id}`, false))
-          db.update(messages).set({ delivered: true }).where(eq(messages.id, m.id)).run();
+          updateRows(messages, { delivered: true }, eq(messages.id, m.id));
       }
       if (row.kind === "consult" && row.status === "queued") await launchConsultation(row);
       if (row.kind === "task" && !row.targetIssueId)
         throw new HttpError("The delegated task was deleted.", 403);
       if (row.kind === "task" && row.targetIssueId) {
-        const issue = getIssue(row.targetIssueId);
-        const attempt = db
-          .select()
-          .from(issueAttempts)
-          .where(eq(issueAttempts.issueId, row.targetIssueId))
-          .all()
-          .at(-1);
+        const issue = byId(issues, row.targetIssueId);
+        const attempt = findAll(issueAttempts, eq(issueAttempts.issueId, row.targetIssueId)).at(-1);
         if (issue?.status === "cancelled" && !attempt)
           await settle(
             "The delegated task was cancelled before it started.",
@@ -364,10 +344,11 @@ export async function dispatchCollaborations() {
       } catch {
         patchCollab(row.id, { waiting: false });
         if (row.sourceIssueId)
-          db.update(issues)
-            .set({ status: "needs_input", updatedAt: now() })
-            .where(and(eq(issues.id, row.sourceIssueId), eq(issues.status, "waiting")))
-            .run();
+          updateRows(
+            issues,
+            { status: "needs_input", updatedAt: now() },
+            and(eq(issues.id, row.sourceIssueId), eq(issues.status, "waiting")),
+          );
       }
     }
   }
@@ -382,18 +363,11 @@ async function launchConsultation(row: Collaboration) {
   });
   if (!prepared.ok) throw new HttpError("The target agent's model is unavailable.", 403);
   patchCollab(row.id, { targetSessionId: prepared.value.session.id, status: "working" });
-  const exchange = db
-    .select()
-    .from(messages)
-    .where(eq(messages.collaborationId, row.id))
-    .all()
+  const exchange = findAll(messages, eq(messages.collaborationId, row.id))
     .slice(-20)
     .map((m) => `${m.agentId}: ${m.text}`)
     .join("\n");
-  db.update(sessions)
-    .set({ collaborationId: row.id })
-    .where(eq(sessions.id, prepared.value.session.id))
-    .run();
+  updateRows(sessions, { collaborationId: row.id }, eq(sessions.id, prepared.value.session.id));
   const run = startDetachedAgentRun({
     ...prepared.value,
     promptInput: {
@@ -410,7 +384,7 @@ async function launchConsultation(row: Collaboration) {
 }
 
 async function finishConsultation(row: Collaboration, sessionId: string, result: AgentRunResult) {
-  const current = getCollab(row.id);
+  const current = byId(collaborations, row.id);
   if (!current || current.status === "cancelled") return;
   let answer = result.detail ?? "The consultation failed.";
   if (result.outcome === "succeeded") {
@@ -436,16 +410,17 @@ async function finishConsultation(row: Collaboration, sessionId: string, result:
 }
 
 async function deliver(row: Collaboration, answer: string, key: string, final = true) {
-  row = getCollab(row.id)!;
+  row = byId(collaborations, row.id)!;
   if (!row || row.status === "cancelled") return false;
   if (final && row.deliveredKey === key) return true;
   authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, capFor(row));
   const targetName = readVisibleAgent(row.userId, row.targetAgentId)!.name;
-  const text = `${targetName} replied:\n${answer.slice(0, 16000)}${row.targetIssueId ? `\nTask: /agents/${row.targetAgentId}/tasks/${row.targetIssueId}. Reported results still require human acceptance.` : ""}`;
+  const clipped = answer.slice(0, 16000);
+  const text = `${targetName} replied:\n${clipped}${row.targetIssueId ? `\nTask: /agents/${row.targetAgentId}/tasks/${row.targetIssueId}. Reported results still require human acceptance.` : ""}`;
   const markDelivered = () =>
     patchCollab(row.id, { ...(final ? { deliveredKey: key } : {}), waiting: false });
   if (row.sourceIssueId) {
-    const parent = getIssue(row.sourceIssueId);
+    const parent = byId(issues, row.sourceIssueId);
     if (parent && !["done", "cancelled"].includes(parent.status)) {
       if (row.waiting && parent.status === "in_progress") return false;
       let resumeParent = false;
@@ -462,7 +437,7 @@ async function deliver(row: Collaboration, answer: string, key: string, final = 
     }
   } else if (row.waiting && !sessionHome(row.sourceSessionId)) {
     if (getActiveAgentRunForSessionId(row.sourceSessionId)) return false;
-    const session = db.select().from(sessions).where(eq(sessions.id, row.sourceSessionId)).get();
+    const session = byId(sessions, row.sourceSessionId);
     const agent = readVisibleAgent(row.userId, row.sourceAgentId);
     if (!session || !agent) return false;
     const model = await resolveRunModel(row.userId, session.modelRefId, session.thinkingLevel);
@@ -483,7 +458,7 @@ async function deliver(row: Collaboration, answer: string, key: string, final = 
         id: row.id,
         agentId: row.targetAgentId,
         agentName: targetName,
-        answer: answer.slice(0, 16000),
+        answer: clipped,
         ...(row.targetIssueId ? { taskId: row.targetIssueId } : {}),
         ...(row.targetSessionId ? { sessionId: row.targetSessionId } : {}),
       },

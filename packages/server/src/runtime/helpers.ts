@@ -23,6 +23,7 @@ import { compactionSettingsForWindow } from "../effectors/compaction-policy.ts";
 import { fitToolImages } from "../effectors/pi-durable/index.ts";
 import { errorMessage } from "../errors.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { byId, deleteRows, findAll, insertRow, updateRows } from "../services/db-helpers.ts";
 import { publishHomeEvent } from "../services/home-events.ts";
 import { resolveRunModel } from "../services/model-context.ts";
 import {
@@ -86,9 +87,11 @@ const isActive = (h: HelperRecord) =>
   h.status === "working" || h.status === "sleeping" || h.status === "reporting";
 const isActiveBg = (h: HelperRecord) => h.background && isActive(h);
 const textOut = (text: string) => ({ output: [{ type: "text" as const, text }] });
-const sessionRow = (id: string) => db.select().from(sessions).where(eq(sessions.id, id)).get();
+const helperEntry = async (tx: Tx, id: number) => (await tx.doc(Helpers)).items[String(id)];
+const setHostError = (sessionId: string, error: string | null) =>
+  updateRows(helperHosts, { error }, eq(helperHosts.sessionId, sessionId));
 const subtaskPath = (owner: { sessionId: string; agentId: string }, id: number) => {
-  const issueId = sessionRow(owner.sessionId)?.issueId;
+  const issueId = byId(sessions, owner.sessionId)?.issueId;
   return issueId
     ? `/agents/${owner.agentId}/tasks/${issueId}?subtask=${id}&subtaskSession=${owner.sessionId}`
     : `/agents/${owner.agentId}/sessions/${owner.sessionId}?subtask=${id}`;
@@ -201,7 +204,7 @@ const Reporter = defineTask<ReporterInput, ReporterState, null>({
       const h = (await rt.snapshot(Helpers, ctx))!.items[String(t.input.helperId)]!;
       if (rt.now() < h.deadline)
         await rt.commit(
-          async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "working"),
+          async (tx) => void ((await helperEntry(tx, h.id))!.status = "working"),
           ctx,
         );
       const resolveOutcome = await runHelperChild(rt, h, `helper:${t.id}`, ctx);
@@ -218,17 +221,17 @@ const Reporter = defineTask<ReporterInput, ReporterState, null>({
       if (cp.phase !== "report") return;
       const h = (await rt.snapshot(Helpers, ctx))!.items[String(t.input.helperId)]!;
       await rt.commit(
-        async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "reporting"),
+        async (tx) => void ((await helperEntry(tx, h.id))!.status = "reporting"),
         ctx,
       );
-      if (!sessionRow(t.input.sessionId)?.issueId)
+      if (!byId(sessions, t.input.sessionId)?.issueId)
         publishHomeEvent(t.input.userId, t.input.agentId, {
           sourceKey: `helper:${t.input.sessionId}:${t.id}`,
           kind: "notice",
           text: `[${h.name}](${subtaskPath(t.input, h.id)}) ${cp.failed ? "stopped" : "finished"}.`,
         });
       await rt.commit(async (tx) => {
-        Object.assign((await tx.doc(Helpers)).items[String(h.id)]!, {
+        Object.assign((await helperEntry(tx, h.id))!, {
           status: cp.failed ? "failed" : "done",
           answer: cp.answer,
         });
@@ -239,7 +242,7 @@ const Reporter = defineTask<ReporterInput, ReporterState, null>({
   abort: async (t, rt, ctx) => {
     await (await rt.conversation(t.input.helperId as ConversationId, ctx))?.abort(ctx);
     await rt.commit(async (tx) => {
-      const h = (await tx.doc(Helpers)).items[String(t.input.helperId)];
+      const h = await helperEntry(tx, t.input.helperId);
       if (h) h.status = "stopped";
       return { status: "terminal", outcome: { status: "aborted" } };
     }, ctx);
@@ -306,10 +309,7 @@ export function createHelperExtension(owner: {
           if ((!background && wakeAt > api.now()) || wakeAt > api.now() + 7 * 86400000)
             throw new Error("Delayed subtasks must be background work and wake within seven days.");
           if (background)
-            db.insert(helperHosts)
-              .values({ sessionId: owner.sessionId, updatedAt: Date.now() })
-              .onConflictDoNothing()
-              .run();
+            insertRow(helperHosts, { sessionId: owner.sessionId, updatedAt: Date.now() }, true);
           const helper = await api.commit(async (tx) => {
             const state = await reconcileForegroundHelpers(tx);
             const existing = Object.values(state.items).find((i) => i.callId === api.taskId);
@@ -374,10 +374,7 @@ export function createHelperExtension(owner: {
           return textOut(
             await api.commit(
               async (tx) =>
-                Object.assign(
-                  (await tx.doc(Helpers)).items[String(helper.id)]!,
-                  await resolveOutcome(tx),
-                ).answer,
+                Object.assign((await helperEntry(tx, helper.id))!, await resolveOutcome(tx)).answer,
               ctx,
             ),
           );
@@ -443,8 +440,7 @@ export function createHelperExtension(owner: {
           if (h.status === "sleeping") {
             await api.commit(
               async (tx) =>
-                void ((await tx.doc(Helpers)).items[String(h.id)]!.task +=
-                  `\n\nUpdate: ${args.text}`),
+                void ((await helperEntry(tx, h.id))!.task += `\n\nUpdate: ${args.text}`),
               ctx,
             );
           } else {
@@ -482,13 +478,10 @@ export async function stopHelper(session: PiSession, helperId: number) {
   )?.abort(BACKGROUND_CONTEXT);
   if (h.reporterId) await session.native.waitForTask(h.reporterId as TaskId, BACKGROUND_CONTEXT);
   await session.native.commit(
-    async (tx) => void ((await tx.doc(Helpers)).items[String(h.id)]!.status = "stopped"),
+    async (tx) => void ((await helperEntry(tx, h.id))!.status = "stopped"),
     BACKGROUND_CONTEXT,
   );
-  db.update(helperHosts)
-    .set({ updatedAt: Date.now() })
-    .where(eq(helperHosts.sessionId, session.id))
-    .run();
+  updateRows(helperHosts, { updatedAt: Date.now() }, eq(helperHosts.sessionId, session.id));
 }
 
 type HeldHost = {
@@ -508,7 +501,7 @@ export async function retainHelperHost(
   if (stopped || !(await readHelpers(session)).some(isActiveBg)) return false;
   let host = held.get(session.id);
   if (!host) {
-    const row = sessionRow(session.id);
+    const row = byId(sessions, session.id);
     host = {
       session: await openPiSession(session.id),
       cleanups: [],
@@ -528,7 +521,7 @@ export async function retainHelperHost(
 }
 
 async function configureHost(host: HeldHost) {
-  const row = sessionRow(host.session.id);
+  const row = byId(sessions, host.session.id);
   if (!row) throw new Error("The subtask's session is unavailable.");
   const agent = readVisibleAgent(row.userId, row.agentId);
   if (!agent) throw new Error("This agent is no longer available. Stop its subtasks.");
@@ -591,7 +584,7 @@ async function configureHost(host: HeldHost) {
 }
 
 async function releaseHost(sessionId: string, clearRow = false) {
-  if (clearRow) db.delete(helperHosts).where(eq(helperHosts.sessionId, sessionId)).run();
+  if (clearRow) deleteRows(helperHosts, eq(helperHosts.sessionId, sessionId));
   const host = held.get(sessionId);
   if (!host) return;
   held.delete(sessionId);
@@ -614,7 +607,7 @@ export async function resumeHelperHost(sessionId: string) {
       if (!(await readHelpers(host.session)).some(isActiveBg)) return releaseHost(sessionId, true);
       await configureHost(host);
     }
-    const row = sessionRow(sessionId);
+    const row = byId(sessions, sessionId);
     const agent = row ? readVisibleAgent(row.userId, row.agentId) : undefined;
     if (!agent) throw new Error("This agent is no longer available. Stop its subtasks.");
     if (host.agentRevision !== undefined && host.agentRevision !== agent.updatedAt)
@@ -627,13 +620,9 @@ export async function resumeHelperHost(sessionId: string) {
       );
     if (!inspection.tasks.length && !inspection.submissions.length)
       await releaseHost(sessionId, true);
-    else
-      db.update(helperHosts).set({ error: null }).where(eq(helperHosts.sessionId, sessionId)).run();
+    else setHostError(sessionId, null);
   } catch (error) {
-    db.update(helperHosts)
-      .set({ error: errorMessage(error, "Unable to recover helpers.") })
-      .where(eq(helperHosts.sessionId, sessionId))
-      .run();
+    setHostError(sessionId, errorMessage(error, "Unable to recover helpers."));
     await releaseHost(sessionId);
   } finally {
     preparing.delete(sessionId);
@@ -647,11 +636,7 @@ export function startHelperHosts() {
     topics: ["subtasks", "sessions", "workspace"],
     sweepMs: 60_000,
     run() {
-      const rows = db
-        .select()
-        .from(helperHosts)
-        .all()
-        .filter((r) => !r.error);
+      const rows = findAll(helperHosts).filter((r) => !r.error);
       for (const r of rows)
         void resumeHelperHost(r.sessionId).catch((e) =>
           console.warn("Helper host resume failed:", errorMessage(e)),
@@ -678,7 +663,7 @@ export async function stopAllHelpers(sessionId: string) {
   try {
     pi.registry.install(helperTasks);
     for (const h of await readHelpers(pi)) if (isActive(h)) await stopHelper(pi, h.id);
-    db.delete(helperHosts).where(eq(helperHosts.sessionId, sessionId)).run();
+    deleteRows(helperHosts, eq(helperHosts.sessionId, sessionId));
   } finally {
     await closePiSession(pi);
     await releaseHost(sessionId);

@@ -22,6 +22,7 @@ import { serializeAgentSettings, serializePublicAgent } from "../serializers.ts"
 import { readActiveRunLeaseForAgent } from "../services/active-run-lease.ts";
 import * as access from "../services/agent-access.ts";
 import { deleteAgentTasksForAgent } from "../services/agent-tasks.ts";
+import { byId, deleteRows, findAll, updateRows } from "../services/db-helpers.ts";
 import * as envs from "../services/environments.ts";
 import { deletePiSessions } from "../services/pi-session-storage.ts";
 import { assertNoActiveRun } from "./active-run-conflict.ts";
@@ -39,7 +40,7 @@ export function createAgentRoutes() {
       const user = c.get("user");
       const agent = c.req.valid("json");
       const agentId = c.req.param("id");
-      const current = readAgent(agentId);
+      const current = byId(T.agents, agentId);
       if (current && current.ownerUserId !== user.id) throw new HttpError("Agent not found.", 404);
       if (current) assertNoActiveRun(readActiveRunLeaseForAgent(agentId));
       const chosenEnv = agent.environmentId
@@ -90,10 +91,11 @@ export function createAgentRoutes() {
             .select({ id: T.sessions.id })
             .from(T.sessions)
             .where(eq(T.sessions.agentId, agentId));
-          db.update(T.environmentSecrets)
-            .set({ environmentId: envId })
-            .where(inArray(T.environmentSecrets.sessionId, agentSessions))
-            .run();
+          updateRows(
+            T.environmentSecrets,
+            { environmentId: envId },
+            inArray(T.environmentSecrets.sessionId, agentSessions),
+          );
         }
         return envId;
       });
@@ -108,7 +110,7 @@ export function createAgentRoutes() {
         if (prev && envs.environmentAgents(prev.id).length === 0)
           await envs.deleteEnvironment(prev);
       }
-      return serializePublicAgent(readAgent(agentId)!);
+      return serializePublicAgent(byId(T.agents, agentId)!);
     },
   );
 
@@ -119,18 +121,12 @@ export function createAgentRoutes() {
     deleteAgentTasksForAgent(agentId);
     deleteIssuesForAgent(agentId);
     await deleteAgentKnowledge(agentId);
-    for (const home of db
-      .select()
-      .from(T.homeMemorySettings)
-      .where(eq(T.homeMemorySettings.agentId, agentId))
-      .all())
+    for (const home of findAll(T.homeMemorySettings, eq(T.homeMemorySettings.agentId, agentId)))
       await purgeHomeMemoryIndex(home.userId, agentId);
-    await deletePiSessions(
-      db.select().from(T.sessions).where(eq(T.sessions.agentId, agentId)).all(),
-    );
-    db.delete(T.agentHomes).where(eq(T.agentHomes.agentId, agentId)).run();
-    db.delete(T.sessions).where(eq(T.sessions.agentId, agentId)).run();
-    db.delete(T.agents).where(eq(T.agents.id, agentId)).run();
+    await deletePiSessions(findAll(T.sessions, eq(T.sessions.agentId, agentId)));
+    deleteRows(T.agentHomes, eq(T.agentHomes.agentId, agentId));
+    deleteRows(T.sessions, eq(T.sessions.agentId, agentId));
+    deleteRows(T.agents, eq(T.agents.id, agentId));
     const env = envs.readAgentEnvironment(agent);
     if (envs.environmentAgents(env.id).length === 0) await envs.deleteEnvironment(env);
     else dropBrowsers(env.id);
@@ -254,10 +250,8 @@ export function createAgentRoutes() {
   return route;
 }
 
-const readAgent = (id: string) => db.select().from(T.agents).where(eq(T.agents.id, id)).get();
-
 function requireOwnedAgent(id: string, userId: string, forbiddenMsg?: string) {
-  const agent = readAgent(id);
+  const agent = byId(T.agents, id);
   if (!agent || (!forbiddenMsg && agent.ownerUserId !== userId))
     throw new HttpError("Agent not found.", 404);
   if (agent.ownerUserId !== userId) throw new HttpError(forbiddenMsg!, 403);

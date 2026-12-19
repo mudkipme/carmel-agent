@@ -1,28 +1,28 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { randomUUID } from "node:crypto";
 
 // Isolated corpus and worker. Never starts schedulers or reads deployed agent metadata.
 const root = await mkdtemp(join(tmpdir(), "carmel-knowledge-test-"));
-process.env.CARMEL_AGENT_DATA_DIR = root;
-process.env.DATABASE_URL = ":memory:";
-process.env.CARMEL_HOST_DATA_DIR = "";
-process.env.CARMEL_CONTAINERIZED = "0";
-process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = process.env.CARMEL_TEST_EMBED_MODEL ?? "";
-process.env.CARMEL_KNOWLEDGE_GPU = process.env.CARMEL_TEST_GPU ?? "";
+Object.assign(process.env, {
+  CARMEL_AGENT_DATA_DIR: root,
+  DATABASE_URL: ":memory:",
+  CARMEL_HOST_DATA_DIR: "",
+  CARMEL_CONTAINERIZED: "0",
+  CARMEL_KNOWLEDGE_EMBED_MODEL: process.env.CARMEL_TEST_EMBED_MODEL ?? "",
+  CARMEL_KNOWLEDGE_GPU: process.env.CARMEL_TEST_GPU ?? "",
+});
 const { callKnowledgeWorker, stopKnowledgeWorker, shutdownKnowledgeWorkers } =
   await import("../src/knowledge/worker-client.ts");
 const { knowledgeModelPlan } = await import("../src/knowledge/models.ts");
+
 const agentId = `test-${randomUUID()}`;
-const stateDir = join(root, "state"),
-  sourceDir = join(root, "source");
-await Promise.all(
-  [sourceDir, ...["home", "cache", "config", "notes"].map((p) => join(stateDir, p))].map((p) =>
-    mkdir(p, { recursive: true }),
-  ),
-);
+const stateDir = join(root, "state");
+const sourceDir = join(root, "source");
+const mkdirAll = (paths: string[]) => Promise.all(paths.map((p) => mkdir(p, { recursive: true })));
+await mkdirAll([sourceDir, ...["home", "cache", "config", "notes"].map((p) => join(stateDir, p))]);
 await writeFile(
   join(sourceDir, "household.md"),
   "# Household decisions\n\nThe family holds a budget meeting on Sunday.\n",
@@ -35,23 +35,23 @@ const plan = {
   ...(await knowledgeModelPlan()),
   sources: [{ id: "family", hostPath: sourceDir, description: "Family decisions" }],
   network: false,
-  settings: {
-    enabled: true,
-    acceleration,
-  },
+  settings: { enabled: true, acceleration },
 };
-try {
-  const status = (await callKnowledgeWorker(plan, { op: "update" })) as {
-    documents: number;
-  };
-  assert.equal(status.documents, 1);
-  const result = (await callKnowledgeWorker(plan, {
+const workerSearch = (query: string, mode: "fast" | "semantic" = "fast") =>
+  callKnowledgeWorker(plan, {
     op: "search",
-    mode: "fast",
-    query: "budget",
+    mode,
+    query,
     collections: ["family"],
     limit: 5,
-  })) as { hits: Array<{ sourceId: string; path: string }> };
+  }) as Promise<{
+    hits: Array<{ sourceId: string; path: string }>;
+  }>;
+
+try {
+  const status = (await callKnowledgeWorker(plan, { op: "update" })) as { documents: number };
+  assert.equal(status.documents, 1);
+  const result = await workerSearch("budget");
   assert.equal(result.hits[0]?.sourceId, "family");
   assert.equal(result.hits[0]?.path, "household.md");
   if (model) {
@@ -62,14 +62,7 @@ try {
     };
     assert.equal(embedded.backend, acceleration);
     assert.equal(embedded.needsEmbedding, 0);
-    const semantic = (await callKnowledgeWorker(plan, {
-      op: "search",
-      mode: "semantic",
-      query: "When do we discuss our finances?",
-      collections: ["family"],
-      limit: 5,
-    })) as { hits: unknown[] };
-    assert.ok(semantic.hits.length);
+    assert.ok((await workerSearch("When do we discuss our finances?", "semantic")).hits.length);
     console.log(
       "Embeddings and semantic recall passed:",
       embedded.backend,
@@ -80,9 +73,7 @@ try {
     await copyFile(model, join(plan.modelCacheDir, basename(model)));
     await stopKnowledgeWorker(agentId);
     const secondState = join(root, "second-state");
-    await Promise.all(
-      ["home", "cache", "config"].map((p) => mkdir(join(secondState, p), { recursive: true })),
-    );
+    await mkdirAll(["home", "cache", "config"].map((p) => join(secondState, p)));
     const second = {
       ...plan,
       agentId: `${agentId}-second`,
@@ -102,24 +93,10 @@ try {
     }
   }
   await stopKnowledgeWorker(agentId);
-  const restarted = (await callKnowledgeWorker(plan, {
-    op: "search",
-    mode: "fast",
-    query: "budget",
-    collections: ["family"],
-    limit: 5,
-  })) as { hits: unknown[] };
-  assert.equal(restarted.hits.length, 1);
+  assert.equal((await workerSearch("budget")).hits.length, 1);
   await rm(join(sourceDir, "household.md"));
   await callKnowledgeWorker(plan, { op: "update" });
-  const removed = (await callKnowledgeWorker(plan, {
-    op: "search",
-    mode: "fast",
-    query: "budget",
-    collections: ["family"],
-    limit: 5,
-  })) as { hits: unknown[] };
-  assert.equal(removed.hits.length, 0);
+  assert.equal((await workerSearch("budget")).hits.length, 0);
   console.log("Runner-only indexing, lexical search, persistence, and deletion passed.");
   await stopKnowledgeWorker(agentId);
 
@@ -127,27 +104,29 @@ try {
 
   // Exercise Carmel's authorization and stale-hit filtering against the real index.
   const { eq } = await import("drizzle-orm");
-  const { db, initialize } = await import("../src/db/index.ts");
+  const { initialize } = await import("../src/db/index.ts");
   const { agents } = await import("../src/db/schema.ts");
+  const { updateRows } = await import("../src/services/db-helpers.ts");
   const { createSession, createUser, setAgentWorkingDir } = await import("../src/test-support.ts");
   const service = await import("../src/knowledge/service.ts");
   initialize();
-  const fixture = createSession(),
-    member = createUser();
+  const fixture = createSession();
+  const member = createUser();
+  const refreshAndWait = async () => {
+    await service.refreshKnowledge(fixture.userId, fixture.agentId, false);
+    await service.waitKnowledgeJob(fixture.agentId);
+  };
+  const memberSearch = (query: string, mode?: "fast" | "semantic") =>
+    service.searchKnowledge(member, fixture.agentId, { query, ...(mode ? { mode } : {}) });
   try {
-    db.update(agents)
-      .set({
+    updateRows(
+      agents,
+      {
         shared: true,
-        permissions: {
-          read: true,
-          write: true,
-          edit: true,
-          bash: false,
-          network: false,
-        },
-      })
-      .where(eq(agents.id, fixture.agentId))
-      .run();
+        permissions: { read: true, write: true, edit: true, bash: false, network: false },
+      },
+      eq(agents.id, fixture.agentId),
+    );
     setAgentWorkingDir(fixture.agentId, sourceDir);
     await service.saveKnowledgeSettings(fixture.userId, fixture.agentId, {
       enabled: true,
@@ -162,42 +141,26 @@ try {
       join(sourceDir, "decision.md"),
       "# Shared decision\n\nWe have a vacation budget.\n",
     );
-    await service.refreshKnowledge(fixture.userId, fixture.agentId, false);
-    await service.waitKnowledgeJob(fixture.agentId);
-    const matches = await service.searchKnowledge(member, fixture.agentId, {
-      query: "budget",
-    });
+    await refreshAndWait();
+    const matches = await memberSearch("budget");
     assert.equal(matches.hits.length, 2);
     assert.ok(
       matches.hits.every((hit) => hit.citation.startsWith(`/agents/${fixture.agentId}/knowledge?`)),
     );
     await writeFile(join(sourceDir, "household.md"), "# Family schedule\nUpdated content.\n");
-    const stale = await service.searchKnowledge(member, fixture.agentId, {
-      query: "budget",
-    });
+    const stale = await memberSearch("budget");
     assert.equal(stale.hits.length, 1);
     assert.notEqual(stale.hits[0]?.sourceId, "memories");
     assert.match(stale.warning ?? "", /changed/);
     // Offline semantic fallback must not wait for a download that cannot succeed.
     if (!model) {
-      const fallback = await service.searchKnowledge(member, fixture.agentId, {
-        query: "budget",
-        mode: "semantic",
-      });
+      const fallback = await memberSearch("budget", "semantic");
       assert.equal(fallback.mode, "fast");
       assert.match(fallback.warning ?? "", /not cached/);
     }
     await rm(join(sourceDir, "decision.md"));
-    await service.refreshKnowledge(fixture.userId, fixture.agentId, false);
-    await service.waitKnowledgeJob(fixture.agentId);
-    assert.equal(
-      (
-        await service.searchKnowledge(member, fixture.agentId, {
-          query: "budget",
-        })
-      ).hits.length,
-      0,
-    );
+    await refreshAndWait();
+    assert.equal((await memberSearch("budget")).hits.length, 0);
     console.log(
       `Shared retrieval, citations, stale-hit rejection, ${model ? "" : "offline fallback, "}and source deletion passed.`,
     );

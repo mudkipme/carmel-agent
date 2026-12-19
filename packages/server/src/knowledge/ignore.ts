@@ -58,22 +58,16 @@ export async function previewKnowledgeDirectory(
     excluded++;
     sample({ path, included: false, reason, ...(rule ? { rule } : {}) });
   };
+  const hitLimit = () => (scanned >= 2_000 || Date.now() >= deadline ? (truncated = true) : false);
   const stack = [""];
-  while (stack.length) {
-    if (scanned >= 2_000 || Date.now() >= deadline) {
-      truncated = true;
-      break;
-    }
+  while (stack.length && !hitLimit()) {
     const relDir = stack.pop()!;
     const absDir = relDir ? join(root, relDir) : root;
     const entries = await readdir(absDir, { withFileTypes: true }).catch(() => null);
     if (!entries) continue;
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (scanned >= 2_000 || Date.now() >= deadline) {
-        truncated = true;
-        break;
-      }
+      if (hitLimit()) break;
       scanned++;
       const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
       if (isDefaultExcludedSegment(entry.name)) {

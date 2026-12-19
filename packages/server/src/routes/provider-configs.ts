@@ -14,6 +14,7 @@ import { serializeProviderConfig } from "../serializers.ts";
 import { readActiveRunLeaseForProviderConfig } from "../services/active-run-lease.ts";
 import * as access from "../services/agent-access.ts";
 import { readBootstrapPayload } from "../services/bootstrap.ts";
+import { byId, columnValues, deleteRows } from "../services/db-helpers.ts";
 import { readProviderModels } from "../services/model-catalog.ts";
 import { listOllamaModels, listOpenAICompatibleModels } from "../services/provider-auth.ts";
 import { assertNoActiveRun } from "./active-run-conflict.ts";
@@ -37,7 +38,7 @@ export function createProviderConfigRoutes() {
         ? (cfg.api ?? (Shared.DEFAULT_MODEL_API as Shared.OpenAICompatibleApi))
         : null;
       const timestamp = now();
-      const current = readProviderConfig(id);
+      const current = byId(providerConfigs, id);
       if (current) assertNoActiveRun(readActiveRunLeaseForProviderConfig(current.id));
 
       const authType = cfg.authType ?? current?.authType ?? "api_key";
@@ -58,7 +59,7 @@ export function createProviderConfigRoutes() {
         .values({ ...cfg, ...fields, id, createdAt: current?.createdAt ?? timestamp })
         .onConflictDoUpdate({ target: providerConfigs.id, set: fields })
         .run();
-      return serializeProviderConfig(readProviderConfig(id)!);
+      return serializeProviderConfig(byId(providerConfigs, id)!);
     },
   );
 
@@ -150,12 +151,7 @@ export function createProviderConfigRoutes() {
       requireProviderConfig(id);
       assertNoActiveRun(readActiveRunLeaseForProviderConfig(id));
       const deletedModelIds = new Set(
-        db
-          .select({ id: modelRefs.id })
-          .from(modelRefs)
-          .where(eq(modelRefs.providerConfigId, id))
-          .all()
-          .map((m) => m.id),
+        columnValues(modelRefs, modelRefs.id, eq(modelRefs.providerConfigId, id)),
       );
       if (
         deletedModelIds.size > 0 &&
@@ -170,8 +166,8 @@ export function createProviderConfigRoutes() {
 
       db.transaction(() => {
         if (deletedModelIds.size > 0) access.reassignModelReferences(deletedModelIds);
-        db.delete(modelRefs).where(eq(modelRefs.providerConfigId, id)).run();
-        db.delete(providerConfigs).where(eq(providerConfigs.id, id)).run();
+        deleteRows(modelRefs, eq(modelRefs.providerConfigId, id));
+        deleteRows(providerConfigs, eq(providerConfigs.id, id));
       });
       return readBootstrapPayload(userId);
     },
@@ -180,11 +176,8 @@ export function createProviderConfigRoutes() {
   return route;
 }
 
-const readProviderConfig = (id: string) =>
-  db.select().from(providerConfigs).where(eq(providerConfigs.id, id)).get();
-
 function requireProviderConfig(id: string) {
-  const cfg = readProviderConfig(id);
+  const cfg = byId(providerConfigs, id);
   if (!cfg) throw new HttpError("Provider config not found.", 404);
   return cfg;
 }

@@ -18,8 +18,8 @@ import {
   type AgentMessage,
 } from "../effectors/pi-durable/index.ts";
 import { and, eq } from "drizzle-orm";
-import { db } from "../db/index.ts";
 import { now } from "../db/seed.ts";
+import { byId, updateRows } from "../services/db-helpers.ts";
 import {
   agents,
   collaborations,
@@ -188,6 +188,12 @@ function getQueuedTarget(sessionId: string, submissionId: string) {
 const formatSubmissionEntryId = (id: SubmissionId, rec: { status: string; entry?: number }) =>
   rec.status === "placed" ? `durable:${rec.entry}` : `submission:${id}`;
 
+const finishRun = (run: ActiveAgentRun, outcome: RunOutcome, reason?: RunAbortReason) => {
+  const result = outcome.result(reason);
+  emitRunEvent(run, { type: "run_finished", result });
+  finishAgentRun(run, result);
+};
+
 export async function steerAgentRun(sessionId: string, text: string) {
   const active = runningSessions.get(sessionId);
   if (!active) return undefined;
@@ -316,31 +322,24 @@ function createAgentRun(input: AgentRunInput): AgentRun {
   return { ...input, run, abort, outcome: new RunOutcome(), model };
 }
 
-export function startDetachedAgentRun(input: AgentRunInput): ActiveAgentRun {
+const scheduleRun = (input: AgentRunInput, schedule: (fn: () => void) => void): ActiveAgentRun => {
   const ctx = createAgentRun(input);
-  queueMicrotask(() => void startAgentRun(ctx));
+  schedule(() => void startAgentRun(ctx));
   return ctx.run;
-}
+};
 
-export function admitAgentRun(input: AgentRunInput): ActiveAgentRun {
-  const ctx = createAgentRun(input);
-  setImmediate(() => void startAgentRun(ctx));
-  return ctx.run;
-}
+export const startDetachedAgentRun = (input: AgentRunInput) => scheduleRun(input, queueMicrotask);
+export const admitAgentRun = (input: AgentRunInput) => scheduleRun(input, setImmediate);
 
 async function startAgentRun(context: AgentRun) {
   const { run, abort, outcome, agent, session, model, thinkingLevel, promptInput } = context;
   if (run.started) return;
   run.started = true;
-  if (abort.requested) {
-    const result = outcome.result(abort.reason);
-    emitRunEvent(run, { type: "run_finished", result });
-    finishAgentRun(run, result);
-    return;
-  }
+  if (abort.requested) return finishRun(run, outcome, abort.reason);
 
+  const emit = (e: AgentRunEvent) => emitRunEvent(run, e);
   const retry = new RetryBranch();
-  const contextReporter = new ContextReporter(model.contextWindow, (e) => emitRunEvent(run, e));
+  const contextReporter = new ContextReporter(model.contextWindow, emit);
   const guard = new RunGuard(runGuardLimits());
   let guardTimer: ReturnType<typeof setInterval> | undefined;
   let piSession: PiSession | undefined;
@@ -431,7 +430,7 @@ async function startAgentRun(context: AgentRun) {
       },
       runContext,
     );
-    const conversation = piSession.conversation;
+    const { conversation } = piSession;
     runningSessions.set(session.id, { conversation, piSession });
     abort.attach(conversation);
 
@@ -441,7 +440,7 @@ async function startAgentRun(context: AgentRun) {
       const key = JSON.stringify(items);
       if (key === lastQueueKey) return;
       lastQueueKey = key;
-      emitRunEvent(run, { type: "queue_update", items });
+      emit({ type: "queue_update", items });
     };
     unsubscribe = harness.observe((event: RunChange) => {
       if (!abort.requested && event.type === "state") {
@@ -458,7 +457,7 @@ async function startAgentRun(context: AgentRun) {
         msg?.role === "toolResult" ? guard.recordToolCall() : (guard.recordActivity(), undefined);
       if (stop) abort.request("guard");
       const projected = projectRunEvent(event);
-      if (projected) emitRunEvent(run, projected);
+      if (projected) emit(projected);
       if (msg?.role === "assistant") {
         const failure = contextReporter.lastTurnFailure;
         const formattedFailure = failure ? formatTurnFailure(failure) : undefined;
@@ -473,10 +472,7 @@ async function startAgentRun(context: AgentRun) {
           detail: formattedFailure ?? msg.errorMessage,
           empty: msg.stopReason === "stop" && !hasOutput,
         });
-        emitRunEvent(run, {
-          type: "turn_end",
-          ...(formattedFailure ? { errorMessage: formattedFailure } : {}),
-        });
+        emit({ type: "turn_end", ...(formattedFailure ? { errorMessage: formattedFailure } : {}) });
       }
     });
     emitQueueIfChanged(harness.snapshot.docs["pi.inbox"] as InboxState | undefined);
@@ -564,7 +560,7 @@ async function startAgentRun(context: AgentRun) {
       console.warn("Session error persistence failed:", errorMessage(e));
       outcome.recordPersistenceFailure(errorMessage(e));
     }
-    emitRunEvent(run, { type: "agent_end" });
+    emit({ type: "agent_end" });
   } finally {
     if (guardTimer) clearInterval(guardTimer);
     runningSessions.delete(session.id);
@@ -576,28 +572,21 @@ async function startAgentRun(context: AgentRun) {
   }
 }
 
+type RunResources = {
+  piSession?: PiSession;
+  harness?: PiRun;
+  execution?: ServerExecution;
+  unsubscribe?: () => void;
+  isHome: boolean;
+};
+
 async function finalizeRun(
   context: AgentRun,
-  {
-    piSession,
-    harness,
-    execution,
-    unsubscribe,
-    isHome,
-  }: {
-    piSession?: PiSession;
-    harness?: PiRun;
-    execution?: ServerExecution;
-    unsubscribe?: () => void;
-    isHome: boolean;
-  },
+  { piSession, harness, execution, unsubscribe, isHome }: RunResources,
 ) {
   const { run, abort, outcome, session, modelRef, model, modelRuntime, thinkingLevel } = context;
   if (abort.reason === "user")
-    db.update(collaborations)
-      .set({ waiting: false })
-      .where(eq(collaborations.sourceSessionId, session.id))
-      .run();
+    updateRows(collaborations, { waiting: false }, eq(collaborations.sourceSessionId, session.id));
   abort.release();
 
   let keepExecution = false;
@@ -645,11 +634,7 @@ async function finalizeRun(
     if (!shouldGenerateSessionTitle(session.title, finalMessages)) return;
     await step(
       async () => {
-        const fastRefId = db
-          .select()
-          .from(users)
-          .where(eq(users.id, session.userId))
-          .get()?.fastTaskModelRefId;
+        const fastRefId = byId(users, session.userId)?.fastTaskModelRefId;
         const fast = fastRefId ? await resolveModelContext(session.userId, fastRefId) : undefined;
         const title = await generateSessionTitle({
           ...(fast?.ok
@@ -674,9 +659,7 @@ async function finalizeRun(
   } catch (e) {
     console.warn("Execution environment cleanup failed:", errorMessage(e));
   } finally {
-    const result = outcome.result(abort.reason);
-    emitRunEvent(run, { type: "run_finished", result });
-    finishAgentRun(run, result);
+    finishRun(run, outcome, abort.reason);
   }
 }
 
@@ -712,6 +695,18 @@ export class HarnessAbortGate {
   }
 }
 
+type NavigableTarget = PiSession | { moveTo(entryId: string | null): Promise<void> };
+
+async function navigateTarget(
+  target: NavigableTarget,
+  entryId: string | null,
+  onNavigate?: () => Promise<void>,
+) {
+  if ("moveTo" in target) return target.moveTo(entryId);
+  await navigatePiSession(target, entryId);
+  await onNavigate?.();
+}
+
 export class RetryBranch {
   #originalLeafId?: string;
   #messagePersisted = false;
@@ -732,14 +727,9 @@ export class RetryBranch {
       this.#messagePersisted = true;
   }
 
-  async restore(
-    target: PiSession | { moveTo(entryId: string | null): Promise<void> },
-    onNavigate?: () => Promise<void>,
-  ) {
-    if (this.#originalLeafId === undefined) return;
-    if ("moveTo" in target) return target.moveTo(this.#originalLeafId);
-    await navigatePiSession(target, this.#originalLeafId);
-    await onNavigate?.();
+  async restore(target: NavigableTarget, onNavigate?: () => Promise<void>) {
+    if (this.#originalLeafId !== undefined)
+      await navigateTarget(target, this.#originalLeafId, onNavigate);
   }
 }
 
@@ -761,24 +751,17 @@ export async function prepareAgentRunPrompt(
     throw new Error("Cannot retry: the active session branch must end in a user message.");
   const message = lastEntry.message as Extract<AgentMessage, { role: "user" }>;
   const references = getMessageReferences(message);
-  const text =
-    typeof message.content === "string"
-      ? message.content
-      : message.content
-          .filter((p) => p.type === "text")
-          .map((p) => p.text)
-          .join("\n\n");
-  const images =
-    typeof message.content === "string"
-      ? undefined
-      : message.content.filter((p) => p.type === "image");
+  const parts = typeof message.content === "string" ? undefined : message.content;
+  const text = parts
+    ? parts
+        .filter((p) => p.type === "text")
+        .map((p) => p.text)
+        .join("\n\n")
+    : (message.content as string);
+  const images = parts?.filter((p) => p.type === "image");
   if (!text.trim() && !images?.length && !references.length)
     throw new Error("Cannot retry an empty user message.");
-  if ("moveTo" in target) await target.moveTo(lastEntry.parentId);
-  else {
-    await navigatePiSession(target, lastEntry.parentId);
-    await onNavigate?.();
-  }
+  await navigateTarget(target, lastEntry.parentId, onNavigate);
   return {
     promptInput: {
       text,
@@ -844,11 +827,11 @@ export function commitSessionAtRevision(
   patch: Partial<Pick<SessionRecord, "modelRefId" | "thinkingLevel" | "title" | "updatedAt">>,
 ) {
   const revision = expectedRevision + 1;
-  return db
-    .update(sessions)
-    .set({ ...patch, revision })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.revision, expectedRevision)))
-    .run().changes === 1
+  return updateRows(
+    sessions,
+    { ...patch, revision },
+    and(eq(sessions.id, sessionId), eq(sessions.revision, expectedRevision)),
+  ).changes === 1
     ? revision
     : undefined;
 }

@@ -43,16 +43,7 @@ export async function knowledgeLock<T>(
   return new Promise<T>((res, rej) => {
     const abort = () => rej(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
-    result.then(
-      (v) => {
-        signal.removeEventListener("abort", abort);
-        res(v);
-      },
-      (e) => {
-        signal.removeEventListener("abort", abort);
-        rej(e);
-      },
-    );
+    result.finally(() => signal.removeEventListener("abort", abort)).then(res, rej);
   });
 }
 
@@ -96,7 +87,7 @@ const label = "carmel.knowledge";
 const workers = new Map<string, { signature: string; client: WorkerClient; lastUsed: number }>();
 let reaper: ReturnType<typeof setInterval> | undefined;
 const MAX_RESPONSE = 512 * 1024;
-const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+export const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const positive = (v: string | undefined, fallback: number) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -166,21 +157,19 @@ export function knowledgeContainerSpec(plan: KnowledgeWorkerPlan, identity: Sand
   };
 }
 
+const WORKER_TIMEOUTS: Record<string, { env?: string; fallback: number }> = {
+  update: { env: "CARMEL_KNOWLEDGE_UPDATE_TIMEOUT_MS", fallback: 15 * 60_000 },
+  embed: { env: "CARMEL_KNOWLEDGE_EMBED_TIMEOUT_MS", fallback: 6 * 60 * 60_000 },
+  prepare: { fallback: 15 * 60_000 },
+};
+
 export function knowledgeWorkerTimeoutMs(operation: unknown) {
-  if (operation === "update" || operation === "embed") {
-    const isEmbed = operation === "embed";
-    const configured = Number(
-      isEmbed
-        ? process.env.CARMEL_KNOWLEDGE_EMBED_TIMEOUT_MS
-        : process.env.CARMEL_KNOWLEDGE_UPDATE_TIMEOUT_MS,
-    );
-    return Number.isInteger(configured) && configured > 0 && configured <= 2_147_483_647
-      ? configured
-      : isEmbed
-        ? 6 * 60 * 60_000
-        : 15 * 60_000;
-  }
-  return operation === "prepare" ? 15 * 60_000 : 60_000;
+  const cfg = typeof operation === "string" ? WORKER_TIMEOUTS[operation] : undefined;
+  if (!cfg) return 60_000;
+  const configured = cfg.env ? Number(process.env[cfg.env]) : NaN;
+  return Number.isInteger(configured) && configured > 0 && configured <= 2_147_483_647
+    ? configured
+    : cfg.fallback;
 }
 
 export async function callKnowledgeWorker(
@@ -216,14 +205,12 @@ async function callWorker(
     const containerId = await createContainer(`carmel-knowledge-${randomUUID()}`, spec);
     try {
       await startContainer(containerId);
-      const attaching = new AbortController();
-      const attachTimer = setTimeout(() => attaching.abort(), 30_000);
       const entrypoint = `import(${JSON.stringify(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`)}).catch(error => { console.error(error.message); process.exitCode = 1; })`;
       const { socket } = await attachExecStdio(
         containerId,
         { cmd: ["node", "-e", entrypoint], workingDir: "/state", env: [] },
-        attaching.signal,
-      ).finally(() => clearTimeout(attachTimer));
+        AbortSignal.timeout(30_000),
+      );
       const client = new WorkerClient(containerId, socket);
       entry = { signature, client, lastUsed: Date.now() };
       workers.set(key, entry);
@@ -345,8 +332,7 @@ export class WorkerClient {
         buffer = buffer.slice(end + 1);
         if (!this.pending || msg.id !== this.pending.id)
           throw new Error("Unexpected knowledge runner response.");
-        const pending = this.pending;
-        this.pending = undefined;
+        const pending = this.takePending()!;
         if (typeof msg.error === "string") pending.reject(new Error(msg.error));
         else pending.resolve(msg.result);
       }
@@ -389,11 +375,14 @@ export class WorkerClient {
       signal?.removeEventListener("abort", abort);
     }
   }
-  close(error = new Error("Knowledge runner closed.")) {
-    this.closed = true;
+  private takePending() {
     const pending = this.pending;
     this.pending = undefined;
-    pending?.reject(error);
+    return pending;
+  }
+  close(error = new Error("Knowledge runner closed.")) {
+    this.closed = true;
+    this.takePending()?.reject(error);
     this.socket.destroy();
   }
 }

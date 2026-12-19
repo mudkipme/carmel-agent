@@ -103,6 +103,8 @@ const delegatedMethods: Record<DelegatedMethod, DelegateSpec> = {
 
 const DelegatedExecutionEnv = class {} as new () => ExecutionEnv;
 const uniquePaths = (paths: string[]) => [...new Set(paths.map((p) => resolve(p)))];
+const permDenied = (kind: "Read" | "Write", path: string) =>
+  new FileError("permission_denied", `${kind} permission is disabled for this agent.`, path);
 const fileErrorCodes: Record<string, FileError["code"]> = {
   ENOENT: "not_found",
   EACCES: "permission_denied",
@@ -142,9 +144,8 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
     this.workspaceDir = resolve(resolveEnvironmentWorkspacePath(env));
     this.tmpDir = resolve(resolveEnvironmentTmpDirPath(env));
     this.homeDir = resolve(resolveEnvironmentHomeDirPath(env));
-    if (!ws.mounted) ensureDir(this.hostCwd);
-    ensureDir(this.tmpDir);
-    ensureDir(this.homeDir);
+    for (const dir of [this.tmpDir, this.homeDir, ...(ws.mounted ? [] : [this.hostCwd])])
+      ensureDir(dir);
     this.node = new NodeExecutionEnv({ cwd: this.hostCwd });
 
     const allMounts = buildEnvironmentMounts(
@@ -212,13 +213,9 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
 
   resolveAuthorizedPath(path: string, mode: AccessMode = "read", workspaceOnly = false) {
     if (mode === "read" && !this.agent.permissions.read && !this.agent.permissions.edit)
-      throw new FileError("permission_denied", "Read permission is disabled for this agent.", path);
+      throw permDenied("Read", path);
     if (mode === "write" && !this.agent.permissions.write && !this.agent.permissions.edit)
-      throw new FileError(
-        "permission_denied",
-        "Write permission is disabled for this agent.",
-        path,
-      );
+      throw permDenied("Write", path);
     const clean = path.startsWith("@") ? path.slice(1) : path;
     const normalized = isAbsolute(clean) ? resolve(clean) : undefined;
     const hostRoot =
@@ -297,45 +294,46 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
   }
 
   rename(from: string, to: string, workspaceOnly = false, context?: Context) {
-    return this.fileResult(from, context, () => {
-      const rp = (p: string) =>
-        workspaceOnly
-          ? this.resolveBrowserPath(p, "write")
-          : this.resolveAuthorizedPath(p, "write");
-      return renameFile(rp(from), rp(to));
-    });
+    return this.fileResult(from, context, () =>
+      renameFile(
+        this.resolveTarget(from, "write", workspaceOnly),
+        this.resolveTarget(to, "write", workspaceOnly),
+      ),
+    );
   }
 
   createTempDir(prefix: string | undefined, context: Context) {
     return this.fileResult(this.tmpDir, context, async () =>
-      this.toContainerPath(
-        await mkdtemp(resolve(this.tmpDir, basename(prefix || "tmp-") || "tmp-")),
-      ),
+      this.toContainerPath(await this.mkTempDir(prefix)),
     );
   }
 
   createTempFile(options: { prefix?: string; suffix?: string } | undefined, context: Context) {
     return this.fileResult(this.tmpDir, context, async () => {
-      const dir = await mkdtemp(
-        resolve(this.tmpDir, basename(options?.prefix || "tmp-") || "tmp-"),
+      const path = resolve(
+        await this.mkTempDir(options?.prefix),
+        `file${options?.suffix ? basename(options.suffix) : ""}`,
       );
-      const path = resolve(dir, `file${options?.suffix ? basename(options.suffix) : ""}`);
       await (await open(path, "wx")).close();
       return this.toContainerPath(path);
     });
   }
 
   async createFileExclusive(path: string, workspaceOnly = false): Promise<Result<void, FileError>> {
-    if (!this.agent.permissions.write)
-      return err(
-        new FileError("permission_denied", "Write permission is disabled for this agent.", path),
-      );
+    if (!this.agent.permissions.write) return err(permDenied("Write", path));
     return this.fileResult(path, undefined, async () => {
-      const p = workspaceOnly
-        ? this.resolveBrowserPath(path, "write")
-        : this.resolveAuthorizedPath(path, "write");
-      await (await open(p, "wx")).close();
+      await (await open(this.resolveTarget(path, "write", workspaceOnly), "wx")).close();
     });
+  }
+
+  private mkTempDir(prefix?: string) {
+    return mkdtemp(resolve(this.tmpDir, basename(prefix || "tmp-") || "tmp-"));
+  }
+
+  private resolveTarget(path: string, mode: AccessMode, workspaceOnly: boolean) {
+    return workspaceOnly
+      ? this.resolveBrowserPath(path, mode)
+      : this.resolveAuthorizedPath(path, mode);
   }
 
   async exec(
@@ -460,13 +458,9 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
   ) {
     const spec = typeof rawSpec === "string" ? { mode: rawSpec } : rawSpec;
     if (spec.require === "read" && !this.agent.permissions.read)
-      return err(
-        new FileError("permission_denied", "Read permission is disabled for this agent.", path),
-      );
+      return err(permDenied("Read", path));
     if (spec.require === "write" && !this.agent.permissions.write)
-      return err(
-        new FileError("permission_denied", "Write permission is disabled for this agent.", path),
-      );
+      return err(permDenied("Write", path));
     if ((rest.at(-1) as Context | undefined)?.abortSignal?.aborted)
       return err(new FileError("aborted", "Operation aborted.", path));
     const mode: AccessMode =
