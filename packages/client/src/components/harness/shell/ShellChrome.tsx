@@ -4,6 +4,7 @@ import type { AgentConfig, ModelRef, SessionMetadata } from "@carmel-agent/share
 import {
   BookOpenIcon,
   CalendarClockIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   Columns2Icon,
@@ -164,6 +165,18 @@ function NavControls({ collapse, className }: { collapse?: boolean; className?: 
   );
 }
 
+const AGENTS_COLLAPSED_KEY = "carmel-sidebar-agents-collapsed";
+
+function readAgentsCollapsed() {
+  try {
+    return (
+      typeof window !== "undefined" && window.localStorage.getItem(AGENTS_COLLAPSED_KEY) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function HarnessSidebar() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
@@ -188,6 +201,16 @@ export function HarnessSidebar() {
   const activeUserId = useHarnessStore((s) => s.activeUserId);
   const lastPathByAgent = useHarnessStore((s) => s.lastPathByAgent);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [agentsCollapsed, setAgentsCollapsed] = useState(readAgentsCollapsed);
+  const toggleAgentsCollapsed = () => {
+    setAgentsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AGENTS_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
   const knowledge = useRemoteResource({
     key: `knowledge-settings:${activeUserId}:${activeAgent?.id}`,
     enabled: Boolean(activeAgent?.permissions.read),
@@ -205,7 +228,7 @@ export function HarnessSidebar() {
     : undefined;
 
   const inlineSessions = useMemo(() => {
-    const cap = sessionFirst ? 8 : 4;
+    const cap = sessionFirst ? 25 : 12;
     const priorityIds = new Set<string>();
     const priority: SessionMetadata[] = [];
     for (const s of visibleSessions) {
@@ -377,6 +400,72 @@ export function HarnessSidebar() {
     );
   };
 
+  const renderCompactNavLink = (item: (typeof secondaryItems)[number]) => {
+    if (!activeAgent) return null;
+    const Icon = item.icon;
+    const active = activeSubNav === item.path;
+    return (
+      <Button
+        key={item.path}
+        asChild
+        size="icon-sm"
+        variant={active ? "secondary" : "ghost"}
+        className="relative flex-1"
+      >
+        <Link
+          to={`/agents/${activeAgent.id}/${item.path}`}
+          aria-label={item.label}
+          title={item.label}
+          aria-current={active ? "page" : undefined}
+          onClick={sidebar.closeSidebarOnMobile}
+        >
+          <Icon className="size-4" />
+          {item.working && (
+            <LoaderCircleIcon
+              aria-hidden="true"
+              className="absolute top-1 right-1 size-2.5 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
+            />
+          )}
+          {item.badge ? (
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-medium text-foreground"
+            >
+              {item.badge}
+            </span>
+          ) : null}
+          {item.unread && !item.badge && !item.working && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary"
+            />
+          )}
+        </Link>
+      </Button>
+    );
+  };
+
+  const canCollapseAgents = visibleAgents.length > 1 && Boolean(activeAgent);
+  const effectiveCollapsed = canCollapseAgents && agentsCollapsed;
+  const shownAgents = effectiveCollapsed && activeAgent ? [activeAgent] : visibleAgents;
+  const otherAgentStatus = useMemo(() => {
+    if (!effectiveCollapsed || !activeAgent)
+      return { attention: false, working: false, unread: false };
+    let attention = false;
+    let working = false;
+    let unread = false;
+    for (const agent of visibleAgents) {
+      if (agent.id === activeAgent.id) continue;
+      const summary = homeSummaries.find((item) => item.agentId === agent.id);
+      if (!summary) continue;
+      if (summary.needsAttention || (summary.attentionSessionIds?.length ?? 0) > 0)
+        attention = true;
+      if (summary.working || (summary.runningSessionIds?.length ?? 0) > 0) working = true;
+      if (summary.unread && agentHasHome(agent)) unread = true;
+    }
+    return { attention, working, unread };
+  }, [activeAgent, effectiveCollapsed, homeSummaries, visibleAgents]);
+
   return (
     <aside
       inert={!sidebar.sidebarOpen}
@@ -401,11 +490,52 @@ export function HarnessSidebar() {
           />
           <NavControls collapse className="ml-auto" />
         </div>
-        <div className="flex max-h-[40%] shrink-0 flex-col gap-1 overflow-auto px-2 pb-2">
-          <div className="flex items-center justify-between px-2 pt-1">
-            <span className="nav-label">
-              <Trans>Agents</Trans>
-            </span>
+        <div className="flex shrink-0 flex-col gap-1 px-2 pb-2">
+          <div className="flex items-center justify-between px-1 pt-1">
+            {canCollapseAgents ? (
+              <button
+                type="button"
+                aria-expanded={!effectiveCollapsed}
+                aria-label={
+                  effectiveCollapsed ? i18n._("Expand agents") : i18n._("Collapse agents")
+                }
+                onClick={toggleAgentsCollapsed}
+                className="flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {effectiveCollapsed ? (
+                  <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+                )}
+                <span className="nav-label">
+                  <Trans>Agents</Trans>
+                </span>
+                {effectiveCollapsed && (
+                  <span className="text-ui-smaller text-muted-foreground">
+                    ({visibleAgents.length})
+                  </span>
+                )}
+                {otherAgentStatus.attention && (
+                  <CircleAlertIcon
+                    aria-hidden="true"
+                    className="size-3 shrink-0 text-[var(--color-orange)]"
+                  />
+                )}
+                {otherAgentStatus.working && (
+                  <LoaderCircleIcon
+                    aria-hidden="true"
+                    className="size-3 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
+                  />
+                )}
+                {otherAgentStatus.unread && (
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+                )}
+              </button>
+            ) : (
+              <span className="nav-label px-1">
+                <Trans>Agents</Trans>
+              </span>
+            )}
             <IconBtn
               icon={PlusIcon}
               size="icon-xs"
@@ -413,8 +543,11 @@ export function HarnessSidebar() {
               onClick={handleCreateAgent}
             />
           </div>
-          <nav aria-label={i18n._("Agents")} className="flex flex-col gap-0.5">
-            {visibleAgents.map((agent) => {
+          <nav
+            aria-label={i18n._("Agents")}
+            className={cn("flex flex-col gap-0.5", !effectiveCollapsed && "max-h-40 overflow-auto")}
+          >
+            {shownAgents.map((agent) => {
               const selected = agent.id === activeAgent?.id;
               const summary = homeSummaries.find((item) => item.agentId === agent.id);
               const runningCount = summary?.runningSessionIds?.length ?? 0;
@@ -538,8 +671,8 @@ export function HarnessSidebar() {
                     </Link>
                   </Button>
                 </div>
-                <div className="mt-auto flex shrink-0 flex-col gap-0.5 border-t pt-2">
-                  {secondaryItems.map(renderNavLink)}
+                <div className="mt-auto flex shrink-0 items-center gap-1 border-t pt-2">
+                  {secondaryItems.map(renderCompactNavLink)}
                 </div>
               </>
             ) : (

@@ -8,134 +8,13 @@ msgstr ""
 "Language: zh-Hans\n"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:239
-msgid "Move to session"
+#: src/components/harness/shell/ShellChrome.tsx:497
+msgid "Expand agents"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:242
-msgid "Moved to new session"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:245
-msgid "Unable to move to a new session"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:99
-msgid "Delete {count, plural, one {# session} other {# sessions}}?"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:102
-msgid "Selected sessions and their message history will be permanently deleted."
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:124
-msgid "Archived {count, plural, one {# session} other {# sessions}}"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:127
-msgid "Deleted {count, plural, one {# session} other {# sessions}}"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:134
-msgid "Unable to update {count, plural, one {# session} other {# sessions}}"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:151
-msgid "Filter sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:157
-msgid "All"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:202
-msgid "{count} selected"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:230
-#: src/components/harness/AgentSessionsPage.tsx:231
-msgid "Search archived sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:239
-msgid "Unable to load archived sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:243
-msgid "Loading archived sessions..."
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:279
-msgid "No archived sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:297
-msgid "No running sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:299
-msgid "No pinned sessions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:925
-msgid "Update queued"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:927
-msgid "Update saved · Not delivered"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:928
-msgid "Saved note"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:102
-msgid "Select “{title}”"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1128
-msgid "Jump to an agent or session..."
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1134
-msgid "Actions"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
-msgid "Home first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
-msgid "Sessions first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
-msgid "Sessions only"
+#: src/components/harness/shell/ShellChrome.tsx:497
+msgid "Collapse agents"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -170,7 +49,7 @@ msgid "Create a model before creating an agent."
 msgstr "请先添加模型，再创建智能体。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:407
+#: src/components/harness/shell/ShellChrome.tsx:539
 #: src/store/harness-store.ts:172
 msgid "New agent"
 msgstr "新建智能体"
@@ -1010,7 +889,7 @@ msgstr "这将删除主页中的对话历史记录。已保存的记忆、任务
 
 #. js-lingui-explicit-id
 #: src/components/PiChat.tsx:214
-#: src/components/PiChat.tsx:247
+#: src/components/PiChat.tsx:253
 msgid "Clear history"
 msgstr "清除历史记录"
 
@@ -1036,104 +915,119 @@ msgid "Unable to start a new context"
 msgstr "无法开始新上下文"
 
 #. js-lingui-explicit-id
+#: src/components/PiChat.tsx:241
+msgid "Move to session"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:248
+msgid "Moved to new session"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:251
+msgid "Unable to move to a new session"
+msgstr ""
+
+#. js-lingui-explicit-id
 #: src/components/harness/TerminalPanel.tsx:107
-#: src/components/PiChat.tsx:278
+#: src/components/PiChat.tsx:284
 msgid "Connection lost."
 msgstr "连接已断开。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:286
+#: src/components/PiChat.tsx:292
 msgid "Unable to dismiss the error"
 msgstr "无法关闭错误提示"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:380
+#: src/components/PiChat.tsx:386
 msgid "Unable to load history"
 msgstr "无法加载历史记录"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:387
+#: src/components/PiChat.tsx:393
 msgid "Unable to load the latest messages"
 msgstr "无法加载最新消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:524
+#: src/components/PiChat.tsx:530
 msgid "Dismiss error"
 msgstr "关闭错误提示"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:544
+#: src/components/PiChat.tsx:550
 msgid "Unable to steer with queued message"
 msgstr "无法使用队列中的消息进行引导"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:546
+#: src/components/PiChat.tsx:552
 msgid "Unable to reorder queued message"
 msgstr "无法调整队列中消息的顺序"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:548
+#: src/components/PiChat.tsx:554
 msgid "Unable to cancel queued message"
 msgstr "无法取消队列中的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:556
+#: src/components/PiChat.tsx:562
 msgid "Queued messages"
 msgstr "队列中的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:564
+#: src/components/PiChat.tsx:570
 msgid "{count, plural, one {# image} other {# images}}"
 msgstr "{count, plural, other {# 张图片}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:566
+#: src/components/PiChat.tsx:572
 msgid "{count, plural, one {# reference} other {# references}}"
 msgstr "{count, plural, other {# 项引用}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:576
+#: src/components/PiChat.tsx:582
 msgid "Steer now"
 msgstr "立即引导"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:577
+#: src/components/PiChat.tsx:583
 msgid "Move up"
 msgstr "上移"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:580
+#: src/components/PiChat.tsx:586
 msgid "Move down"
 msgstr "下移"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:584
+#: src/components/PiChat.tsx:590
 msgid "Cancel queued message"
 msgstr "取消队列中的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:626
+#: src/components/PiChat.tsx:632
 msgid "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn."
 msgstr "直接改写此助手消息。不会重新运行，仅影响下一轮对话。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:629
+#: src/components/PiChat.tsx:635
 msgid "Save updates the message only. Submit saves it and reruns from this point."
 msgstr "“保存”只更新消息。“提交”会保存并从此处重新运行。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:635
+#: src/components/PiChat.tsx:641
 msgid "Edit assistant message"
 msgstr "编辑助手消息"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ChatMessages.tsx:735
-#: src/components/PiChat.tsx:635
+#: src/components/PiChat.tsx:641
 msgid "Edit message"
 msgstr "编辑消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:665
+#: src/components/PiChat.tsx:671
 msgid "Remove {label}"
 msgstr "移除 {label}"
 
@@ -1284,8 +1178,8 @@ msgstr "知识操作失败"
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
 #: src/components/harness/AgentSettingsPage.tsx:47
-#: src/components/harness/shell/ShellChrome.tsx:117
-#: src/components/harness/shell/ShellChrome.tsx:329
+#: src/components/harness/shell/ShellChrome.tsx:118
+#: src/components/harness/shell/ShellChrome.tsx:350
 msgid "Knowledge"
 msgstr "知识库"
 
@@ -1322,7 +1216,7 @@ msgstr "搜索中…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:159
+#: src/components/harness/shell/ShellChrome.tsx:160
 msgid "Search"
 msgstr "搜索"
 
@@ -1378,8 +1272,8 @@ msgstr "预览"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:116
-#: src/components/harness/shell/ShellChrome.tsx:327
+#: src/components/harness/shell/ShellChrome.tsx:117
+#: src/components/harness/shell/ShellChrome.tsx:348
 msgid "Schedules"
 msgstr "定时计划"
 
@@ -1534,11 +1428,67 @@ msgid "Loading run history"
 msgstr "正在加载运行历史"
 
 #. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:99
+msgid "Delete {count, plural, one {# session} other {# sessions}}?"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:102
+msgid "Selected sessions and their message history will be permanently deleted."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:124
+msgid "Archived {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:127
+msgid "Deleted {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:134
+msgid "Unable to update {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:151
+msgid "Filter sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:157
+msgid "All"
+msgstr ""
+
+#. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:223
 #: src/components/harness/AgentSessionsPage.tsx:170
 #: src/components/harness/AgentSettingsPage.tsx:55
 msgid "Archived"
 msgstr "已归档"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:202
+msgid "{count} selected"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:230
+#: src/components/harness/AgentSessionsPage.tsx:231
+msgid "Search archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:239
+msgid "Unable to load archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:243
+msgid "Loading archived sessions..."
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:232
@@ -1552,6 +1502,21 @@ msgstr "无法恢复会话"
 #: src/components/harness/shell/SessionList.tsx:151
 msgid "No sessions match “{value}”."
 msgstr "没有与“{value}”匹配的会话。"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:279
+msgid "No archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:297
+msgid "No running sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:299
+msgid "No pinned sessions"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:45
@@ -1627,7 +1592,7 @@ msgstr "无法删除智能体"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:262
-#: src/components/harness/shell/ShellChrome.tsx:803
+#: src/components/harness/shell/ShellChrome.tsx:948
 msgid "Agent settings"
 msgstr "智能体设置"
 
@@ -1828,28 +1793,28 @@ msgid "Agent profile · Sign-ins retained"
 msgstr "智能体配置 · 保留登录状态"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:435
+#: src/components/harness/HarnessShell.tsx:436
 msgid "Close sidebar"
 msgstr "关闭侧边栏"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:461
-#: src/components/harness/shell/ShellChrome.tsx:695
+#: src/components/harness/HarnessShell.tsx:462
+#: src/components/harness/shell/ShellChrome.tsx:840
 msgid "Unable to open Home"
 msgstr "无法打开主页"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:469
+#: src/components/harness/HarnessShell.tsx:470
 msgid "Unable to refresh session status"
 msgstr "无法刷新会话状态"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:507
+#: src/components/harness/HarnessShell.tsx:508
 msgid "Moved to sessions"
 msgstr "已移至会话列表"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:509
+#: src/components/harness/HarnessShell.tsx:510
 msgid "Unable to move session"
 msgstr "无法移动会话"
 
@@ -1992,7 +1957,7 @@ msgstr "无法创建会话"
 
 #. js-lingui-explicit-id
 #: src/components/harness/NewSessionView.tsx:146
-#: src/components/harness/shell/ShellChrome.tsx:466
+#: src/components/harness/shell/ShellChrome.tsx:607
 msgid "New session in {name}"
 msgstr "在 {name} 中开始新会话"
 
@@ -2059,7 +2024,7 @@ msgstr "账号"
 
 #. js-lingui-explicit-id
 #: src/components/harness/SettingsPage.tsx:96
-#: src/components/harness/shell/ShellChrome.tsx:600
+#: src/components/harness/shell/ShellChrome.tsx:742
 msgid "Settings"
 msgstr "设置"
 
@@ -2169,19 +2134,19 @@ msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "删除任务说明、讨论、已保存的结果和所有对话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:303
-#: src/components/harness/shell/ShellChrome.tsx:320
-#: src/components/harness/shell/ShellChrome.tsx:668
-#: src/components/harness/shell/ShellChrome.tsx:681
+#: src/components/harness/shell/ShellChrome.tsx:114
+#: src/components/harness/shell/ShellChrome.tsx:324
+#: src/components/harness/shell/ShellChrome.tsx:341
+#: src/components/harness/shell/ShellChrome.tsx:813
+#: src/components/harness/shell/ShellChrome.tsx:826
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Home"
 msgstr "主页"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:115
-#: src/components/harness/shell/ShellChrome.tsx:312
-#: src/components/harness/shell/ShellChrome.tsx:677
+#: src/components/harness/shell/ShellChrome.tsx:116
+#: src/components/harness/shell/ShellChrome.tsx:333
+#: src/components/harness/shell/ShellChrome.tsx:822
 #: src/components/harness/tasks/TasksOverview.tsx:161
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Tasks"
@@ -2375,6 +2340,21 @@ msgid "Unable to refresh conversation"
 msgstr "无法刷新对话"
 
 #. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:925
+msgid "Update queued"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:927
+msgid "Update saved · Not delivered"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:928
+msgid "Saved note"
+msgstr ""
+
+#. js-lingui-explicit-id
 #: src/components/harness/tasks/TasksOverview.tsx:34
 msgid "Queue"
 msgstr "队列"
@@ -2471,8 +2451,8 @@ msgstr "排队中"
 #. js-lingui-explicit-id
 #: src/components/chat/ChatMessages.tsx:95
 #: src/components/chat/ChatMessages.tsx:354
-#: src/components/harness/shell/ShellChrome.tsx:355
-#: src/components/harness/shell/ShellChrome.tsx:450
+#: src/components/harness/shell/ShellChrome.tsx:377
+#: src/components/harness/shell/ShellChrome.tsx:591
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "工作中"
@@ -2504,10 +2484,9 @@ msgid "Search sessions"
 msgstr "搜索会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:123
-#: src/components/harness/shell/ShellChrome.tsx:199
-msgid "Needs your attention"
-msgstr "需要你的处理"
+#: src/components/harness/shell/SessionList.tsx:102
+msgid "Select “{title}”"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/harness/shell/SessionList.tsx:152
@@ -2615,221 +2594,237 @@ msgid "Unable to create link"
 msgstr "无法创建链接"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:96
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Files"
 msgstr "文件"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:96
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Browse files"
 msgstr "浏览文件"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:96
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Close files"
 msgstr "关闭文件"
 
 #. js-lingui-explicit-id
 #: src/components/harness/changes/ChangesView.tsx:38
 #: src/components/harness/changes/ChangesView.tsx:455
-#: src/components/harness/shell/ShellChrome.tsx:98
+#: src/components/harness/shell/ShellChrome.tsx:99
 msgid "Changes"
 msgstr "更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:100
+#: src/components/harness/shell/ShellChrome.tsx:101
 msgid "Uncommitted changes"
 msgstr "未提交的更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:101
+#: src/components/harness/shell/ShellChrome.tsx:102
 msgid "Close changes"
 msgstr "关闭更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:104
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Terminal"
 msgstr "终端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:106
+#: src/components/harness/shell/ShellChrome.tsx:107
 msgid "Open terminal"
 msgstr "打开终端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:107
+#: src/components/harness/shell/ShellChrome.tsx:108
 msgid "Close terminal"
 msgstr "关闭终端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:110
 msgid "Browser"
 msgstr "浏览器"
 
 #. js-lingui-explicit-id
 #: src/components/chat/AgentRequestCard.tsx:73
-#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:110
 msgid "Open browser"
 msgstr "打开浏览器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:110
 msgid "Close browser"
 msgstr "关闭浏览器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:114
-#: src/components/harness/shell/ShellChrome.tsx:1160
+#: src/components/harness/shell/ShellChrome.tsx:115
+#: src/components/harness/shell/ShellChrome.tsx:687
+#: src/components/harness/shell/ShellChrome.tsx:1305
 msgid "Sessions"
 msgstr "会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:154
+#: src/components/harness/shell/ShellChrome.tsx:155
 msgid "Collapse sidebar"
 msgstr "收起侧边栏"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:154
+#: src/components/harness/shell/ShellChrome.tsx:155
 msgid "Show sidebar"
 msgstr "显示侧边栏"
 
 #. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:220
+msgid "Needs your attention"
+msgstr "需要你的处理"
+
+#. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:237
+#: src/components/harness/shell/ShellChrome.tsx:258
 msgid "Agent {number}"
 msgstr "智能体 {number}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:244
+#: src/components/harness/shell/ShellChrome.tsx:265
 msgid "Unable to create agent"
 msgstr "无法创建智能体"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:367
-#: src/components/harness/shell/ShellChrome.tsx:459
+#: src/components/harness/shell/ShellChrome.tsx:393
+#: src/components/harness/shell/ShellChrome.tsx:600
 msgid "Unread messages"
 msgstr "未读消息"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ChatInput.tsx:634
-#: src/components/harness/shell/ShellChrome.tsx:411
-#: src/components/harness/shell/ShellChrome.tsx:1191
+#: src/components/harness/shell/ShellChrome.tsx:544
+#: src/components/harness/shell/ShellChrome.tsx:1336
 msgid "Agents"
 msgstr "智能体"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:490
+#: src/components/harness/shell/ShellChrome.tsx:631
 msgid "Agent work"
 msgstr "智能体工作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:557
-#: src/components/harness/shell/ShellChrome.tsx:669
-#: src/components/harness/shell/ShellChrome.tsx:770
+#: src/components/harness/shell/ShellChrome.tsx:699
+#: src/components/harness/shell/ShellChrome.tsx:814
+#: src/components/harness/shell/ShellChrome.tsx:915
 msgid "New session"
 msgstr "新建会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:608
+#: src/components/harness/shell/ShellChrome.tsx:750
 msgid "Resize sidebar"
 msgstr "调整侧边栏宽度"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:709
+#: src/components/harness/shell/ShellChrome.tsx:854
 msgid "Switch conversation"
 msgstr "切换对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:749
-#: src/components/harness/shell/ShellChrome.tsx:1286
+#: src/components/harness/shell/ShellChrome.tsx:894
+#: src/components/harness/shell/ShellChrome.tsx:1431
 msgid "No agent"
 msgstr "没有智能体"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:879
-#: src/components/harness/shell/ShellChrome.tsx:934
+#: src/components/harness/shell/ShellChrome.tsx:1024
+#: src/components/harness/shell/ShellChrome.tsx:1079
 msgid "Workspace"
 msgstr "工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:890
+#: src/components/harness/shell/ShellChrome.tsx:1035
 msgid "Conversation"
 msgstr "对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:898
+#: src/components/harness/shell/ShellChrome.tsx:1043
 msgid "Resize workspace pane"
 msgstr "调整工作区面板大小"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:904
+#: src/components/harness/shell/ShellChrome.tsx:1049
 msgid "{width} pixels"
 msgstr "{width} 像素"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:934
+#: src/components/harness/shell/ShellChrome.tsx:1079
 msgid "{view} workspace"
 msgstr "{view}工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:946
+#: src/components/harness/shell/ShellChrome.tsx:1091
 msgid "Expand {view}"
 msgstr "展开{view}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:947
-#: src/components/harness/shell/ShellChrome.tsx:949
+#: src/components/harness/shell/ShellChrome.tsx:1092
+#: src/components/harness/shell/ShellChrome.tsx:1094
 msgid "Show beside chat"
 msgstr "在聊天旁显示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:949
+#: src/components/harness/shell/ShellChrome.tsx:1094
 msgid "Use full main area"
 msgstr "使用整个主区域"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:955
+#: src/components/harness/shell/ShellChrome.tsx:1100
 msgid "Close workspace"
 msgstr "关闭工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:956
+#: src/components/harness/shell/ShellChrome.tsx:1101
 msgid "Back to chat"
 msgstr "返回聊天"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1024
+#: src/components/harness/shell/ShellChrome.tsx:1169
 msgid "Search titles and messages"
 msgstr "搜索标题和消息"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1046
+#: src/components/harness/shell/ShellChrome.tsx:1191
 msgid "Unable to search"
 msgstr "无法搜索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1051
+#: src/components/harness/shell/ShellChrome.tsx:1196
 msgid "No sessions found."
 msgstr "未找到会话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1229
+#: src/components/harness/shell/ShellChrome.tsx:1273
+msgid "Jump to an agent or session..."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:1279
+msgid "Actions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:1374
 msgid "No model"
 msgstr "没有模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1252
+#: src/components/harness/shell/ShellChrome.tsx:1397
 msgid "Unable to import sessions"
 msgstr "无法导入会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1296
+#: src/components/harness/shell/ShellChrome.tsx:1441
 msgid "Importing..."
 msgstr "导入中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1296
+#: src/components/harness/shell/ShellChrome.tsx:1441
 msgid "Import"
 msgstr "导入"
 
@@ -3659,6 +3654,21 @@ msgstr "智能体图标"
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:74
 msgid "Agent color"
 msgstr "智能体颜色"
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
+msgid "Home first"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
+msgid "Sessions first"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
+msgid "Sessions only"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
@@ -4631,7 +4641,8 @@ msgstr "添加模板"
 msgid "Admin"
 msgstr "管理员"
 
-#: src/components/harness/shell/ShellChrome.tsx:402
+#: src/components/harness/shell/ShellChrome.tsx:508
+#: src/components/harness/shell/ShellChrome.tsx:533
 msgid "Agents"
 msgstr ""
 
@@ -4643,13 +4654,13 @@ msgstr "别名"
 msgid "All changes"
 msgstr "所有更改"
 
-#: src/components/harness/shell/ShellChrome.tsx:526
+#: src/components/harness/shell/ShellChrome.tsx:667
 msgid "All sessions"
 msgstr ""
 
 #. placeholder {0}: visibleSessions.length
-#: src/components/harness/shell/ShellChrome.tsx:524
-#: src/components/harness/shell/ShellChrome.tsx:578
+#: src/components/harness/shell/ShellChrome.tsx:665
+#: src/components/harness/shell/ShellChrome.tsx:720
 msgid "All sessions ({0})"
 msgstr ""
 
@@ -4661,7 +4672,7 @@ msgstr "允许主动发送消息，包括定时任务通知"
 msgid "Allowed tools"
 msgstr "允许的工具"
 
-#: src/components/PiChat.tsx:302
+#: src/components/PiChat.tsx:308
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "有一条即时消息投递需要处理。重新发送前请在“集成”中检查其状态。"
 
@@ -4703,7 +4714,7 @@ msgstr "可用于此会话的 Shell。提交的值会单独保存，不会作为
 msgid "Back"
 msgstr "返回"
 
-#: src/components/PiChat.tsx:326
+#: src/components/PiChat.tsx:332
 msgid "Back to issue"
 msgstr "返回事项"
 
@@ -4759,9 +4770,9 @@ msgstr "构建嵌入向量"
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/settings/FieldList.tsx:181
 #: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/harness/shell/ShellChrome.tsx:1293
+#: src/components/harness/shell/ShellChrome.tsx:1438
 #: src/components/harness/UnsavedChangesDialog.tsx:92
-#: src/components/PiChat.tsx:676
+#: src/components/PiChat.tsx:682
 msgid "Cancel"
 msgstr "取消"
 
@@ -5142,7 +5153,7 @@ msgstr "前往"
 msgid "History"
 msgstr "历史"
 
-#: src/components/harness/shell/ShellChrome.tsx:723
+#: src/components/harness/shell/ShellChrome.tsx:868
 msgid "Home"
 msgstr "主页"
 
@@ -5182,11 +5193,11 @@ msgstr ""
 msgid "Import .env"
 msgstr "导入 .env"
 
-#: src/components/harness/shell/ShellChrome.tsx:1270
+#: src/components/harness/shell/ShellChrome.tsx:1415
 msgid "Import Open WebUI JSON exports into the selected agent."
 msgstr "将 Open WebUI JSON 导出文件导入所选智能体。"
 
-#: src/components/harness/shell/ShellChrome.tsx:1267
+#: src/components/harness/shell/ShellChrome.tsx:1412
 msgid "Import sessions"
 msgstr "导入会话"
 
@@ -5198,7 +5209,7 @@ msgstr "索引需要处理"
 msgid "Interrupted"
 msgstr "已中断"
 
-#: src/components/PiChat.tsx:322
+#: src/components/PiChat.tsx:328
 msgid "Issue conversation · Read-only history"
 msgstr "事项对话 · 只读历史"
 
@@ -5271,7 +5282,7 @@ msgstr "正在加载智能体设置…"
 msgid "Loading Carmel Agent"
 msgstr "正在加载 Carmel Agent"
 
-#: src/components/PiChat.tsx:485
+#: src/components/PiChat.tsx:491
 msgid "Loading chat..."
 msgstr "正在加载聊天…"
 
@@ -5334,7 +5345,7 @@ msgstr "修改时间"
 msgid "Mount {0}"
 msgstr "挂载 {0}"
 
-#: src/components/harness/HarnessShell.tsx:537
+#: src/components/harness/HarnessShell.tsx:538
 msgid "Move to sessions"
 msgstr "移至会话列表"
 
@@ -5359,7 +5370,7 @@ msgstr "名称"
 msgid "Nested tool calls ({0})"
 msgstr "嵌套工具调用（{0}）"
 
-#: src/components/harness/shell/ShellChrome.tsx:481
+#: src/components/harness/shell/ShellChrome.tsx:622
 msgid "New agent"
 msgstr "新建智能体"
 
@@ -5388,13 +5399,13 @@ msgid "New schedule"
 msgstr "新建定时计划"
 
 #: src/components/harness/AgentSessionsPage.tsx:193
-#: src/components/harness/shell/ShellChrome.tsx:506
-#: src/components/harness/shell/ShellChrome.tsx:731
+#: src/components/harness/shell/ShellChrome.tsx:647
+#: src/components/harness/shell/ShellChrome.tsx:876
 msgid "New session"
 msgstr "新建会话"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1141
+#: src/components/harness/shell/ShellChrome.tsx:1286
 msgid "New session in {0}"
 msgstr ""
 
@@ -5440,7 +5451,7 @@ msgstr "未找到已配置的模型。"
 msgid "No matches"
 msgstr "没有匹配结果"
 
-#: src/components/harness/shell/ShellChrome.tsx:1131
+#: src/components/harness/shell/ShellChrome.tsx:1276
 msgid "No matches found."
 msgstr ""
 
@@ -5531,7 +5542,7 @@ msgid "One original tool name per line. An empty list exposes no tools."
 msgstr "每行一个原始工具名称。空列表表示不开放任何工具。"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1151
+#: src/components/harness/shell/ShellChrome.tsx:1296
 msgid "Open {0} Home"
 msgstr ""
 
@@ -5744,7 +5755,7 @@ msgstr "恢复"
 msgid "Result"
 msgstr "结果"
 
-#: src/components/PiChat.tsx:352
+#: src/components/PiChat.tsx:358
 #: src/components/tasks/TaskSubtasks.tsx:74
 msgid "Resume"
 msgstr "恢复"
@@ -5753,7 +5764,7 @@ msgstr "恢复"
 msgid "Resume agent"
 msgstr "恢复智能体"
 
-#: src/components/PiChat.tsx:257
+#: src/components/PiChat.tsx:263
 msgid "Resume updates"
 msgstr "恢复更新"
 
@@ -5776,7 +5787,7 @@ msgid "Run {0} · {1}"
 msgstr "第 {0} 次运行 · {1}"
 
 #: src/components/harness/AgentSchedulesPage.tsx:469
-#: src/components/harness/HarnessShell.tsx:531
+#: src/components/harness/HarnessShell.tsx:532
 msgid "Run history"
 msgstr "运行历史"
 
@@ -5796,7 +5807,7 @@ msgstr "仅显示样本"
 msgid "Sandbox stdio"
 msgstr "沙箱 stdio"
 
-#: src/components/PiChat.tsx:683
+#: src/components/PiChat.tsx:689
 msgid "Save"
 msgstr "保存"
 
@@ -5841,7 +5852,7 @@ msgstr "使用飞书或 Lark 移动应用扫码，并批准创建机器人。"
 msgid "Scope"
 msgstr "适用范围"
 
-#: src/components/harness/shell/ShellChrome.tsx:989
+#: src/components/harness/shell/ShellChrome.tsx:1134
 msgid "Search"
 msgstr "搜索"
 
@@ -5861,7 +5872,7 @@ msgstr "搜索模式"
 msgid "Search notice"
 msgstr "搜索提示"
 
-#: src/components/harness/shell/ShellChrome.tsx:1039
+#: src/components/harness/shell/ShellChrome.tsx:1184
 msgid "Searching…"
 msgstr "正在搜索…"
 
@@ -5908,7 +5919,7 @@ msgstr "服务器 ID"
 msgid "Server URL"
 msgstr "服务器 URL"
 
-#: src/components/harness/shell/ShellChrome.tsx:552
+#: src/components/harness/shell/ShellChrome.tsx:694
 msgid "Sessions"
 msgstr ""
 
@@ -5995,7 +6006,7 @@ msgstr "源码"
 msgid "Sources"
 msgstr "来源"
 
-#: src/components/PiChat.tsx:357
+#: src/components/PiChat.tsx:363
 msgid "Stop"
 msgstr "停止"
 
@@ -6007,7 +6018,7 @@ msgstr "停止运行"
 msgid "Stop sharing"
 msgstr "停止共享"
 
-#: src/components/PiChat.tsx:687
+#: src/components/PiChat.tsx:693
 msgid "Submit"
 msgstr "提交"
 
@@ -6015,11 +6026,11 @@ msgstr "提交"
 msgid "Subtasks"
 msgstr "子任务"
 
-#: src/components/harness/shell/ShellChrome.tsx:1124
+#: src/components/harness/shell/ShellChrome.tsx:1269
 msgid "Switch agent or session"
 msgstr ""
 
-#: src/components/harness/shell/ShellChrome.tsx:714
+#: src/components/harness/shell/ShellChrome.tsx:859
 msgid "Switch conversation"
 msgstr "切换对话"
 
@@ -6032,7 +6043,7 @@ msgid "System prompt"
 msgstr "系统提示词"
 
 #. placeholder {0}: activeAgent?.name ?? i18n._("No agent")
-#: src/components/harness/shell/ShellChrome.tsx:1285
+#: src/components/harness/shell/ShellChrome.tsx:1430
 msgid "Target: {0} · {modelLabel}"
 msgstr ""
 
@@ -6040,7 +6051,7 @@ msgstr ""
 msgid "Task history only"
 msgstr "仅记录任务历史"
 
-#: src/components/harness/HarnessShell.tsx:519
+#: src/components/harness/HarnessShell.tsx:520
 msgid "Task run ·"
 msgstr "任务运行 ·"
 
@@ -6072,7 +6083,7 @@ msgstr "思考中"
 msgid "This agent's working directory is not a git repository."
 msgstr "此智能体的工作目录不是 Git 仓库。"
 
-#: src/components/PiChat.tsx:345
+#: src/components/PiChat.tsx:351
 msgid "This conversation has unfinished work. Resume or stop it before retrying or editing messages."
 msgstr "此对话中有未完成的工作。请先恢复或停止，再重试或编辑消息。"
 
