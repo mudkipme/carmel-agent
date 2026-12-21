@@ -1,17 +1,17 @@
 import { z } from "zod";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { agentRunRequestSchema } from "@carmel-agent/shared";
 import * as S from "../openapi/schemas.ts";
 import { createRouter, mount } from "../openapi/routes.ts";
 import { db } from "../db/index.ts";
 import { imOutbox } from "../db/im-schema.ts";
-import { agentHomes, homeEvents, issues, sessions } from "../db/schema.ts";
+import { agentHomes, homeEvents, issues, sessions, userRequests } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
 import { HttpError } from "../errors.ts";
-import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
+import { getActiveSessionIdsForUser } from "../runtime/run-stream.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import * as homes from "../services/agent-homes.ts";
-import { byId, columnValues, updateRows } from "../services/db-helpers.ts";
+import { byId, updateRows } from "../services/db-helpers.ts";
 import * as homeEventsSvc from "../services/home-events.ts";
 import { readSessionSnapshot } from "../services/session-snapshot.ts";
 
@@ -24,26 +24,118 @@ export function createHomeRoutes() {
     { summary: "List private Home unread and work state", ok: z.array(S.HomeSummarySchema) },
     (c) => {
       const userId = c.get("user").id;
-      return db
+      const homeRows = db
         .select({ home: agentHomes, updatedAt: sessions.updatedAt })
         .from(agentHomes)
         .innerJoin(sessions, eq(sessions.id, agentHomes.sessionId))
         .where(eq(agentHomes.userId, userId))
-        .all()
-        .filter(({ home }) => readVisibleAgent(userId, home.agentId))
-        .map(({ home, updatedAt }) => {
-          const work = columnValues(
-            issues,
-            issues.status,
-            and(eq(issues.userId, userId), eq(issues.agentId, home.agentId)),
-          );
+        .all();
+      const homeByAgent = new Map(homeRows.map((row) => [row.home.agentId, row]));
+      const homeSessionIds = new Set(homeRows.map((row) => row.home.sessionId));
+
+      const activeIds = getActiveSessionIdsForUser(userId);
+      const activeIdSet = new Set(activeIds);
+      const runningByAgent = new Map<string, string[]>();
+      if (activeIds.length) {
+        const activeSessions = db
+          .select({
+            id: sessions.id,
+            agentId: sessions.agentId,
+            issueId: sessions.issueId,
+            archivedAt: sessions.archivedAt,
+          })
+          .from(sessions)
+          .where(and(eq(sessions.userId, userId), inArray(sessions.id, activeIds)))
+          .all();
+        for (const s of activeSessions) {
+          if (homeSessionIds.has(s.id) || s.issueId || s.archivedAt) continue;
+          const list = runningByAgent.get(s.agentId) ?? [];
+          list.push(s.id);
+          runningByAgent.set(s.agentId, list);
+        }
+      }
+
+      const ts = now();
+      const pendingRequestRows = db
+        .select({
+          sessionId: sessions.id,
+          agentId: sessions.agentId,
+          issueId: sessions.issueId,
+        })
+        .from(userRequests)
+        .innerJoin(sessions, eq(sessions.id, userRequests.sessionId))
+        .where(
+          and(
+            eq(sessions.userId, userId),
+            isNull(sessions.archivedAt),
+            or(
+              and(eq(userRequests.status, "pending"), gt(userRequests.expiresAt, ts)),
+              eq(userRequests.delivery, "pending"),
+            ),
+          ),
+        )
+        .all();
+      const attentionByAgent = new Map<string, Set<string>>();
+      const homeAttentionAgents = new Set<string>();
+      for (const row of pendingRequestRows) {
+        if (homeSessionIds.has(row.sessionId)) {
+          homeAttentionAgents.add(row.agentId);
+          continue;
+        }
+        if (row.issueId) continue;
+        let set = attentionByAgent.get(row.agentId);
+        if (!set) {
+          set = new Set();
+          attentionByAgent.set(row.agentId, set);
+        }
+        set.add(row.sessionId);
+      }
+
+      const issueRows = db
+        .select({ agentId: issues.agentId, status: issues.status })
+        .from(issues)
+        .where(
+          and(
+            eq(issues.userId, userId),
+            inArray(issues.status, ["in_progress", "in_review", "needs_input", "blocked"]),
+          ),
+        )
+        .all();
+      const issueRunningAgents = new Set<string>();
+      const issueAttentionCount = new Map<string, number>();
+      for (const row of issueRows) {
+        if (row.status === "in_progress") issueRunningAgents.add(row.agentId);
+        else issueAttentionCount.set(row.agentId, (issueAttentionCount.get(row.agentId) ?? 0) + 1);
+      }
+
+      const agentIds = new Set<string>([
+        ...homeByAgent.keys(),
+        ...runningByAgent.keys(),
+        ...attentionByAgent.keys(),
+        ...issueRunningAgents,
+        ...issueAttentionCount.keys(),
+      ]);
+
+      return [...agentIds]
+        .filter((agentId) => readVisibleAgent(userId, agentId))
+        .map((agentId) => {
+          const homeRow = homeByAgent.get(agentId);
+          const sessionId = homeRow?.home.sessionId ?? "";
+          const runningSessionIds = runningByAgent.get(agentId) ?? [];
+          const attentionSessionIds = [...(attentionByAgent.get(agentId) ?? [])];
+          const tasksAttentionCount = issueAttentionCount.get(agentId) ?? 0;
           return {
-            agentId: home.agentId,
-            sessionId: home.sessionId,
-            unread: Math.max(home.updatedAt, updatedAt) > home.lastReadAt,
+            agentId,
+            sessionId,
+            unread: homeRow
+              ? Math.max(homeRow.home.updatedAt, homeRow.updatedAt) > homeRow.home.lastReadAt
+              : false,
             working:
-              !!getActiveAgentRunForSession(userId, home.sessionId) || work.includes("in_progress"),
-            needsAttention: work.some((s) => ["in_review", "needs_input", "blocked"].includes(s)),
+              (sessionId ? activeIdSet.has(sessionId) : false) || issueRunningAgents.has(agentId),
+            needsAttention: tasksAttentionCount > 0 || homeAttentionAgents.has(agentId),
+            ...(runningSessionIds.length ? { runningSessionIds } : {}),
+            ...(attentionSessionIds.length ? { attentionSessionIds } : {}),
+            ...(tasksAttentionCount ? { tasksAttentionCount } : {}),
           };
         });
     },
@@ -192,6 +284,17 @@ export function createHomeRoutes() {
       ok: true,
     },
     (c) => homes.clearHome(c.get("user").id, c.req.param("agentId")),
+  );
+
+  on(
+    "POST /agents/{agentId}/home/move-to-session moveHomeToSession",
+    {
+      summary:
+        "Fork the current Home conversation into a standalone session and reset Home context",
+      status: 201,
+      ok: [S.SessionSchema, "Created session"],
+    },
+    (c) => homes.moveHomeToSession(c.get("user").id, c.req.param("agentId")),
   );
 
   on(

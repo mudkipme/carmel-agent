@@ -4,6 +4,7 @@ import { CheckIcon, Trash2Icon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import type {
   AgentConfig,
+  AgentConversationMode,
   AgentMount,
   AgentThinkingLevel,
   ModelRef,
@@ -162,6 +163,22 @@ export function AgentGeneralSettings({
               onChange: ((l: string) =>
                 onChange({ defaultThinkingLevel: l as AgentThinkingLevel })) as (v: never) => void,
               options: thinkingLevels.map((l) => ({ value: l, label: thinkingLevelLabel(l) })),
+            },
+            {
+              as: "select",
+              id: `${id}-conversation-mode`,
+              label: <Trans>Conversation mode</Trans>,
+              value: draft.conversationMode ?? "home",
+              triggerClassName: "w-full",
+              onChange: ((mode: string) =>
+                onChange({ conversationMode: mode as AgentConversationMode })) as (
+                v: never,
+              ) => void,
+              options: [
+                { value: "home", label: i18n._("Home first") },
+                { value: "sessions", label: i18n._("Sessions first") },
+                { value: "sessions_only", label: i18n._("Sessions only") },
+              ],
             },
             {
               as: "textarea",

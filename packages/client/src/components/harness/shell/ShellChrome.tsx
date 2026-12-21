@@ -2,9 +2,9 @@ import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import type { AgentConfig, ModelRef, SessionMetadata } from "@carmel-agent/shared";
 import {
-  ArrowLeftIcon,
   BookOpenIcon,
   CalendarClockIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   Columns2Icon,
   FolderIcon,
@@ -12,11 +12,13 @@ import {
   GlobeIcon,
   HomeIcon,
   ListTodoIcon,
+  LoaderCircleIcon,
   Maximize2Icon,
   MessageSquarePlusIcon,
   MessagesSquareIcon,
   PanelLeftCloseIcon,
   PanelLeftIcon,
+  Pin,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
@@ -26,6 +28,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -43,6 +46,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@/components/ui/command";
 import {
   Dialog,
@@ -58,6 +62,13 @@ import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useAsyncAction, useElementWidth } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";
+import { sortSessions } from "@/lib/session-groups";
+import {
+  agentHasHome,
+  agentIsSessionFirst,
+  agentLandingPath,
+  sessionPath,
+} from "@/lib/shell-route";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_WORKSPACE_RATIO,
@@ -72,10 +83,11 @@ import {
   type WorkspaceMode,
   type WorkspaceView,
 } from "@/lib/workspace-layout";
+import { isListedSession } from "@/store/harness-state";
 import { useHarnessStore } from "@/store/harness-store";
 import { ResourceError } from "../ResourceFeedback";
 import { AgentAvatar } from "./AgentAvatar";
-import { SessionList } from "./SessionList";
+import { SessionActions, SessionList } from "./SessionList";
 import { MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, useHarnessShell } from "./shell-context";
 
 type IconComp = typeof FolderIcon;
@@ -156,29 +168,214 @@ export function HarnessSidebar() {
   const { i18n } = useLingui();
   const navigate = useNavigate();
   const shell = useHarnessShell();
-  const { activeUser, activeAgent, activeSession, view, visibleAgents, sidebar } = shell;
+  const {
+    activeUser,
+    activeAgent,
+    activeSession,
+    onNewSessionPage,
+    view,
+    visibleAgents,
+    visibleSessions,
+    homeSummaries,
+    runningSessionIds,
+    attentionSessionIds,
+    runOverrides,
+    sidebar,
+  } = shell;
   const homeView = Boolean(shell.homeView || activeSession?.home);
   const createAgent = useHarnessStore((s) => s.createAgent);
   const modelRefs = useHarnessStore((s) => s.modelRefs);
   const activeUserId = useHarnessStore((s) => s.activeUserId);
-  const homes = useRemoteResource({
-    key: `homes:${activeUserId}`,
-    enabled: Boolean(activeUserId),
-    load: (signal) => api.homeSummaries(signal),
-    topics: ["homes"],
-  });
+  const lastPathByAgent = useHarnessStore((s) => s.lastPathByAgent);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const knowledge = useRemoteResource({
     key: `knowledge-settings:${activeUserId}:${activeAgent?.id}`,
     enabled: Boolean(activeAgent?.permissions.read),
     load: (signal) => api.knowledgeSettings(activeAgent!.id, signal),
     topics: ["knowledge", "workspace"],
   });
+
   const activeSubNav = view === "chat" ? (homeView ? "home" : "sessions") : view;
-  const subItems = SUB_NAV.filter(
-    ([path]) =>
-      path !== "knowledge" || Boolean(activeAgent?.permissions.read && knowledge.data?.enabled),
-  );
   const attentionLabel = i18n._("Needs your attention");
+  const sessionFirst = Boolean(activeAgent && agentIsSessionFirst(activeAgent));
+  const hasHome = Boolean(activeAgent && agentHasHome(activeAgent));
+  const knowledgeEnabled = Boolean(activeAgent?.permissions.read && knowledge.data?.enabled);
+  const activeSummary = activeAgent
+    ? homeSummaries.find((item) => item.agentId === activeAgent.id)
+    : undefined;
+
+  const inlineSessions = useMemo(() => {
+    const cap = sessionFirst ? 8 : 4;
+    const priorityIds = new Set<string>();
+    const priority: SessionMetadata[] = [];
+    for (const s of visibleSessions) {
+      if (
+        s.id === activeSession?.id ||
+        Boolean(s.pinnedAt) ||
+        (runOverrides[s.id] ?? runningSessionIds.has(s.id)) ||
+        attentionSessionIds.has(s.id)
+      ) {
+        priorityIds.add(s.id);
+        priority.push(s);
+      }
+    }
+    const rest = visibleSessions
+      .filter((s) => !priorityIds.has(s.id))
+      .slice(0, Math.max(0, cap - priority.length));
+    return [...priority, ...rest];
+  }, [
+    activeSession?.id,
+    attentionSessionIds,
+    runOverrides,
+    runningSessionIds,
+    sessionFirst,
+    visibleSessions,
+  ]);
+
+  const handleCreateAgent = () => {
+    void createAgent({
+      name: i18n._("Agent {number}", { number: visibleAgents.length + 1 }),
+      defaultModelRefId: modelRefs[0]?.id,
+    })
+      .then((agent) => {
+        navigate(`/agents/${agent.id}/settings/general`);
+        sidebar.closeSidebarOnMobile();
+      })
+      .catch((e) => showError(i18n._("Unable to create agent"), e));
+  };
+
+  const renderSessionRow = (session: SessionMetadata) => {
+    const running = runOverrides[session.id] ?? runningSessionIds.has(session.id);
+    const needsAttention = attentionSessionIds.has(session.id);
+    const isOpen = view === "chat" && !homeView && session.id === activeSession?.id;
+    return (
+      <div
+        key={session.id}
+        data-active={isOpen}
+        className="nav-item group flex h-9 shrink-0 items-center gap-1 rounded-lg px-2"
+      >
+        <Link
+          to={sessionPath(session)}
+          aria-current={isOpen ? "page" : undefined}
+          onClick={sidebar.closeSidebarOnMobile}
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {running && (
+            <LoaderCircleIcon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
+            />
+          )}
+          {needsAttention && (
+            <CircleAlertIcon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-[var(--color-orange)]"
+            />
+          )}
+          {session.pinnedAt && !running && !needsAttention && (
+            <Pin className="size-3 shrink-0 text-faint" />
+          )}
+          <span className="truncate text-sm">{session.title}</span>
+        </Link>
+        <SessionActions
+          session={session}
+          isOpen={isOpen}
+          open={openMenuId === session.id}
+          onOpenChange={(o) => setOpenMenuId(o ? session.id : null)}
+        />
+      </div>
+    );
+  };
+
+  const secondaryItems: Array<{
+    path: string;
+    label: string;
+    icon: IconComp;
+    badge?: number;
+    unread?: boolean;
+    working?: boolean;
+  }> = activeAgent
+    ? [
+        ...(hasHome && !sessionFirst
+          ? [
+              {
+                path: "home",
+                label: i18n._("Home"),
+                icon: HomeIcon,
+                unread: Boolean(activeSummary?.unread),
+                working: Boolean(activeSummary?.working),
+              },
+            ]
+          : []),
+        {
+          path: "tasks",
+          label: i18n._("Tasks"),
+          icon: ListTodoIcon,
+          badge: activeSummary?.tasksAttentionCount,
+        },
+        ...(hasHome && sessionFirst
+          ? [
+              {
+                path: "home",
+                label: i18n._("Home"),
+                icon: HomeIcon,
+                unread: Boolean(activeSummary?.unread),
+                working: Boolean(activeSummary?.working),
+              },
+            ]
+          : []),
+        { path: "schedules", label: i18n._("Schedules"), icon: CalendarClockIcon },
+        ...(knowledgeEnabled
+          ? [{ path: "knowledge", label: i18n._("Knowledge"), icon: BookOpenIcon }]
+          : []),
+      ]
+    : [];
+
+  const renderNavLink = (item: (typeof secondaryItems)[number]) => {
+    if (!activeAgent) return null;
+    const Icon = item.icon;
+    const active = activeSubNav === item.path;
+    return (
+      <Button
+        key={item.path}
+        asChild
+        size="sm"
+        variant={active ? "secondary" : "ghost"}
+        className="justify-start"
+      >
+        <Link
+          to={`/agents/${activeAgent.id}/${item.path}`}
+          aria-label={item.label}
+          aria-current={active ? "page" : undefined}
+          onClick={sidebar.closeSidebarOnMobile}
+        >
+          <Icon data-icon="inline-start" />
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {item.working && (
+            <LoaderCircleIcon
+              aria-label={i18n._("Working")}
+              className="size-3.5 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
+            />
+          )}
+          {item.badge ? (
+            <Badge
+              aria-hidden="true"
+              variant="secondary"
+              className="h-5 min-w-5 justify-center px-1.5 text-[11px]"
+            >
+              {item.badge}
+            </Badge>
+          ) : null}
+          {item.unread && (
+            <span
+              className="size-2 shrink-0 rounded-full bg-primary"
+              aria-label={i18n._("Unread messages")}
+            />
+          )}
+        </Link>
+      </Button>
+    );
+  };
 
   return (
     <aside
@@ -204,95 +401,201 @@ export function HarnessSidebar() {
           />
           <NavControls collapse className="ml-auto" />
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-          <nav
-            aria-label={i18n._("Agents")}
-            className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto"
-          >
+        <div className="flex max-h-[40%] shrink-0 flex-col gap-1 overflow-auto px-2 pb-2">
+          <div className="flex items-center justify-between px-2 pt-1">
+            <span className="nav-label">
+              <Trans>Agents</Trans>
+            </span>
+            <IconBtn
+              icon={PlusIcon}
+              size="icon-xs"
+              label={i18n._("New agent")}
+              onClick={handleCreateAgent}
+            />
+          </div>
+          <nav aria-label={i18n._("Agents")} className="flex flex-col gap-0.5">
             {visibleAgents.map((agent) => {
               const selected = agent.id === activeAgent?.id;
-              const home = homes.data?.find((item) => item.agentId === agent.id);
+              const summary = homeSummaries.find((item) => item.agentId === agent.id);
+              const runningCount = summary?.runningSessionIds?.length ?? 0;
+              const isWorking = runningCount > 0 || Boolean(summary?.working);
+              const hasAttention =
+                Boolean(summary?.needsAttention) || (summary?.attentionSessionIds?.length ?? 0) > 0;
+              const hasUnread = Boolean(summary?.unread && agentHasHome(agent));
+              const target = agentLandingPath(
+                agent,
+                lastPathByAgent[`${activeUserId}:${agent.id}`],
+              );
               return (
-                <div key={agent.id} className="flex flex-col gap-1">
-                  <Button
-                    asChild
-                    variant={selected ? "secondary" : "ghost"}
-                    className="justify-start"
+                <div
+                  key={agent.id}
+                  data-active={selected}
+                  className="nav-item group flex h-9 shrink-0 items-center gap-1 rounded-lg px-1.5"
+                >
+                  <Link
+                    to={target}
+                    aria-current={selected ? "true" : undefined}
+                    onClick={sidebar.closeSidebarOnMobile}
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-1 focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    <Link to={`/agents/${agent.id}/home`} onClick={sidebar.closeSidebarOnMobile}>
-                      <AgentAvatar agent={agent} />
-                      <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-                      {home?.needsAttention && (
-                        <CircleAlertIcon
-                          role="img"
-                          aria-label={attentionLabel}
-                          className="size-4 shrink-0 text-[var(--color-orange)]"
-                        >
-                          <title>{attentionLabel}</title>
-                        </CircleAlertIcon>
-                      )}
-                      {home?.working && (
-                        <span className="text-muted-foreground" role="status">
-                          <Trans>Working</Trans>
-                        </span>
-                      )}
-                      {home?.unread && (
-                        <span
-                          className="size-2 shrink-0 rounded-full bg-primary"
-                          aria-label={i18n._("Unread messages")}
-                        />
-                      )}
-                    </Link>
-                  </Button>
-                  {selected && (
-                    <nav
-                      aria-label={i18n._("Agent work")}
-                      className="ml-4 flex flex-col gap-1 border-l pb-2 pl-2"
-                    >
-                      {subItems.map(([path, label, Icon]) => {
-                        const active = activeSubNav === path;
-                        return (
-                          <Button
-                            key={path}
-                            asChild
-                            variant={active ? "secondary" : "ghost"}
-                            className="justify-start"
-                          >
-                            <Link
-                              to={`/agents/${agent.id}/${path}`}
-                              aria-current={active ? "page" : undefined}
-                              onClick={sidebar.closeSidebarOnMobile}
-                            >
-                              <Icon data-icon="inline-start" />
-                              {i18n._(label)}
-                            </Link>
-                          </Button>
-                        );
-                      })}
-                    </nav>
-                  )}
+                    <AgentAvatar agent={agent} className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {agent.name}
+                    </span>
+                    {hasAttention && (
+                      <CircleAlertIcon
+                        role="img"
+                        aria-label={attentionLabel}
+                        className="size-3.5 shrink-0 text-[var(--color-orange)]"
+                      >
+                        <title>{attentionLabel}</title>
+                      </CircleAlertIcon>
+                    )}
+                    {isWorking && (
+                      <span
+                        className="flex shrink-0 items-center gap-1 text-xs text-[var(--color-blue)]"
+                        role="status"
+                        aria-label={i18n._("Working")}
+                      >
+                        <LoaderCircleIcon className="size-3.5 animate-spin motion-reduce:animate-none" />
+                        {runningCount > 1 ? <span>{runningCount}</span> : null}
+                      </span>
+                    )}
+                    {hasUnread && (
+                      <span
+                        className="size-2 shrink-0 rounded-full bg-primary"
+                        aria-label={i18n._("Unread messages")}
+                      />
+                    )}
+                  </Link>
+                  <IconBtn
+                    icon={PlusIcon}
+                    size="icon-xs"
+                    label={i18n._("New session in {name}", { name: agent.name })}
+                    className="coarse-pointer-visible shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                    onClick={() => {
+                      navigate(`/agents/${agent.id}/sessions/new`);
+                      sidebar.closeSidebarOnMobile();
+                    }}
+                  />
                 </div>
               );
             })}
+            {!visibleAgents.length && (
+              <ActionBtn
+                size="default"
+                icon={PlusIcon}
+                className="justify-start"
+                label={<Trans>New agent</Trans>}
+                onClick={handleCreateAgent}
+              />
+            )}
           </nav>
-          <ActionBtn
-            size="default"
-            icon={PlusIcon}
-            className="shrink-0 justify-start"
-            label={<Trans>New agent</Trans>}
-            onClick={() =>
-              void createAgent({
-                name: i18n._("Agent {number}", { number: visibleAgents.length + 1 }),
-                defaultModelRefId: modelRefs[0]?.id,
-              })
-                .then((agent) => {
-                  navigate(`/agents/${agent.id}/settings/general`);
-                  sidebar.closeSidebarOnMobile();
-                })
-                .catch((e) => showError(i18n._("Unable to create agent"), e))
-            }
-          />
         </div>
+        <Separator />
+        {activeAgent && (
+          <nav
+            aria-label={i18n._("Agent work")}
+            className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto p-2"
+          >
+            {sessionFirst ? (
+              <>
+                <Button
+                  asChild
+                  size="sm"
+                  variant={onNewSessionPage && view === "chat" ? "secondary" : "outline"}
+                  className="mb-1 shrink-0 justify-start"
+                >
+                  <Link
+                    to={`/agents/${activeAgent.id}/sessions/new`}
+                    onClick={sidebar.closeSidebarOnMobile}
+                  >
+                    <PlusIcon data-icon="inline-start" />
+                    <Trans>New session</Trans>
+                  </Link>
+                </Button>
+                <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
+                  {inlineSessions.map(renderSessionRow)}
+                  <Button
+                    asChild
+                    size="sm"
+                    variant={view === "sessions" ? "secondary" : "ghost"}
+                    className="mt-1 shrink-0 justify-between text-muted-foreground"
+                  >
+                    <Link
+                      to={`/agents/${activeAgent.id}/sessions`}
+                      aria-current={view === "sessions" ? "page" : undefined}
+                      onClick={sidebar.closeSidebarOnMobile}
+                    >
+                      <span className="truncate">
+                        {visibleSessions.length > inlineSessions.length ? (
+                          <Trans>All sessions ({visibleSessions.length})</Trans>
+                        ) : (
+                          <Trans>All sessions</Trans>
+                        )}
+                      </span>
+                      <ChevronRightIcon className="size-3.5 shrink-0" />
+                    </Link>
+                  </Button>
+                </div>
+                <div className="mt-auto flex shrink-0 flex-col gap-0.5 border-t pt-2">
+                  {secondaryItems.map(renderNavLink)}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex shrink-0 flex-col gap-0.5">
+                  {secondaryItems.map(renderNavLink)}
+                </div>
+                <div className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 border-t pt-2">
+                  <div className="flex shrink-0 items-center justify-between px-2 pb-1">
+                    <Link
+                      to={`/agents/${activeAgent.id}/sessions`}
+                      aria-label={i18n._("Sessions")}
+                      onClick={sidebar.closeSidebarOnMobile}
+                      className={cn(
+                        "nav-label hover:text-foreground",
+                        view === "sessions" && "text-foreground",
+                      )}
+                    >
+                      <Trans>Sessions</Trans>
+                    </Link>
+                    <IconBtn
+                      icon={PlusIcon}
+                      size="icon-xs"
+                      label={i18n._("New session")}
+                      onClick={() => {
+                        navigate(`/agents/${activeAgent.id}/sessions/new`);
+                        sidebar.closeSidebarOnMobile();
+                      }}
+                    />
+                  </div>
+                  <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
+                    {inlineSessions.map(renderSessionRow)}
+                    {visibleSessions.length > inlineSessions.length && (
+                      <Button
+                        asChild
+                        size="sm"
+                        variant={view === "sessions" ? "secondary" : "ghost"}
+                        className="mt-1 shrink-0 justify-between text-muted-foreground"
+                      >
+                        <Link
+                          to={`/agents/${activeAgent.id}/sessions`}
+                          onClick={sidebar.closeSidebarOnMobile}
+                        >
+                          <span className="truncate">
+                            <Trans>All sessions ({visibleSessions.length})</Trans>
+                          </span>
+                          <ChevronRightIcon className="size-3.5 shrink-0" />
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </nav>
+        )}
         <Separator />
         <footer className="flex shrink-0 items-center gap-2 px-3 py-2">
           <div className="min-w-0 flex-1">
@@ -343,8 +646,23 @@ export function HarnessHeader() {
   const location = useLocation();
   const shell = useHarnessShell();
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const { view, homeView, activeUser, activeAgent, activeSession, companionVisible, sidebar } =
-    shell;
+  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const {
+    view,
+    homeView,
+    activeUser,
+    activeAgent,
+    activeSession,
+    onNewSessionPage,
+    companionVisible,
+    sidebar,
+  } = shell;
+  const isStandaloneSession = Boolean(
+    activeSession &&
+    !activeSession.home &&
+    !activeSession.issueId &&
+    (view === "chat" || companionVisible),
+  );
   const navBtns = (
     <NavControls className={cn(shell.hasTaskHeader && "mt-3", sidebar.sidebarOpen && "hidden")} />
   );
@@ -394,7 +712,7 @@ export function HarnessHeader() {
   };
 
   return (
-    <header className="flex h-[calc(var(--header-height)+var(--safe-top))] shrink-0 items-center justify-between gap-2 border-b bg-background px-2 pt-[var(--safe-top)] max-[360px]:h-auto max-[360px]:min-h-[calc(var(--header-height)+var(--safe-top))] max-[360px]:flex-wrap max-[360px]:pt-[calc(0.25rem+var(--safe-top))] max-[360px]:pb-1 sm:gap-3 sm:px-5">
+    <header className="flex h-[calc(var(--header-height)+var(--safe-top))] shrink-0 items-center justify-between gap-2 border-b bg-background px-2 pt-[var(--safe-top)] max-[440px]:h-auto max-[440px]:min-h-[calc(var(--header-height)+var(--safe-top))] max-[440px]:flex-wrap max-[440px]:pt-[calc(0.25rem+var(--safe-top))] max-[440px]:pb-1 sm:gap-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2">
         {navBtns}
         {companionVisible && activeAgent && (
@@ -409,13 +727,15 @@ export function HarnessHeader() {
                 </DialogTitle>
               </DialogHeader>
               <div className="flex shrink-0 gap-2">
-                <ActionBtn
-                  size="default"
-                  variant="outline"
-                  icon={HomeIcon}
-                  label={<Trans>Home</Trans>}
-                  onClick={() => selectConversation("home")}
-                />
+                {agentHasHome(activeAgent) && (
+                  <ActionBtn
+                    size="default"
+                    variant="outline"
+                    icon={HomeIcon}
+                    label={<Trans>Home</Trans>}
+                    onClick={() => selectConversation("home")}
+                  />
+                )}
                 <ActionBtn
                   size="default"
                   variant="outline"
@@ -428,6 +748,7 @@ export function HarnessHeader() {
                 sessions={shell.visibleSessions}
                 activeSessionId={activeSession?.id}
                 runningSessionIds={shell.runningSessionIds}
+                attentionSessionIds={shell.attentionSessionIds}
                 runOverrides={shell.runOverrides}
                 onSelectSession={selectConversation}
               />
@@ -436,29 +757,37 @@ export function HarnessHeader() {
         )}
         <div className="min-w-0">
           <h2 className="truncate text-sm font-medium">{title}</h2>
-          {activeAgent && view === "chat" && !homeView && !activeSession?.home ? (
-            <Link
-              to={`/agents/${activeAgent.id}/sessions`}
-              aria-label={i18n._("Back to sessions")}
-              className="text-ui-smaller flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeftIcon className="size-3 shrink-0" />
-              <span className="truncate">
-                <Trans>Sessions · {activeAgent.name}</Trans>
-              </span>
-            </Link>
-          ) : (
-            <p className="text-ui-smaller truncate text-muted-foreground">
-              {activeAgent?.name ?? i18n._("No agent")}
-            </p>
-          )}
+          <p className="text-ui-smaller truncate text-muted-foreground">
+            {activeAgent?.name ?? i18n._("No agent")}
+          </p>
         </div>
+        {isStandaloneSession && activeSession && (
+          <SessionActions
+            session={activeSession}
+            isOpen
+            compact
+            open={sessionMenuOpen}
+            onOpenChange={setSessionMenuOpen}
+          />
+        )}
       </div>
-      <div className="flex shrink-0 items-center gap-0 max-[360px]:ml-auto sm:gap-2">
+      <div className="flex shrink-0 items-center gap-0 max-[440px]:ml-auto sm:gap-2">
         <div
           ref={shell.setHeaderActionsTarget}
           className="hidden items-center gap-1 border-r pr-2 md:flex md:empty:hidden"
         />
+        {activeAgent && !sidebar.sidebarOpen && !(onNewSessionPage && view === "chat") && (
+          <IconBtn
+            icon={MessageSquarePlusIcon}
+            label={i18n._("New session")}
+            aria-keyshortcuts="Control+Shift+O Meta+Shift+O"
+            onClick={() =>
+              companionVisible
+                ? selectConversation("new")
+                : navigate(`/agents/${activeAgent.id}/sessions/new`)
+            }
+          />
+        )}
         {toggles.map(([target, visible, active, badge]) => {
           if (!visible) return null;
           const [, icon, openLabel, closeLabel] = WORKSPACE_META[target];
@@ -763,6 +1092,135 @@ function SearchResults({ agents, onSelect }: { agents: AgentConfig[]; onSelect: 
         )}
       </CommandList>
     </Command>
+  );
+}
+
+export function QuickSwitcher(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onNavigate: () => void;
+}) {
+  const { open, onOpenChange, onNavigate } = props;
+  const { i18n } = useLingui();
+  const navigate = useNavigate();
+  const shell = useHarnessShell();
+  const sessions = useHarnessStore((s) => s.sessions);
+  const userId = useHarnessStore((s) => s.activeUserId);
+  const lastPathByAgent = useHarnessStore((s) => s.lastPathByAgent);
+  const { activeAgent, visibleAgents, runningSessionIds, attentionSessionIds, runOverrides } =
+    shell;
+
+  const agentById = useMemo(
+    () => new Map(visibleAgents.map((agent) => [agent.id, agent])),
+    [visibleAgents],
+  );
+  const recentSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.userId === userId && isListedSession(s) && agentById.has(s.agentId))
+        .sort(sortSessions)
+        .slice(0, 30),
+    [agentById, sessions, userId],
+  );
+
+  const go = (to: string) => {
+    onOpenChange(false);
+    onNavigate();
+    navigate(to);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="overflow-hidden p-0 sm:max-w-xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">
+          <Trans>Switch agent or session</Trans>
+        </DialogTitle>
+        {open && (
+          <Command>
+            <CommandInput placeholder={i18n._("Jump to an agent or session...")} />
+            <CommandList className="max-h-[60dvh]">
+              <CommandEmpty>
+                <Trans>No matches found.</Trans>
+              </CommandEmpty>
+              {activeAgent && (
+                <CommandGroup heading={i18n._("Actions")}>
+                  <CommandItem
+                    value={`new session ${activeAgent.name}`}
+                    onSelect={() => go(`/agents/${activeAgent.id}/sessions/new`)}
+                  >
+                    <MessageSquarePlusIcon />
+                    <span>
+                      <Trans>New session in {activeAgent.name}</Trans>
+                    </span>
+                  </CommandItem>
+                  {agentHasHome(activeAgent) && (
+                    <CommandItem
+                      value={`home ${activeAgent.name}`}
+                      onSelect={() => go(`/agents/${activeAgent.id}/home`)}
+                    >
+                      <HomeIcon />
+                      <span>
+                        <Trans>Open {activeAgent.name} Home</Trans>
+                      </span>
+                    </CommandItem>
+                  )}
+                </CommandGroup>
+              )}
+              {recentSessions.length > 0 && (
+                <>
+                  {activeAgent && <CommandSeparator />}
+                  <CommandGroup heading={i18n._("Sessions")}>
+                    {recentSessions.map((session) => {
+                      const agent = agentById.get(session.agentId)!;
+                      const running = runOverrides[session.id] ?? runningSessionIds.has(session.id);
+                      const needsAttention = attentionSessionIds.has(session.id);
+                      return (
+                        <CommandItem
+                          key={session.id}
+                          value={`${session.title} ${agent.name} ${session.id}`}
+                          onSelect={() => go(sessionPath(session))}
+                        >
+                          <AgentAvatar agent={agent} className="size-5 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">{session.title}</span>
+                          {running && (
+                            <LoaderCircleIcon className="size-3.5 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none" />
+                          )}
+                          {needsAttention && (
+                            <CircleAlertIcon className="size-3.5 shrink-0 text-[var(--color-orange)]" />
+                          )}
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {agent.name}
+                          </span>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </>
+              )}
+              {visibleAgents.length > 0 && (
+                <>
+                  <CommandSeparator />
+                  <CommandGroup heading={i18n._("Agents")}>
+                    {visibleAgents.map((agent) => (
+                      <CommandItem
+                        key={agent.id}
+                        value={`agent ${agent.name} ${agent.description}`}
+                        onSelect={() =>
+                          go(agentLandingPath(agent, lastPathByAgent[`${userId}:${agent.id}`]))
+                        }
+                      >
+                        <AgentAvatar agent={agent} className="size-5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </>
+              )}
+            </CommandList>
+          </Command>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

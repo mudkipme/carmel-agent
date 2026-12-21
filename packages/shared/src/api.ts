@@ -53,6 +53,7 @@ export interface ApiSchemas {
     };
     codemodeEnabled: boolean;
     generativeUiEnabled: boolean;
+    conversationMode: "home" | "sessions" | "sessions_only";
     defaultModelRefId: string;
     mcpServers?: Array<ApiSchemas["McpServer"]>;
     defaultThinkingLevel: ApiSchemas["ThinkingLevel"];
@@ -87,6 +88,7 @@ export interface ApiSchemas {
     };
     codemodeEnabled: boolean;
     generativeUiEnabled: boolean;
+    conversationMode: "home" | "sessions" | "sessions_only";
     mcpServers: Array<{
       id: string;
       enabled: boolean;
@@ -619,6 +621,9 @@ export interface ApiSchemas {
     unread: boolean;
     working: boolean;
     needsAttention: boolean;
+    runningSessionIds?: Array<string>;
+    attentionSessionIds?: Array<string>;
+    tasksAttentionCount?: number;
   };
   ImConnectRequest: {
     platform: "telegram" | "feishu" | "lark";
@@ -1167,6 +1172,7 @@ export interface ApiInputSchemas {
     };
     codemodeEnabled?: boolean;
     generativeUiEnabled?: boolean;
+    conversationMode?: "home" | "sessions" | "sessions_only";
     mcpServers?: Array<{
       id: string;
       enabled?: boolean;
@@ -2724,6 +2730,14 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["OK"];
   };
+  moveHomeToSession: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["Session"];
+  };
   sendHomeMessage: {
     path: {
       agentId: string;
@@ -3108,6 +3122,7 @@ export const apiRoutes = {
   dismissAgentHomeError: { method: "POST", path: "/api/agents/{agentId}/home/events/{eventId}/dismiss" },
   resetAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/reset" },
   clearAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/clear" },
+  moveHomeToSession: { method: "POST", path: "/api/agents/{agentId}/home/move-to-session" },
   sendHomeMessage: { method: "POST", path: "/api/agents/{agentId}/home/messages" },
   stopAgentHome: { method: "POST", path: "/api/agents/{agentId}/home/stop" },
   getHomeMemory: { method: "GET", path: "/api/agents/{agentId}/home/memory" },

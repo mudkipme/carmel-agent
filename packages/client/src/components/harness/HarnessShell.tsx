@@ -13,6 +13,7 @@ import {
 } from "react-router-dom";
 import { toast } from "sonner";
 import type { SessionMetadata } from "@carmel-agent/shared";
+import type { ApiSchemas } from "@carmel-agent/shared/api";
 import { AgentRequestArea, BrowserRequestCard } from "@/components/chat/AgentRequestCard";
 import { Button } from "@/components/ui/button";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
@@ -21,6 +22,8 @@ import { showError } from "@/lib/errors";
 import { agentChangesPath, agentFilesPath } from "@/lib/file-links";
 import { sortSessions } from "@/lib/session-groups";
 import {
+  agentHasHome,
+  agentLandingPath,
   canOpenTerminal as canUserOpenTerminal,
   resolveShellRoute,
   type ContentView,
@@ -40,12 +43,14 @@ import {
   HarnessHeader,
   HarnessSidebar,
   ImportSessionsDialog,
+  QuickSwitcher,
   WorkspaceLayout,
 } from "./shell/ShellChrome";
 import { ShellChatView } from "./shell/ShellViews";
 
 const lastChatPathByAgent = new Map<string, string>();
 const lastWorkspacePaths = new Map<string, Partial<Record<WorkspaceView, string>>>();
+const EMPTY_HOME_SUMMARIES: ApiSchemas["HomeSummary"][] = [];
 
 export function HarnessShell() {
   const { i18n } = useLingui();
@@ -69,19 +74,37 @@ export function HarnessShell() {
   const modelRefs = useHarnessStore((s) => s.modelRefs);
   const providerConfigs = useHarnessStore((s) => s.providerConfigs);
   const lastAgentId = useHarnessStore((s) => s.lastAgentId);
+  const lastPathByAgent = useHarnessStore((s) => s.lastPathByAgent);
   const rememberAgent = useHarnessStore((s) => s.rememberAgent);
+  const rememberAgentPath = useHarnessStore((s) => s.rememberAgentPath);
   const loadUnlistedSession = useHarnessStore((s) => s.loadUnlistedSession);
+
+  const visibleAgents = useMemo(
+    () => agents.filter((a) => canUserSeeAgent(a, userId)),
+    [agents, userId],
+  );
+  const routeAgent = routeAgentId ? visibleAgents.find((a) => a.id === routeAgentId) : undefined;
+  const homeAllowed = Boolean(routeAgent && agentHasHome(routeAgent));
 
   const homeResource = useRemoteResource({
     key: `home:${userId}:${routeAgentId}`,
     topics: ["homes"],
-    enabled: Boolean(homeView && routeAgentId),
+    enabled: Boolean(homeView && routeAgentId && homeAllowed),
     load: () => api.ensureHome(routeAgentId!),
   });
-  const homeSession = homeView ? homeResource.data?.session : undefined;
+  const homeSummariesRes = useRemoteResource({
+    key: `homes:${userId}`,
+    enabled: Boolean(userId),
+    load: (signal) => api.homeSummaries(signal),
+    topics: ["homes", "sessions", "issues"],
+  });
+  const homeSummaries = homeSummariesRes.data ?? EMPTY_HOME_SUMMARIES;
+  const homeSession = homeView && homeAllowed ? homeResource.data?.session : undefined;
   const workspaceKey = `${userId}:${routeAgentId}`;
+  const rememberedWorkspaceChat =
+    lastChatPathByAgent.get(workspaceKey) ?? lastPathByAgent[workspaceKey];
   const backgroundSessionId =
-    searchParams.get("chat") ?? lastChatPathByAgent.get(workspaceKey)?.split("/sessions/")[1];
+    searchParams.get("chat") ?? rememberedWorkspaceChat?.split("/sessions/")[1];
   const routeSessionId =
     view === "chat"
       ? homeView
@@ -96,6 +119,7 @@ export function HarnessShell() {
 
   const sidebar = useSidebarLayout();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [taskHeaderTarget, setTaskHeaderTarget] = useState<HTMLDivElement | null>(null);
   const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLDivElement | null>(null);
   const [issueTitle, setIssueTitle] = useState<string | undefined>();
@@ -108,20 +132,18 @@ export function HarnessShell() {
   const [runOverrides, setRunOverrides] = useState<Record<string, boolean>>({});
   const runOverrideRevision = useRef(0);
 
-  const visibleAgents = useMemo(
-    () => agents.filter((a) => canUserSeeAgent(a, userId)),
-    [agents, userId],
-  );
   const routeSession = routeSessionId
     ? (sessions.find((s) => s.id === routeSessionId && s.userId === userId) ??
       (homeSession?.id === routeSessionId ? homeSession : undefined))
     : undefined;
   const route = resolveShellRoute({
     view,
+    homeView,
     routeAgentId,
     routeSessionId,
     agents: visibleAgents,
     lastAgentId,
+    lastPathByAgent,
     routeSession,
     routeSessionLookupDone: lookedUpSessionId === routeSessionId,
     userId,
@@ -163,8 +185,25 @@ export function HarnessShell() {
         ? `/agents/${activeAgent.id}/sessions/${activeSession.id}`
         : workspaceRoute
           ? `/agents/${activeAgent.id}/sessions/new`
-          : (lastChatPathByAgent.get(workspaceKey) ?? `/agents/${activeAgent.id}/home`)
+          : agentLandingPath(
+              activeAgent,
+              lastChatPathByAgent.get(workspaceKey) ?? lastPathByAgent[workspaceKey],
+            )
       : "/";
+  const runningSessionIds = useMemo(() => {
+    const merged = new Set(serverRunningSessionIds);
+    for (const summary of homeSummaries) {
+      for (const id of summary.runningSessionIds ?? []) merged.add(id);
+    }
+    return merged;
+  }, [homeSummaries, serverRunningSessionIds]);
+  const attentionSessionIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const summary of homeSummaries) {
+      for (const id of summary.attentionSessionIds ?? []) set.add(id);
+    }
+    return set;
+  }, [homeSummaries]);
 
   const redirectTo = route.kind === "redirect" ? route.to : undefined;
   useEffect(() => {
@@ -223,25 +262,49 @@ export function HarnessShell() {
   }, [activeAgentId, rememberAgent]);
 
   useEffect(() => {
-    if (activeAgentId && view === "chat") lastChatPathByAgent.set(workspaceKey, location.pathname);
-    else if (activeAgentId && workspaceRoute) {
-      if (activeSessionMetadata)
-        lastChatPathByAgent.set(
-          workspaceKey,
-          `/agents/${activeAgentId}/sessions/${activeSessionMetadata.id}`,
-        );
-      else if (!routeSessionId)
-        lastChatPathByAgent.set(workspaceKey, `/agents/${activeAgentId}/sessions/new`);
+    if (activeAgentId && view === "chat") {
+      lastChatPathByAgent.set(workspaceKey, location.pathname);
+      rememberAgentPath(userId, activeAgentId, location.pathname);
+    } else if (activeAgentId && workspaceRoute) {
+      if (activeSessionMetadata) {
+        const nextPath = activeSessionMetadata.home
+          ? `/agents/${activeAgentId}/home`
+          : `/agents/${activeAgentId}/sessions/${activeSessionMetadata.id}`;
+        lastChatPathByAgent.set(workspaceKey, nextPath);
+        rememberAgentPath(userId, activeAgentId, nextPath);
+      } else if (!routeSessionId) {
+        const nextPath = `/agents/${activeAgentId}/sessions/new`;
+        lastChatPathByAgent.set(workspaceKey, nextPath);
+        rememberAgentPath(userId, activeAgentId, nextPath);
+      }
     }
   }, [
     activeAgentId,
     activeSessionMetadata,
     location.pathname,
+    rememberAgentPath,
     routeSessionId,
+    userId,
     view,
     workspaceKey,
     workspaceRoute,
   ]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (e.shiftKey && key === "o" && activeAgentId) {
+        e.preventDefault();
+        navigate(`/agents/${activeAgentId}/sessions/new`);
+      } else if (!e.shiftKey && key === "p") {
+        e.preventDefault();
+        setQuickSwitcherOpen((open) => !open);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [activeAgentId, navigate]);
 
   useEffect(() => {
     if (!activeAgentId || !workspaceRoute) return;
@@ -346,7 +409,9 @@ export function HarnessShell() {
     modelRefs,
     providerConfigs,
     visibleSessions,
-    runningSessionIds: serverRunningSessionIds,
+    homeSummaries,
+    runningSessionIds,
+    attentionSessionIds,
     runOverrides,
     browserRequest,
     headerActionsTarget,
@@ -357,6 +422,7 @@ export function HarnessShell() {
     onActiveSessionStreamingChange,
     onOpenImport: () => setImportDialogOpen(true),
     openSearch: () => setSearchOpen(true),
+    openQuickSwitcher: () => setQuickSwitcherOpen(true),
     showContentView,
     openFile,
     openChange,
@@ -380,6 +446,11 @@ export function HarnessShell() {
           open={searchOpen}
           onOpenChange={setSearchOpen}
           agents={visibleAgents}
+          onNavigate={sidebar.closeSidebarOnMobile}
+        />
+        <QuickSwitcher
+          open={quickSwitcherOpen}
+          onOpenChange={setQuickSwitcherOpen}
           onNavigate={sidebar.closeSidebarOnMobile}
         />
         <HarnessSidebar />

@@ -1,24 +1,29 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import * as Shared from "@carmel-agent/shared";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { imBindings, imIntegrations } from "../db/im-schema.ts";
 import { agentHomes, homeEvents, homeMemoryCaptures, sessions } from "../db/schema.ts";
-import { now } from "../db/seed.ts";
+import { id, now } from "../db/seed.ts";
+import { checkCutPoint } from "../effectors/branch-integrity.ts";
 import { HttpError } from "../errors.ts";
 import { getActiveAgentRunForSession } from "../runtime/run-stream.ts";
+import { serializeSession } from "../serializers.ts";
 import {
   readUsableModelRef,
   readVisibleAgent,
   resolveSupportedThinkingLevel,
 } from "./agent-access.ts";
-import { columnValues, findOne, insertRow, updateRows } from "./db-helpers.ts";
+import { columnValues, deleteRows, findOne, insertRow, updateRows } from "./db-helpers.ts";
 import {
+  forkPiSession,
   hasPendingPiSessionWork,
   navigatePiSession,
   withPiSession,
   type PiSession,
 } from "./pi-session-storage.ts";
 import { insertSession } from "./session-launch.ts";
+import { loadSession } from "./session-store.ts";
 import { blockingUserRequest } from "./user-requests.ts";
 
 export function readHome(userId: string, agentId: string) {
@@ -149,3 +154,101 @@ export const clearHome = (userId: string, agentId: string) =>
     (pi) => navigatePiSession(pi, null),
     true,
   );
+
+function messageText(msg: Shared.Session["messages"][number]): string {
+  const content = (msg as { content?: unknown }).content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((part): part is { type: "text"; text: string } =>
+      Boolean(Shared.isRecord(part) && part.type === "text" && typeof part.text === "string"),
+    )
+    .map((part) => part.text)
+    .join(" ");
+}
+
+function titleFromHomeSegment(source: Awaited<ReturnType<typeof loadSession>>, cutIdx: number) {
+  if (!source) return "From Home";
+  let candidate = "";
+  for (let i = cutIdx; i >= 0; i -= 1) {
+    const msg = source.messages[i];
+    if (!msg) continue;
+    if (msg.role === "homeNotice") break;
+    if (Shared.isUserMessage(msg)) {
+      const text = messageText(msg).replace(/\s+/gu, " ").trim();
+      if (text) candidate = text;
+    }
+  }
+  return candidate ? candidate.slice(0, 60) : "From Home";
+}
+
+export async function moveHomeToSession(userId: string, agentId: string): Promise<Shared.Session> {
+  const home = readHome(userId, agentId);
+  if (!home) throw new HttpError("Home not found.", 404);
+  if (
+    findOne(
+      homeEvents,
+      and(
+        eq(homeEvents.sessionId, home.sessionId),
+        inArray(homeEvents.status, ["preparing", "queued"]),
+      ),
+    ) ||
+    getActiveAgentRunForSession(userId, home.sessionId) ||
+    blockingUserRequest(home.sessionId) ||
+    (await hasPendingPiSessionWork(home.sessionId))
+  )
+    throw new HttpError("Finish or stop the current reply before moving to a session.", 409);
+
+  const source = await loadSession(home.sessionId);
+  const lastEntryId = source?.messageEntryIds.at(-1);
+  if (!source || !lastEntryId) throw new HttpError("Home has no messages to move.", 400);
+
+  const cut = checkCutPoint(
+    source.messageEntryIds.map((entryId, i) => ({ entryId, message: source.messages[i]! })),
+    lastEntryId,
+  );
+  const cutEntryId = cut.ok ? lastEntryId : cut.safeEntryId;
+  if (!cutEntryId) throw new HttpError("Home has no messages to move.", 400);
+  const cutIdx = source.messageEntryIds.indexOf(cutEntryId);
+  const title = titleFromHomeSegment(source, cutIdx);
+  const ts = now();
+  const targetId = id("session");
+
+  insertRow(sessions, {
+    id: targetId,
+    title,
+    userId: source.userId,
+    agentId: source.agentId,
+    modelRefId: source.modelRefId,
+    thinkingLevel: source.thinkingLevel,
+    forkedFrom: { sessionId: source.id, entryId: cutEntryId },
+    revision: 0,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  try {
+    await forkPiSession(source.id, targetId, cutEntryId);
+  } catch (error) {
+    deleteRows(sessions, eq(sessions.id, targetId));
+    throw error;
+  }
+
+  await mutateIdleHome(
+    userId,
+    agentId,
+    "Finish or stop the current reply before starting a new context.",
+    async (pi) => {
+      await pi.conversation.reset(undefined, BACKGROUND_CONTEXT);
+      await pi.conversation.submit(
+        {
+          type: "write",
+          entry: { kind: "carmel.notice", data: { text: "Moved to session", timestamp: now() } },
+        },
+        BACKGROUND_CONTEXT,
+      );
+    },
+  );
+
+  return serializeSession((await loadSession(targetId))!);
+}

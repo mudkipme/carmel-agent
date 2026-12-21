@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { SessionMetadata } from "@carmel-agent/shared";
 import {
   ArchiveIcon,
+  CircleAlertIcon,
   EllipsisIcon,
   LoaderCircleIcon,
   PencilIcon,
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { MenuBtn } from "@/components/chat/ui-kit";
 import { EmptyState } from "@/components/harness/form-primitives";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { confirmAction, promptText } from "@/lib/action-dialogs";
 import { showError } from "@/lib/errors";
@@ -31,17 +33,27 @@ const PAGE_SIZE = 50;
 export function SessionList({
   sessions,
   runningSessionIds,
+  attentionSessionIds,
   runOverrides,
   activeSessionId,
   onSelectSession,
   searchable = true,
+  selectable = false,
+  selectedIds,
+  onToggleSelect,
+  emptyTitle,
 }: {
   sessions: SessionMetadata[];
   runningSessionIds: Set<string>;
+  attentionSessionIds?: Set<string>;
   runOverrides: Record<string, boolean>;
   activeSessionId?: string;
   onSelectSession: (session: SessionMetadata) => void;
   searchable?: boolean;
+  selectable?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (sessionId: string) => void;
+  emptyTitle?: string;
 }) {
   const { i18n } = useLingui();
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -75,13 +87,22 @@ export function SessionList({
             <h3 className="nav-label shrink-0 px-2.5 pt-3 pb-1 first:pt-1">{group.label}</h3>
             {group.sessions.map((session) => {
               const running = runOverrides[session.id] ?? runningSessionIds.has(session.id);
+              const needsAttention = Boolean(attentionSessionIds?.has(session.id));
               const isOpen = session.id === activeSessionId;
+              const checked = Boolean(selectedIds?.has(session.id));
               return (
                 <div
                   key={session.id}
                   data-active={isOpen}
                   className="nav-item group flex h-12 shrink-0 items-center gap-2 rounded-lg px-2.5"
                 >
+                  {selectable && onToggleSelect ? (
+                    <Checkbox
+                      checked={checked}
+                      aria-label={i18n._("Select “{title}”", { title: session.title })}
+                      onCheckedChange={() => onToggleSelect(session.id)}
+                    />
+                  ) : null}
                   <button
                     aria-current={isOpen ? "page" : undefined}
                     className="flex h-full min-w-0 flex-1 items-center rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
@@ -95,6 +116,12 @@ export function SessionList({
                         <LoaderCircleIcon
                           aria-hidden="true"
                           className="size-3.5 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
+                        />
+                      )}
+                      {needsAttention && (
+                        <CircleAlertIcon
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-[var(--color-orange)]"
                         />
                       )}
                       {session.pinnedAt && <Pin className="size-3 shrink-0 text-faint" />}
@@ -122,7 +149,7 @@ export function SessionList({
             title={
               searchable && query.trim()
                 ? i18n._("No sessions match “{value}”.", { value: query.trim() })
-                : i18n._("No sessions yet")
+                : (emptyTitle ?? i18n._("No sessions yet"))
             }
           />
         )}
@@ -141,16 +168,18 @@ export function SessionList({
   );
 }
 
-function SessionActions({
+export function SessionActions({
   session,
   isOpen,
   open,
   onOpenChange,
+  compact = false,
 }: {
   session: SessionMetadata;
   isOpen: boolean;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  compact?: boolean;
 }) {
   const { i18n } = useLingui();
   const navigate = useNavigate();
@@ -181,15 +210,22 @@ function SessionActions({
   };
 
   return (
-    <div className="relative flex h-full w-12 shrink-0 items-center justify-end">
-      <span
-        className={cn(
-          "coarse-pointer-hidden text-ui-smaller text-muted-foreground transition-opacity group-focus-within:opacity-0 group-hover:opacity-0",
-          open && "opacity-0",
-        )}
-      >
-        {formatRelativeTime(session.updatedAt)}
-      </span>
+    <div
+      className={cn(
+        "relative flex items-center justify-end",
+        compact ? "shrink-0" : "h-full w-12 shrink-0",
+      )}
+    >
+      {!compact && (
+        <span
+          className={cn(
+            "coarse-pointer-hidden text-ui-smaller text-muted-foreground transition-opacity group-focus-within:opacity-0 group-hover:opacity-0",
+            open && "opacity-0",
+          )}
+        >
+          {formatRelativeTime(session.updatedAt)}
+        </span>
+      )}
       <MenuBtn
         icon={EllipsisIcon}
         size="icon-xs"
@@ -197,7 +233,11 @@ function SessionActions({
         open={open}
         onOpenChange={onOpenChange}
         contentClass="w-36"
-        triggerClass="coarse-pointer-visible absolute right-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        triggerClass={
+          compact
+            ? undefined
+            : "coarse-pointer-visible absolute right-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        }
         items={[
           {
             key: "pin",

@@ -26,6 +26,7 @@ export const agentIconSchema = z.enum([
   "heart",
 ]);
 export const agentColorSchema = z.enum(["blue", "green", "orange", "purple", "cyan", "pink"]);
+export const agentConversationModeSchema = z.enum(["home", "sessions", "sessions_only"]);
 export const thinkingLevelSchema = z.enum([
   "off",
   "minimal",
@@ -208,6 +209,7 @@ export const agentConfigRequestSchema = strict({
   permissions: agentPermissionsSchema,
   codemodeEnabled: bool.default(false),
   generativeUiEnabled: bool.default(false),
+  conversationMode: agentConversationModeSchema.default("home"),
   mcpServers: agentMcpServersSchema.default([]),
   defaultModelRefId: str,
   defaultThinkingLevel: thinkingLevelSchema.default("off"),

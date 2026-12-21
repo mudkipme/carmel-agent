@@ -41,7 +41,15 @@ function prependSessions(state: HarnessState, added: Session[], atEnd = false) {
 
 function removeSession(state: HarnessState, sessionId: string) {
   const { [sessionId]: _removed, ...sessionDetails } = state.sessionDetails;
-  return { sessions: state.sessions.filter((item) => item.id !== sessionId), sessionDetails };
+  const suffix = `/sessions/${sessionId}`;
+  const lastPathByAgent = Object.fromEntries(
+    Object.entries(state.lastPathByAgent).filter(([, path]) => !path.endsWith(suffix)),
+  );
+  return {
+    sessions: state.sessions.filter((item) => item.id !== sessionId),
+    sessionDetails,
+    lastPathByAgent,
+  };
 }
 
 export const useHarnessStore = create<HarnessState>()(
@@ -126,6 +134,19 @@ export const useHarnessStore = create<HarnessState>()(
         rememberAgent: (agentId) => {
           if (get().lastAgentId !== agentId) set({ lastAgentId: agentId });
         },
+        rememberAgentPath: (userId, agentId, path) => {
+          if (!userId || !agentId || !path) return;
+          const key = `${userId}:${agentId}`;
+          if (get().lastPathByAgent[key] === path) return;
+          set((state) => ({
+            lastPathByAgent: { ...state.lastPathByAgent, [key]: path },
+          }));
+        },
+        moveHomeToSession: async (agentId) => {
+          const session = await api.moveHomeToSession(agentId);
+          set((state) => prependSessions(state, [session]));
+          return session;
+        },
 
         upsertUser: async (user) => {
           const saved = await api.upsertUser(user.id, {
@@ -165,6 +186,7 @@ export const useHarnessStore = create<HarnessState>()(
             },
             codemodeEnabled: draft?.codemodeEnabled ?? false,
             generativeUiEnabled: draft?.generativeUiEnabled ?? false,
+            conversationMode: draft?.conversationMode ?? "home",
             mcpServers: draft?.mcpServers ?? [],
             defaultModelRefId,
             defaultThinkingLevel: defaultModelRef
@@ -195,6 +217,11 @@ export const useHarnessStore = create<HarnessState>()(
                 ),
               ),
               lastAgentId: state.lastAgentId === agentId ? "" : state.lastAgentId,
+              lastPathByAgent: Object.fromEntries(
+                Object.entries(state.lastPathByAgent).filter(
+                  ([key]) => !key.endsWith(`:${agentId}`),
+                ),
+              ),
             };
           });
         },
@@ -264,13 +291,19 @@ export const useHarnessStore = create<HarnessState>()(
     {
       name: "carmel-harness-ui",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ lastAgentId: state.lastAgentId }),
-      version: 3,
+      partialize: (state) => ({
+        lastAgentId: state.lastAgentId,
+        lastPathByAgent: state.lastPathByAgent,
+      }),
+      version: 4,
       migrate: (persisted) => {
         const stored = (persisted ?? {}) as Partial<HarnessPersistedState> & {
           activeAgentId?: string;
         };
-        return { lastAgentId: stored.lastAgentId ?? stored.activeAgentId ?? "" };
+        return {
+          lastAgentId: stored.lastAgentId ?? stored.activeAgentId ?? "",
+          lastPathByAgent: stored.lastPathByAgent ?? {},
+        };
       },
     },
   ),

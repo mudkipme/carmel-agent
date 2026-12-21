@@ -367,6 +367,7 @@ export const api = {
   ensureHome: by1("ensureAgentHome", "agentId"),
   resetHome: by1("resetAgentHome", "agentId"),
   clearHome: by1("clearAgentHome", "agentId"),
+  moveHomeToSession: by1("moveHomeToSession", "agentId"),
   homeMemory: (agentId: string, q = "", offset = 0, signal?: AbortSignal) =>
     call("getHomeMemory", { path: { agentId }, query: { q, offset }, signal }),
   setHomeMemoryMode: by1Field("setHomeMemorySettings", "agentId", "mode"),

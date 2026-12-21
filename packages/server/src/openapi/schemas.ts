@@ -68,6 +68,7 @@ export const AgentConfigSchema = strict("AgentConfig", {
   permissions: S.agentPermissionsSchema,
   codemodeEnabled: bool.meta({ default: false }).optional(),
   generativeUiEnabled: bool.meta({ default: false }).optional(),
+  conversationMode: S.agentConversationModeSchema.meta({ default: "home" }).optional(),
   defaultModelRefId: str,
   mcpServers: arr(McpServerSchema).max(20).optional(),
   defaultThinkingLevel: ThinkingLevelSchema,
@@ -536,10 +537,12 @@ export const CollaborationSummarySchema = obj("CollaborationSummary", {
   status: ew("queued working answered failed cancelled"),
   ...p("request answer:s! createdAt:n"),
 });
-export const HomeSummarySchema = obj(
-  "HomeSummary",
-  p("agentId sessionId unread:b working:b needsAttention:b"),
-);
+export const HomeSummarySchema = obj("HomeSummary", {
+  ...p("agentId sessionId unread:b working:b needsAttention:b"),
+  runningSessionIds: optArr(str),
+  attentionSessionIds: optArr(str),
+  tasksAttentionCount: int.min(0).optional(),
+});
 export const HomeStatusSchema = obj("HomeStatus", {
   home: rec(p("sessionId paused:b activityAt:n lastReadAt:n")).nullable(),
   deliveries: arr(rec(p("id status error:s!? eventId:s!?"))),

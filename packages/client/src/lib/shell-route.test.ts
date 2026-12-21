@@ -147,6 +147,52 @@ test("workspace companions stay within the selected agent and signed-in user's s
   );
 });
 
+test("session-first agents default to a new session and remember the last visited path", () => {
+  const sessionFirst = {
+    ...agent("agent_s", { ownerUserId: me, bash: false }),
+    conversationMode: "sessions" as const,
+  };
+  const sessionsOnly = {
+    ...agent("agent_so", { ownerUserId: me, bash: false }),
+    conversationMode: "sessions_only" as const,
+  };
+
+  assert.deepEqual(resolveShellRoute(input({ agents: [sessionFirst], lastAgentId: "agent_s" })), {
+    kind: "redirect",
+    to: "/agents/agent_s/sessions/new",
+  });
+  assert.deepEqual(
+    resolveShellRoute(
+      input({
+        agents: [sessionFirst],
+        lastAgentId: "agent_s",
+        lastPathByAgent: { [`${me}:agent_s`]: "/agents/agent_s/sessions/s1" },
+      }),
+    ),
+    { kind: "redirect", to: "/agents/agent_s/sessions/s1" },
+  );
+  assert.deepEqual(
+    resolveShellRoute(
+      input({
+        agents: [sessionsOnly],
+        routeAgentId: "agent_so",
+        homeView: true,
+      }),
+    ),
+    { kind: "redirect", to: "/agents/agent_so/sessions/new" },
+  );
+  assert.deepEqual(
+    resolveShellRoute(
+      input({
+        agents: [sessionsOnly],
+        lastAgentId: "agent_so",
+        lastPathByAgent: { [`${me}:agent_so`]: "/agents/agent_so/home" },
+      }),
+    ),
+    { kind: "redirect", to: "/agents/agent_so/sessions/new" },
+  );
+});
+
 function agent(id: string, options: { ownerUserId: string; bash: boolean }) {
   return {
     id,

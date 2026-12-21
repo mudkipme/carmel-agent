@@ -120,10 +120,9 @@ export function ShellSessionsView() {
   const navigate = useNavigate();
   const {
     activeAgent,
-    modelRefs,
-    providerConfigs,
     visibleSessions,
     runningSessionIds,
+    attentionSessionIds,
     runOverrides,
     onOpenImport,
   } = useHarnessShell();
@@ -131,10 +130,9 @@ export function ShellSessionsView() {
     <AgentSessionsPage
       key={activeAgent.id}
       agent={activeAgent}
-      modelRefs={modelRefs}
-      providerConfigs={providerConfigs}
       sessions={visibleSessions}
       runningSessionIds={runningSessionIds}
+      attentionSessionIds={attentionSessionIds}
       runOverrides={runOverrides}
       onSelectSession={(s) => navigate(`/agents/${s.agentId}/sessions/${s.id}`)}
       onOpenImport={onOpenImport}

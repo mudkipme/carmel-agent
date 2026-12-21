@@ -8,43 +8,175 @@ msgstr ""
 "Language: zh-Hans\n"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:160
+#: src/components/PiChat.tsx:239
+msgid "Move to session"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:242
+msgid "Moved to new session"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:245
+msgid "Unable to move to a new session"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:99
+msgid "Delete {count, plural, one {# session} other {# sessions}}?"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:102
+msgid "Selected sessions and their message history will be permanently deleted."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:124
+msgid "Archived {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:127
+msgid "Deleted {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:134
+msgid "Unable to update {count, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:151
+msgid "Filter sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:157
+msgid "All"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:202
+msgid "{count} selected"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:230
+#: src/components/harness/AgentSessionsPage.tsx:231
+msgid "Search archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:239
+msgid "Unable to load archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:243
+msgid "Loading archived sessions..."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:279
+msgid "No archived sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:297
+msgid "No running sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:299
+msgid "No pinned sessions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:925
+msgid "Update queued"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:927
+msgid "Update saved · Not delivered"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:928
+msgid "Saved note"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/SessionList.tsx:102
+msgid "Select “{title}”"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:1128
+msgid "Jump to an agent or session..."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:1134
+msgid "Actions"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
+msgid "Home first"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
+msgid "Sessions first"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
+msgid "Sessions only"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/App.tsx:167
 #: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
 msgstr "无法连接 Carmel Agent"
 
 #. js-lingui-explicit-id
-#: src/App.tsx:163
+#: src/App.tsx:170
 msgid "We couldn't connect to the server. Check that it's running, then reload this page."
 msgstr "无法连接到服务器。请检查服务器是否正在运行，然后重新加载页面。"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:106
+#: src/store/harness-store.ts:114
 msgid "Something went wrong while loading your workspace."
 msgstr "加载工作区时出错。"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:111
+#: src/store/harness-store.ts:119
 msgid "Setup failed"
 msgstr "初始化失败"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:113
+#: src/store/harness-store.ts:121
 msgid "Login failed"
 msgstr "登录失败"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:145
+#: src/store/harness-store.ts:166
 msgid "Create a model before creating an agent."
 msgstr "请先添加模型，再创建智能体。"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:151
+#: src/components/harness/shell/ShellChrome.tsx:407
+#: src/store/harness-store.ts:172
 msgid "New agent"
 msgstr "新建智能体"
 
 #. js-lingui-explicit-id
-#: src/store/harness-store.ts:154
+#: src/store/harness-store.ts:175
 msgid "Personal agent"
 msgstr "个人智能体"
 
@@ -227,7 +359,7 @@ msgid "Upload filenames must not contain a path."
 msgstr "上传文件的名称不能包含路径。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:298
+#: src/components/chat/ChatInput.tsx:274
 #: src/lib/chat-attachments.ts:15
 msgid "{name} exceeds the 20MB file limit."
 msgstr "{name} 超过了 20MB 的文件大小限制。"
@@ -325,7 +457,7 @@ msgid "Sent"
 msgstr "已发送"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:98
+#: src/components/chat/ChatMessages.tsx:97
 #: src/components/tasks/TaskSubtasks.tsx:107
 #: src/lib/labels.ts:34
 #: src/lib/task-schedule.ts:116
@@ -333,7 +465,7 @@ msgid "Failed"
 msgstr "失败"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:99
+#: src/components/chat/ChatMessages.tsx:98
 #: src/components/chat/ToolCallView.tsx:309
 #: src/components/harness/tasks/issue-state.ts:26
 #: src/lib/labels.ts:35
@@ -367,15 +499,15 @@ msgid "Ready"
 msgstr "就绪"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:97
-#: src/components/chat/ChatMessages.tsx:670
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/chat/ChatMessages.tsx:557
 #: src/components/chat/UserRequestCards.tsx:160
 #: src/lib/labels.ts:41
 msgid "Answered"
 msgstr "已回答"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:674
+#: src/components/chat/ChatMessages.tsx:561
 #: src/lib/labels.ts:42
 msgid "Expired"
 msgstr "已过期"
@@ -458,7 +590,9 @@ msgid "Previous 30 days"
 msgstr "过去 30 天"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:236
+#: src/components/harness/AgentSessionsPage.tsx:167
+#: src/components/harness/AgentSessionsPage.tsx:168
+#: src/components/harness/HomeMemoryPanel.tsx:191
 #: src/lib/session-groups.ts:45
 msgid "Pinned"
 msgstr "已置顶"
@@ -562,8 +696,8 @@ msgstr "已暂停"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:51
-#: src/components/harness/tasks/TaskView.tsx:604
-#: src/components/harness/tasks/TaskView.tsx:853
+#: src/components/harness/tasks/TaskView.tsx:469
+#: src/components/harness/tasks/TaskView.tsx:646
 #: src/components/tasks/TaskSubtasks.tsx:98
 #: src/lib/task-schedule.ts:95
 msgid "Completed"
@@ -597,6 +731,8 @@ msgstr "{next} · 上次运行：{value} · {value2}"
 #. js-lingui-explicit-id
 #: src/components/chat/ToolCallView.tsx:190
 #: src/components/chat/ToolCallView.tsx:307
+#: src/components/harness/AgentSessionsPage.tsx:161
+#: src/components/harness/AgentSessionsPage.tsx:162
 #: src/components/tasks/TaskSubtasks.tsx:100
 #: src/lib/task-schedule.ts:114
 msgid "Running"
@@ -745,7 +881,8 @@ msgid "The selected entries will be permanently deleted."
 msgstr "所选项目将被永久删除。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:363
+#: src/components/harness/AgentSessionsPage.tsx:105
+#: src/components/harness/tasks/TaskView.tsx:312
 #: src/hooks/use-file-browser.ts:184
 msgid "Delete"
 msgstr "删除"
@@ -857,158 +994,158 @@ msgid "Unable to change thinking level"
 msgstr "无法更改思考深度"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:170
+#: src/components/PiChat.tsx:155
 msgid "Unable to open the earlier message"
 msgstr "无法打开更早的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:247
-msgid "Stop Home"
-msgstr "停止主页"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:544
-#: src/components/PiChat.tsx:255
-msgid "New context"
-msgstr "新上下文"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:263
-msgid "Unable to start a new context"
-msgstr "无法开始新上下文"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:267
-#: src/components/PiChat.tsx:277
-msgid "Clear history"
-msgstr "清除历史记录"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:273
+#: src/components/PiChat.tsx:210
 msgid "Clear Home history?"
 msgstr "清除主页历史记录？"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:274
+#: src/components/PiChat.tsx:211
 msgid "This removes the conversation history from Home. Saved memory, tasks, and schedules are kept."
 msgstr "这将删除主页中的对话历史记录。已保存的记忆、任务和定时计划会保留。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:283
+#: src/components/PiChat.tsx:214
+#: src/components/PiChat.tsx:247
+msgid "Clear history"
+msgstr "清除历史记录"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:216
 msgid "Unable to clear history"
 msgstr "无法清除历史记录"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:346
-msgid "Unable to dismiss the error"
-msgstr "无法关闭错误提示"
+#: src/components/PiChat.tsx:230
+msgid "Stop Home"
+msgstr "停止主页"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:436
+#: src/components/PiChat.tsx:236
+msgid "New context"
+msgstr "新上下文"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:237
+msgid "Unable to start a new context"
+msgstr "无法开始新上下文"
 
 #. js-lingui-explicit-id
 #: src/components/harness/TerminalPanel.tsx:107
-#: src/components/PiChat.tsx:370
+#: src/components/PiChat.tsx:278
 msgid "Connection lost."
 msgstr "连接已断开。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:420
+#: src/components/PiChat.tsx:286
+msgid "Unable to dismiss the error"
+msgstr "无法关闭错误提示"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:380
 msgid "Unable to load history"
 msgstr "无法加载历史记录"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:428
+#: src/components/PiChat.tsx:387
 msgid "Unable to load the latest messages"
 msgstr "无法加载最新消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:487
-msgid "Unable to steer with queued message"
-msgstr "无法使用队列中的消息进行引导"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:493
-msgid "Unable to reorder queued message"
-msgstr "无法调整队列中消息的顺序"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:499
-msgid "Unable to cancel queued message"
-msgstr "无法取消队列中的消息"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:597
+#: src/components/PiChat.tsx:524
 msgid "Dismiss error"
 msgstr "关闭错误提示"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:624
+#: src/components/PiChat.tsx:544
+msgid "Unable to steer with queued message"
+msgstr "无法使用队列中的消息进行引导"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:546
+msgid "Unable to reorder queued message"
+msgstr "无法调整队列中消息的顺序"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:548
+msgid "Unable to cancel queued message"
+msgstr "无法取消队列中的消息"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:556
 msgid "Queued messages"
 msgstr "队列中的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:632
+#: src/components/PiChat.tsx:564
 msgid "{count, plural, one {# image} other {# images}}"
 msgstr "{count, plural, other {# 张图片}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:637
+#: src/components/PiChat.tsx:566
 msgid "{count, plural, one {# reference} other {# references}}"
 msgstr "{count, plural, other {# 项引用}}"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:666
+#: src/components/PiChat.tsx:576
 msgid "Steer now"
 msgstr "立即引导"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:675
+#: src/components/PiChat.tsx:577
 msgid "Move up"
 msgstr "上移"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:684
+#: src/components/PiChat.tsx:580
 msgid "Move down"
 msgstr "下移"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:691
+#: src/components/PiChat.tsx:584
 msgid "Cancel queued message"
 msgstr "取消队列中的消息"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:733
-msgid "Edit assistant message"
-msgstr "编辑助手消息"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:884
-#: src/components/PiChat.tsx:734
-msgid "Edit message"
-msgstr "编辑消息"
-
-#. js-lingui-explicit-id
-#: src/components/PiChat.tsx:738
+#: src/components/PiChat.tsx:626
 msgid "Rewrites this assistant message in place. It won't rerun anything and only affects the next turn."
 msgstr "直接改写此助手消息。不会重新运行，仅影响下一轮对话。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:741
+#: src/components/PiChat.tsx:629
 msgid "Save updates the message only. Submit saves it and reruns from this point."
 msgstr "“保存”只更新消息。“提交”会保存并从此处重新运行。"
 
 #. js-lingui-explicit-id
-#: src/components/PiChat.tsx:772
+#: src/components/PiChat.tsx:635
+msgid "Edit assistant message"
+msgstr "编辑助手消息"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:735
+#: src/components/PiChat.tsx:635
+msgid "Edit message"
+msgstr "编辑消息"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:665
 msgid "Remove {label}"
 msgstr "移除 {label}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentCommandPalette.tsx:120
-#: src/components/ui/command.tsx:32
+#: src/components/ui/command.tsx:27
 msgid "Command palette"
 msgstr "命令面板"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentCommandPalette.tsx:121
-#: src/components/ui/command.tsx:33
+#: src/components/ui/command.tsx:28
 msgid "Search for a command to run..."
 msgstr "搜索要运行的命令…"
 
@@ -1018,8 +1155,8 @@ msgid "Unable to update subtasks"
 msgstr "无法更新子任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:427
-#: src/components/harness/tasks/TaskView.tsx:653
+#: src/components/harness/tasks/TaskView.tsx:550
+#: src/components/harness/tasks/TaskView.tsx:719
 #: src/components/tasks/TaskSubtasks.tsx:59
 msgid "Subtasks"
 msgstr "子任务"
@@ -1074,10 +1211,10 @@ msgstr "加载中"
 
 #. js-lingui-explicit-id
 #: src/components/chat/chat-utils.ts:61
-#: src/components/chat/ChatMessages.tsx:640
-#: src/components/chat/ChatMessages.tsx:641
-#: src/components/chat/ChatMessages.tsx:786
-#: src/components/chat/ChatMessages.tsx:786
+#: src/components/chat/ChatMessages.tsx:534
+#: src/components/chat/ChatMessages.tsx:535
+#: src/components/chat/ChatMessages.tsx:650
+#: src/components/chat/ChatMessages.tsx:650
 #: src/components/share/SharedConversationPage.tsx:102
 #: src/components/share/SharedConversationPage.tsx:103
 #: src/components/share/SharedConversationPage.tsx:117
@@ -1147,8 +1284,8 @@ msgstr "知识操作失败"
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
 #: src/components/harness/AgentSettingsPage.tsx:47
-#: src/components/harness/shell/ShellChrome.tsx:190
-#: src/components/harness/shell/ShellChrome.tsx:385
+#: src/components/harness/shell/ShellChrome.tsx:117
+#: src/components/harness/shell/ShellChrome.tsx:329
 msgid "Knowledge"
 msgstr "知识库"
 
@@ -1179,14 +1316,13 @@ msgstr "搜索参考文档…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/HomeMemoryPanel.tsx:608
+#: src/components/harness/HomeMemoryPanel.tsx:447
 msgid "Searching…"
 msgstr "搜索中…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:148
-#: src/components/harness/shell/ShellChrome.tsx:364
+#: src/components/harness/shell/ShellChrome.tsx:159
 msgid "Search"
 msgstr "搜索"
 
@@ -1242,8 +1378,8 @@ msgstr "预览"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:182
-#: src/components/harness/shell/ShellChrome.tsx:386
+#: src/components/harness/shell/ShellChrome.tsx:116
+#: src/components/harness/shell/ShellChrome.tsx:327
 msgid "Schedules"
 msgstr "定时计划"
 
@@ -1299,7 +1435,7 @@ msgstr "恢复"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:225
-#: src/components/harness/tasks/TaskView.tsx:200
+#: src/components/harness/tasks/TaskView.tsx:204
 msgid "Unable to update task"
 msgstr "无法更新任务"
 
@@ -1330,7 +1466,7 @@ msgstr "删除定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:256
-#: src/components/harness/tasks/TaskView.tsx:373
+#: src/components/harness/tasks/TaskView.tsx:322
 msgid "Unable to delete task"
 msgstr "无法删除任务"
 
@@ -1398,13 +1534,28 @@ msgid "Loading run history"
 msgstr "正在加载运行历史"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSessionsPage.tsx:35
-msgid "Import Open WebUI export"
-msgstr "导入 Open WebUI 导出文件"
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:223
+#: src/components/harness/AgentSessionsPage.tsx:170
+#: src/components/harness/AgentSettingsPage.tsx:55
+msgid "Archived"
+msgstr "已归档"
+
+#. js-lingui-explicit-id
+#: src/components/harness/agent-settings/AgentMinorSettings.tsx:232
+#: src/components/harness/AgentSessionsPage.tsx:268
+#: src/components/harness/shell/SessionList.tsx:207
+msgid "Unable to restore session"
+msgstr "无法恢复会话"
+
+#. js-lingui-explicit-id
+#: src/components/harness/AgentSessionsPage.tsx:278
+#: src/components/harness/shell/SessionList.tsx:151
+msgid "No sessions match “{value}”."
+msgstr "没有与“{value}”匹配的会话。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:45
-#: src/components/harness/HomeMemoryPanel.tsx:228
+#: src/components/harness/HomeMemoryPanel.tsx:188
 msgid "General"
 msgstr "常规"
 
@@ -1444,12 +1595,6 @@ msgid "Integrations"
 msgstr "集成"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:223
-#: src/components/harness/AgentSettingsPage.tsx:55
-msgid "Archived"
-msgstr "已归档"
-
-#. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:163
 msgid "Agent saved."
 msgstr "智能体已保存。"
@@ -1482,7 +1627,7 @@ msgstr "无法删除智能体"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:262
-#: src/components/harness/shell/ShellChrome.tsx:499
+#: src/components/harness/shell/ShellChrome.tsx:803
 msgid "Agent settings"
 msgstr "智能体设置"
 
@@ -1683,171 +1828,171 @@ msgid "Agent profile · Sign-ins retained"
 msgstr "智能体配置 · 保留登录状态"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:370
+#: src/components/harness/HarnessShell.tsx:435
 msgid "Close sidebar"
 msgstr "关闭侧边栏"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:391
-#: src/components/harness/shell/ShellChrome.tsx:447
+#: src/components/harness/HarnessShell.tsx:461
+#: src/components/harness/shell/ShellChrome.tsx:695
 msgid "Unable to open Home"
 msgstr "无法打开主页"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:399
+#: src/components/harness/HarnessShell.tsx:469
 msgid "Unable to refresh session status"
 msgstr "无法刷新会话状态"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:437
+#: src/components/harness/HarnessShell.tsx:507
 msgid "Moved to sessions"
 msgstr "已移至会话列表"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HarnessShell.tsx:439
+#: src/components/harness/HarnessShell.tsx:509
 msgid "Unable to move session"
 msgstr "无法移动会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:101
-#: src/components/harness/HomeMemoryPanel.tsx:137
+#: src/components/harness/HomeMemoryPanel.tsx:89
+#: src/components/harness/HomeMemoryPanel.tsx:119
 msgid "Memory action failed"
 msgstr "记忆操作失败"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:114
+#: src/components/harness/HomeMemoryPanel.tsx:108
 msgid "Remembered {count, plural, one {# detail} other {# details}}"
 msgstr "已记住 {count} 条信息"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:119
+#: src/components/harness/HomeMemoryPanel.tsx:113
 msgid "Review"
 msgstr "查看"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:121
-#: src/components/harness/shell/SessionList.tsx:174
+#: src/components/harness/HomeMemoryPanel.tsx:115
+#: src/components/harness/shell/SessionList.tsx:203
 msgid "Undo"
 msgstr "撤销"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:228
+#: src/components/harness/HomeMemoryPanel.tsx:188
 msgid "About you"
 msgstr "关于你"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:257
+#: src/components/harness/HomeMemoryPanel.tsx:212
 msgid "Expires {date}"
 msgstr "到期时间：{date}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:305
-msgid "Loading memory"
-msgstr "正在加载记忆"
-
-#. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:312
-msgid "Memory mode"
-msgstr "记忆模式"
-
-#. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:363
+#: src/components/harness/HomeMemoryPanel.tsx:266
 msgid "{count} expired"
 msgstr "{count} 条已过期"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:366
+#: src/components/harness/HomeMemoryPanel.tsx:267
 msgid "{count} merged"
 msgstr "{count} 条已合并"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:369
+#: src/components/harness/HomeMemoryPanel.tsx:268
 msgid "{count} updated"
 msgstr "{count} 条已更新"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:372
+#: src/components/harness/HomeMemoryPanel.tsx:269
 msgid "{count} organized"
 msgstr "{count} 条已整理"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:375
+#: src/components/harness/HomeMemoryPanel.tsx:270
 msgid "{count} coalesced"
 msgstr "{count} 条已归并"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:379
-msgid "clean"
-msgstr "无变更"
-
-#. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:453
-msgid "dinner, restaurants, cuisine"
-msgstr "晚餐，餐厅，菜系"
-
-#. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:477
-msgid "Memory context"
-msgstr "记忆上下文"
-
-#. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:522
-#: src/components/harness/HomeMemoryPanel.tsx:523
+#: src/components/harness/HomeMemoryPanel.tsx:300
 msgid "Search memory"
 msgstr "搜索记忆"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:568
+#: src/components/harness/HomeMemoryPanel.tsx:321
+msgid "dinner, restaurants, cuisine"
+msgstr "晚餐，餐厅，菜系"
+
+#. js-lingui-explicit-id
+#: src/components/harness/HomeMemoryPanel.tsx:344
+msgid "Memory context"
+msgstr "记忆上下文"
+
+#. js-lingui-explicit-id
+#: src/components/harness/HomeMemoryPanel.tsx:423
 msgid "Default context: {lines} / {maxLines} lines · {bytes} / {maxBytes} bytes"
 msgstr "默认上下文：{lines} / {maxLines} 行 · {bytes} / {maxBytes} 字节"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:614
+#: src/components/harness/HomeMemoryPanel.tsx:451
 msgid "Default context"
 msgstr "默认上下文"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:618
+#: src/components/harness/HomeMemoryPanel.tsx:452
 msgid "Topics"
 msgstr "主题"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:631
+#: src/components/harness/HomeMemoryPanel.tsx:453
 msgid "Shared across agents"
 msgstr "跨智能体共享"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:657
+#: src/components/harness/HomeMemoryPanel.tsx:480
 msgid "Memory history"
 msgstr "记忆历史"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:692
+#: src/components/harness/HomeMemoryPanel.tsx:515
 msgid "Forget all Home memory?"
 msgstr "忘记主页的所有记忆？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:693
+#: src/components/harness/HomeMemoryPanel.tsx:516
 msgid "Notes and their revision history will be deleted, and automatic learning will skip those facts. You can explicitly remember them again. Your Home conversation stays."
 msgstr "将删除笔记及其修订历史，自动学习也会跳过这些信息。你可以明确要求重新记住它们。Home 对话会保留。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/HomeMemoryPanel.tsx:696
+#: src/components/harness/HomeMemoryPanel.tsx:519
 msgid "Forget all"
 msgstr "全部忘记"
 
 #. js-lingui-explicit-id
-#: src/components/harness/NewSessionView.tsx:84
+#: src/components/harness/HomeMemoryPanel.tsx:544
+msgid "Loading memory"
+msgstr "正在加载记忆"
+
+#. js-lingui-explicit-id
+#: src/components/harness/HomeMemoryPanel.tsx:551
+msgid "Memory mode"
+msgstr "记忆模式"
+
+#. js-lingui-explicit-id
+#: src/components/harness/HomeMemoryPanel.tsx:586
+msgid "clean"
+msgstr "无变更"
+
+#. js-lingui-explicit-id
+#: src/components/harness/NewSessionView.tsx:100
 msgid "A session is already being created."
 msgstr "正在创建会话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/NewSessionView.tsx:98
+#: src/components/harness/NewSessionView.tsx:114
 msgid "Unable to create session"
 msgstr "无法创建会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/NewSessionView.tsx:130
+#: src/components/harness/NewSessionView.tsx:146
+#: src/components/harness/shell/ShellChrome.tsx:466
 msgid "New session in {name}"
 msgstr "在 {name} 中开始新会话"
 
@@ -1914,7 +2059,7 @@ msgstr "账号"
 
 #. js-lingui-explicit-id
 #: src/components/harness/SettingsPage.tsx:96
-#: src/components/harness/shell/ShellChrome.tsx:286
+#: src/components/harness/shell/ShellChrome.tsx:600
 msgid "Settings"
 msgstr "设置"
 
@@ -1969,262 +2114,265 @@ msgid "Save to backlog"
 msgstr "保存到待办列表"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskConversation.tsx:42
-msgid "Unable to load conversation"
-msgstr "无法加载对话"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskConversation.tsx:46
-msgid "Connecting to conversation"
-msgstr "正在连接对话"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskConversation.tsx:81
-msgid "Unable to refresh conversation"
-msgstr "无法刷新对话"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:81
+#: src/components/harness/tasks/TaskView.tsx:94
 msgid "Loading task"
 msgstr "正在加载任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:85
+#: src/components/harness/tasks/TaskView.tsx:98
 msgid "Unable to load task"
 msgstr "无法加载任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:269
+#: src/components/harness/tasks/TaskView.tsx:258
 msgid "Retry task"
 msgstr "重试任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:269
+#: src/components/harness/tasks/TaskView.tsx:258
 msgid "Queue task"
 msgstr "将任务加入队列"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:164
-#: src/components/harness/shell/ShellChrome.tsx:381
-#: src/components/harness/shell/ShellChrome.tsx:395
-#: src/components/harness/tasks/TaskView.tsx:281
-msgid "Home"
-msgstr "主页"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:391
-#: src/components/harness/tasks/TasksOverview.tsx:161
-#: src/components/harness/tasks/TaskView.tsx:281
-msgid "Tasks"
-msgstr "任务"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:313
-msgid "Task actions"
-msgstr "任务操作"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:328
+#: src/components/harness/tasks/TaskView.tsx:277
 msgid "Continue this conversation next run"
 msgstr "下次运行继续此对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:329
+#: src/components/harness/tasks/TaskView.tsx:278
 msgid "Use a fresh conversation next run"
 msgstr "下次运行使用新对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:346
+#: src/components/harness/tasks/TaskView.tsx:295
 msgid "Cancel task?"
 msgstr "取消任务？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:347
+#: src/components/harness/tasks/TaskView.tsx:296
 msgid "Stop any active run and close this task. You can reopen it later."
 msgstr "停止正在进行的运行并关闭此任务。你可以稍后重新打开。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:348
+#: src/components/harness/tasks/TaskView.tsx:297
 msgid "Cancel task"
 msgstr "取消任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:361
+#: src/components/harness/tasks/TaskView.tsx:310
 msgid "Delete task?"
 msgstr "删除任务？"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:362
+#: src/components/harness/tasks/TaskView.tsx:311
 msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "删除任务说明、讨论、已保存的结果和所有对话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:412
-msgid "Task views"
-msgstr "任务视图"
+#: src/components/harness/shell/ShellChrome.tsx:113
+#: src/components/harness/shell/ShellChrome.tsx:303
+#: src/components/harness/shell/ShellChrome.tsx:320
+#: src/components/harness/shell/ShellChrome.tsx:668
+#: src/components/harness/shell/ShellChrome.tsx:681
+#: src/components/harness/tasks/TaskView.tsx:333
+msgid "Home"
+msgstr "主页"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:435
-msgid "{count} running"
-msgstr "{count} 个运行中"
+#: src/components/harness/shell/ShellChrome.tsx:115
+#: src/components/harness/shell/ShellChrome.tsx:312
+#: src/components/harness/shell/ShellChrome.tsx:677
+#: src/components/harness/tasks/TasksOverview.tsx:161
+#: src/components/harness/tasks/TaskView.tsx:333
+msgid "Tasks"
+msgstr "任务"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:436
-msgid "{count, plural, one {# subtask} other {# subtasks}}"
-msgstr "{count, plural, other {# 个子任务}}"
+#: src/components/harness/tasks/TaskView.tsx:367
+msgid "Task actions"
+msgstr "任务操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:446
-msgid "Details"
-msgstr "详情"
+#: src/components/harness/tasks/TaskView.tsx:394
+msgid "Leave a note…"
+msgstr "留下备注…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:460
-msgid "Connection lost"
-msgstr "连接已断开"
+#: src/components/harness/tasks/TaskView.tsx:396
+msgid "Answer the agent’s question…"
+msgstr "回答智能体的问题…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:478
+#: src/components/harness/tasks/TaskView.tsx:398
+msgid "Describe what should change…"
+msgstr "描述需要修改的内容…"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:399
+msgid "Reply to the agent…"
+msgstr "回复智能体…"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:402
+msgid "Send update"
+msgstr "发送更新"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:404
+msgid "Request changes"
+msgstr "请求修改"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:405
+msgid "Send & queue"
+msgstr "发送并加入队列"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:406
+msgid "Save note"
+msgstr "保存备注"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:411
+msgid "Task reply"
+msgstr "任务回复"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:426
+#: src/components/harness/tasks/TaskView.tsx:421
+msgid "Message"
+msgstr "消息"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:437
+msgid "Reply options"
+msgstr "回复选项"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:513
+msgid "Before this run"
+msgstr "运行前"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:513
+msgid "File did not exist"
+msgstr "文件原本不存在"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:514
+msgid "After this run"
+msgstr "运行后"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:514
+msgid "File deleted"
+msgstr "文件已删除"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:550
+msgid "Task details"
+msgstr "任务详情"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:555
+msgid "Close {value}"
+msgstr "关闭 {value}"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:626
 msgid "Run stopped"
 msgstr "运行已停止"
 
 #. js-lingui-explicit-id
 #: src/components/harness/tasks/issue-state.ts:43
-#: src/components/harness/tasks/TaskView.tsx:479
+#: src/components/harness/tasks/TaskView.tsx:626
 msgid "Run failed"
 msgstr "运行失败"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:480
-msgid "Needs your input"
-msgstr "需要你的输入"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:488
+#: src/components/harness/tasks/TaskView.tsx:630
 msgid "Queue this task to continue."
 msgstr "将此任务加入队列以继续。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:489
+#: src/components/harness/tasks/TaskView.tsx:631
 msgid "Retry this task to continue."
 msgstr "重试此任务以继续。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:500
-msgid "This task will start when the agent is available."
-msgstr "智能体可用时将开始此任务。"
+#: src/components/harness/tasks/TaskView.tsx:634
+msgid "Needs your input"
+msgstr "需要你的输入"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:527
-msgid "Task reply"
-msgstr "任务回复"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:424
-#: src/components/harness/tasks/TaskView.tsx:537
-msgid "Message"
-msgstr "消息"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:543
-msgid "Leave a note…"
-msgstr "留下备注…"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:545
-msgid "Answer the agent’s question…"
-msgstr "回答智能体的问题…"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:547
-msgid "Describe what should change…"
-msgstr "描述需要修改的内容…"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:548
-msgid "Reply to the agent…"
-msgstr "回复智能体…"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:561
-msgid "Reply options"
-msgstr "回复选项"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:580
-msgid "Send update"
-msgstr "发送更新"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:582
-msgid "Request changes"
-msgstr "请求修改"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:583
-msgid "Send & queue"
-msgstr "发送并加入队列"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:584
-msgid "Save note"
-msgstr "保存备注"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:653
-msgid "Task details"
-msgstr "任务详情"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:722
-msgid "Close {value}"
-msgstr "关闭 {value}"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:786
-msgid "Before this run"
-msgstr "运行前"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:786
-msgid "After this run"
-msgstr "运行后"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:792
-msgid "File did not exist"
-msgstr "文件原本不存在"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:793
-msgid "File deleted"
-msgstr "文件已删除"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:849
+#: src/components/harness/tasks/TaskView.tsx:644
 msgid "Run {number} · {value}"
 msgstr "第 {number} 次运行 · {value}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:857
-msgid "Note"
-msgstr "备注"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:858
-msgid "Task updated"
-msgstr "任务已更新"
-
-#. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:877
+#: src/components/harness/tasks/TaskView.tsx:656
 msgid "View result for run {number}"
 msgstr "查看第 {number} 次运行的结果"
 
 #. js-lingui-explicit-id
-#: src/components/harness/tasks/TaskView.tsx:884
+#: src/components/harness/tasks/TaskView.tsx:663
 msgid "Open conversation for run {number}"
 msgstr "打开第 {number} 次运行的对话"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:689
+msgid "Note"
+msgstr "备注"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:689
+msgid "Task updated"
+msgstr "任务已更新"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:704
+msgid "Task views"
+msgstr "任务视图"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:727
+msgid "{count} running"
+msgstr "{count} 个运行中"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:728
+msgid "{count, plural, one {# subtask} other {# subtasks}}"
+msgstr "{count, plural, other {# 个子任务}}"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:738
+msgid "Details"
+msgstr "详情"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:752
+msgid "Connection lost"
+msgstr "连接已断开"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:774
+msgid "This task will start when the agent is available."
+msgstr "智能体可用时将开始此任务。"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:861
+msgid "Unable to load conversation"
+msgstr "无法加载对话"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:865
+msgid "Connecting to conversation"
+msgstr "正在连接对话"
+
+#. js-lingui-explicit-id
+#: src/components/harness/tasks/TaskView.tsx:895
+msgid "Unable to refresh conversation"
+msgstr "无法刷新对话"
 
 #. js-lingui-explicit-id
 #: src/components/harness/tasks/TasksOverview.tsx:34
@@ -2315,14 +2463,16 @@ msgid "Loading issues"
 msgstr "正在加载事项"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:95
+#: src/components/chat/ChatMessages.tsx:94
 #: src/components/harness/tasks/issue-state.ts:19
 msgid "Queued"
 msgstr "排队中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:96
-#: src/components/chat/ChatMessages.tsx:411
+#: src/components/chat/ChatMessages.tsx:95
+#: src/components/chat/ChatMessages.tsx:354
+#: src/components/harness/shell/ShellChrome.tsx:355
+#: src/components/harness/shell/ShellChrome.tsx:450
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "工作中"
@@ -2348,99 +2498,94 @@ msgid "In review"
 msgstr "待审核"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:62
-#: src/components/harness/shell/SessionList.tsx:63
+#: src/components/harness/shell/SessionList.tsx:74
+#: src/components/harness/shell/SessionList.tsx:75
 msgid "Search sessions"
 msgstr "搜索会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:124
-msgid "No sessions match “{value}”."
-msgstr "没有与“{value}”匹配的会话。"
+#: src/components/harness/shell/SessionList.tsx:123
+#: src/components/harness/shell/ShellChrome.tsx:199
+msgid "Needs your attention"
+msgstr "需要你的处理"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:125
+#: src/components/harness/shell/SessionList.tsx:152
 msgid "No sessions yet"
 msgstr "暂无会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:167
+#: src/components/harness/shell/SessionList.tsx:196
 msgid "Unable to archive session"
 msgstr "无法归档会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:170
+#: src/components/harness/shell/SessionList.tsx:199
 msgid "Session archived"
 msgstr "会话已归档"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:171
+#: src/components/harness/shell/SessionList.tsx:200
 msgid "Archived sessions are listed in agent settings."
 msgstr "已归档的会话可在智能体设置中查看。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentMinorSettings.tsx:232
-#: src/components/harness/shell/SessionList.tsx:178
-msgid "Unable to restore session"
-msgstr "无法恢复会话"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:196
+#: src/components/harness/shell/SessionList.tsx:232
 msgid "Session actions"
 msgstr "会话操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:205
+#: src/components/harness/shell/SessionList.tsx:245
 msgid "Unpin"
 msgstr "取消置顶"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:205
+#: src/components/harness/shell/SessionList.tsx:245
 msgid "Pin"
 msgstr "置顶"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:212
+#: src/components/harness/shell/SessionList.tsx:252
 msgid "Unable to unpin session"
 msgstr "无法取消置顶会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:213
+#: src/components/harness/shell/SessionList.tsx:253
 msgid "Unable to pin session"
 msgstr "无法置顶会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:224
+#: src/components/harness/shell/SessionList.tsx:264
 msgid "Rename session"
 msgstr "重命名会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/SessionList.tsx:230
+#: src/components/harness/shell/SessionList.tsx:270
 msgid "Unable to rename session"
 msgstr "无法重命名会话"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:202
-#: src/components/harness/shell/SessionList.tsx:254
+#: src/components/harness/shell/SessionList.tsx:294
 msgid "Delete “{title}”?"
 msgstr "删除“{title}”？"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:203
-#: src/components/harness/shell/SessionList.tsx:255
+#: src/components/harness/shell/SessionList.tsx:295
 msgid "This session and its message history will be permanently deleted."
 msgstr "此会话及其消息历史将被永久删除。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:204
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:237
-#: src/components/harness/shell/SessionList.tsx:258
+#: src/components/harness/shell/SessionList.tsx:298
 msgid "Delete session"
 msgstr "删除会话"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:206
-#: src/components/harness/shell/SessionList.tsx:263
+#: src/components/harness/shell/SessionList.tsx:303
 msgid "Unable to delete session"
 msgstr "无法删除会话"
 
@@ -2470,234 +2615,221 @@ msgid "Unable to create link"
 msgstr "无法创建链接"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:82
-#: src/components/harness/shell/ShellChrome.tsx:387
+#: src/components/harness/shell/ShellChrome.tsx:96
 msgid "Files"
 msgstr "文件"
 
 #. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:96
+msgid "Browse files"
+msgstr "浏览文件"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:96
+msgid "Close files"
+msgstr "关闭文件"
+
+#. js-lingui-explicit-id
 #: src/components/harness/changes/ChangesView.tsx:38
 #: src/components/harness/changes/ChangesView.tsx:455
-#: src/components/harness/shell/ShellChrome.tsx:83
-#: src/components/harness/shell/ShellChrome.tsx:388
+#: src/components/harness/shell/ShellChrome.tsx:98
 msgid "Changes"
 msgstr "更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:84
-#: src/components/harness/shell/ShellChrome.tsx:390
+#: src/components/harness/shell/ShellChrome.tsx:100
+msgid "Uncommitted changes"
+msgstr "未提交的更改"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:101
+msgid "Close changes"
+msgstr "关闭更改"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:104
 msgid "Terminal"
 msgstr "终端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:85
-#: src/components/harness/shell/ShellChrome.tsx:389
+#: src/components/harness/shell/ShellChrome.tsx:106
+msgid "Open terminal"
+msgstr "打开终端"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:107
+msgid "Close terminal"
+msgstr "关闭终端"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:109
 msgid "Browser"
 msgstr "浏览器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:143
-msgid "Collapse sidebar"
-msgstr "收起侧边栏"
+#: src/components/chat/AgentRequestCard.tsx:73
+#: src/components/harness/shell/ShellChrome.tsx:109
+msgid "Open browser"
+msgstr "打开浏览器"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:690
-#: src/components/harness/shell/ShellChrome.tsx:156
-msgid "Agents"
-msgstr "智能体"
+#: src/components/harness/shell/ShellChrome.tsx:109
+msgid "Close browser"
+msgstr "关闭浏览器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:170
-#: src/components/harness/shell/ShellChrome.tsx:384
+#: src/components/harness/shell/ShellChrome.tsx:114
+#: src/components/harness/shell/ShellChrome.tsx:1160
 msgid "Sessions"
 msgstr "会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:211
-#: src/components/harness/shell/ShellChrome.tsx:214
-msgid "Needs your attention"
-msgstr "需要你的处理"
+#: src/components/harness/shell/ShellChrome.tsx:154
+msgid "Collapse sidebar"
+msgstr "收起侧边栏"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:225
-msgid "Unread messages"
-msgstr "未读消息"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:232
-msgid "Agent work"
-msgstr "智能体工作"
+#: src/components/harness/shell/ShellChrome.tsx:154
+msgid "Show sidebar"
+msgstr "显示侧边栏"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:265
+#: src/components/harness/shell/ShellChrome.tsx:237
 msgid "Agent {number}"
 msgstr "智能体 {number}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:272
+#: src/components/harness/shell/ShellChrome.tsx:244
 msgid "Unable to create agent"
 msgstr "无法创建智能体"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:294
-msgid "Resize sidebar"
-msgstr "调整侧边栏宽度"
+#: src/components/harness/shell/ShellChrome.tsx:367
+#: src/components/harness/shell/ShellChrome.tsx:459
+msgid "Unread messages"
+msgstr "未读消息"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:359
-msgid "Show sidebar"
-msgstr "显示侧边栏"
+#: src/components/chat/ChatInput.tsx:634
+#: src/components/harness/shell/ShellChrome.tsx:411
+#: src/components/harness/shell/ShellChrome.tsx:1191
+msgid "Agents"
+msgstr "智能体"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:382
+#: src/components/harness/shell/ShellChrome.tsx:490
+msgid "Agent work"
+msgstr "智能体工作"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:557
+#: src/components/harness/shell/ShellChrome.tsx:669
+#: src/components/harness/shell/ShellChrome.tsx:770
 msgid "New session"
 msgstr "新建会话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:402
-msgid "Close files"
-msgstr "关闭文件"
+#: src/components/harness/shell/ShellChrome.tsx:608
+msgid "Resize sidebar"
+msgstr "调整侧边栏宽度"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:402
-msgid "Browse files"
-msgstr "浏览文件"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:410
-msgid "Close changes"
-msgstr "关闭更改"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:410
-msgid "Uncommitted changes"
-msgstr "未提交的更改"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:418
-msgid "Close terminal"
-msgstr "关闭终端"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:418
-msgid "Open terminal"
-msgstr "打开终端"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:426
-msgid "Close browser"
-msgstr "关闭浏览器"
-
-#. js-lingui-explicit-id
-#: src/components/chat/AgentRequestCard.tsx:73
-#: src/components/harness/shell/ShellChrome.tsx:426
-msgid "Open browser"
-msgstr "打开浏览器"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:457
-msgid "Back to sessions"
-msgstr "返回会话列表"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:467
-#: src/components/harness/shell/ShellChrome.tsx:967
-msgid "No agent"
-msgstr "没有智能体"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:534
+#: src/components/harness/shell/ShellChrome.tsx:709
 msgid "Switch conversation"
 msgstr "切换对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:627
-#: src/components/harness/shell/ShellChrome.tsx:707
+#: src/components/harness/shell/ShellChrome.tsx:749
+#: src/components/harness/shell/ShellChrome.tsx:1286
+msgid "No agent"
+msgstr "没有智能体"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:879
+#: src/components/harness/shell/ShellChrome.tsx:934
 msgid "Workspace"
 msgstr "工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:638
+#: src/components/harness/shell/ShellChrome.tsx:890
 msgid "Conversation"
 msgstr "对话"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:646
+#: src/components/harness/shell/ShellChrome.tsx:898
 msgid "Resize workspace pane"
 msgstr "调整工作区面板大小"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:652
+#: src/components/harness/shell/ShellChrome.tsx:904
 msgid "{width} pixels"
 msgstr "{width} 像素"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:707
+#: src/components/harness/shell/ShellChrome.tsx:934
 msgid "{view} workspace"
 msgstr "{view}工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:719
+#: src/components/harness/shell/ShellChrome.tsx:946
 msgid "Expand {view}"
 msgstr "展开{view}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:720
-#: src/components/harness/shell/ShellChrome.tsx:722
+#: src/components/harness/shell/ShellChrome.tsx:947
+#: src/components/harness/shell/ShellChrome.tsx:949
 msgid "Show beside chat"
 msgstr "在聊天旁显示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:722
+#: src/components/harness/shell/ShellChrome.tsx:949
 msgid "Use full main area"
 msgstr "使用整个主区域"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:732
+#: src/components/harness/shell/ShellChrome.tsx:955
 msgid "Close workspace"
 msgstr "关闭工作区"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:733
+#: src/components/harness/shell/ShellChrome.tsx:956
 msgid "Back to chat"
 msgstr "返回聊天"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:812
-#: src/components/harness/shell/ShellChrome.tsx:813
-#: src/components/harness/shell/ShellChrome.tsx:835
+#: src/components/harness/shell/ShellChrome.tsx:1024
 msgid "Search titles and messages"
 msgstr "搜索标题和消息"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:829
+#: src/components/harness/shell/ShellChrome.tsx:1046
 msgid "Unable to search"
 msgstr "无法搜索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:835
+#: src/components/harness/shell/ShellChrome.tsx:1051
 msgid "No sessions found."
 msgstr "未找到会话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:930
-msgid "Unable to import sessions"
-msgstr "无法导入会话"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:969
+#: src/components/harness/shell/ShellChrome.tsx:1229
 msgid "No model"
 msgstr "没有模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:979
+#: src/components/harness/shell/ShellChrome.tsx:1252
+msgid "Unable to import sessions"
+msgstr "无法导入会话"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:1296
 msgid "Importing..."
 msgstr "导入中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:979
+#: src/components/harness/shell/ShellChrome.tsx:1296
 msgid "Import"
 msgstr "导入"
 
@@ -2712,7 +2844,7 @@ msgid "Loading session..."
 msgstr "正在加载会话…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellViews.tsx:167
+#: src/components/harness/shell/ShellViews.tsx:165
 msgid "New task"
 msgstr "新建任务"
 
@@ -2875,7 +3007,7 @@ msgid "Unable to save model sharing"
 msgstr "无法保存模型共享设置"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:172
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:189
 #: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "已共享"
@@ -3252,7 +3384,7 @@ msgid "Renamed"
 msgstr "已重命名"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:864
+#: src/components/chat/ChatMessages.tsx:722
 #: src/components/harness/changes/ChangesView.tsx:47
 msgid "Copied"
 msgstr "已复制"
@@ -3519,28 +3651,28 @@ msgid "Unable to delete secret"
 msgstr "无法删除密钥"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:62
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:63
 msgid "Agent icon"
 msgstr "智能体图标"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:73
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:74
 msgid "Agent color"
 msgstr "智能体颜色"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
 msgid "Danger zone"
 msgstr "危险区域"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:196
 msgid "Deleting an agent also deletes sessions that belong to it."
 msgstr "删除智能体也会删除其所属会话。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:235
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:237
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:252
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:254
 msgid "Subfolder"
 msgstr "子文件夹"
 
@@ -3843,312 +3975,311 @@ msgid "The agent needs your help in the browser."
 msgstr "智能体需要你在浏览器中协助。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:258
-msgid "This model does not support images. Remove them or choose another model."
-msgstr "此模型不支持图片。请移除图片或选择其他模型。"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:284
-#: src/components/chat/ChatInput.tsx:579
+#: src/components/chat/ChatInput.tsx:179
 msgid "Maximum {MAX_FILES} attachments and references allowed."
 msgstr "最多允许 {MAX_FILES} 个附件和引用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:294
+#: src/components/chat/ChatInput.tsx:244
+msgid "This model does not support images. Remove them or choose another model."
+msgstr "此模型不支持图片。请移除图片或选择其他模型。"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:270
 msgid "Enable read and write permissions for this agent to upload workspace files."
 msgstr "请为此智能体启用读写权限，以便上传工作区文件。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:296
+#: src/components/chat/ChatInput.tsx:272
 msgid "This model does not support images."
 msgstr "此模型不支持图片。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:312
+#: src/components/chat/ChatInput.tsx:283
 msgid "{name} was uploaded, but the message already has {MAX_FILES} references."
 msgstr "{name} 已上传，但消息已有 {MAX_FILES} 个引用。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:325
+#: src/components/chat/ChatInput.tsx:292
 msgid "Unable to attach file"
 msgstr "无法添加附件"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:365
-msgid "Drop files here"
-msgstr "将文件拖放到此处"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:365
-msgid "Drop images here"
-msgstr "将图片拖放到此处"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:390
-msgid "Remove {fileName}"
-msgstr "移除 {fileName}"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:398
-msgid "Selected references"
-msgstr "已选引用"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:408
-msgid "Remove reference {value}"
-msgstr "移除引用 {value}"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:423
-msgid "Type a message..."
-msgstr "输入消息…"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:484
-#: src/components/chat/ChatInput.tsx:660
-msgid "Mention a reference"
-msgstr "添加引用"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:485
-msgid "Mention a file, folder, or conversation"
-msgstr "引用文件、文件夹或对话"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:503
-#: src/components/chat/ChatInput.tsx:506
+#: src/components/chat/ChatInput.tsx:332
+#: src/components/chat/ChatInput.tsx:495
 msgid "Attach files"
 msgstr "添加文件"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:508
+#: src/components/chat/ChatInput.tsx:334
 msgid "Attach images"
 msgstr "添加图片"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:509
+#: src/components/chat/ChatInput.tsx:335
 msgid "Enable read and write permissions to upload files"
 msgstr "启用读写权限以便上传文件"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:523
+#: src/components/chat/ChatInput.tsx:361
+msgid "Drop files here"
+msgstr "将文件拖放到此处"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:361
+msgid "Drop images here"
+msgstr "将图片拖放到此处"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:386
+msgid "Remove {fileName}"
+msgstr "移除 {fileName}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:396
+msgid "Selected references"
+msgstr "已选引用"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:409
+msgid "Remove reference {value}"
+msgstr "移除引用 {value}"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:425
+msgid "Type a message..."
+msgstr "输入消息…"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:482
+#: src/components/chat/ChatInput.tsx:615
+msgid "Mention a reference"
+msgstr "添加引用"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:483
+msgid "Mention a file, folder, or conversation"
+msgstr "引用文件、文件夹或对话"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatInput.tsx:509
 msgid "Thinking level"
 msgstr "思考深度"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:545
+#: src/components/chat/ChatInput.tsx:530
 msgid "Choose model ({id})"
 msgstr "选择模型（{id}）"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:555
+#: src/components/chat/ChatInput.tsx:538
 msgid "Abort"
 msgstr "中止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:562
+#: src/components/chat/ChatInput.tsx:546
 msgid "Queue message"
 msgstr "加入队列"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:562
+#: src/components/chat/ChatInput.tsx:546
 msgid "Send"
 msgstr "发送"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:661
+#: src/components/chat/ChatInput.tsx:616
 msgid "Choose an agent to collaborate with, or a file, folder, or conversation to reference."
 msgstr "选择要协作的智能体，或要引用的文件、文件夹或对话。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:668
+#: src/components/chat/ChatInput.tsx:623
 msgid "Search agents, conversations, or type a file path…"
 msgstr "搜索智能体、对话，或输入文件路径…"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:670
+#: src/components/chat/ChatInput.tsx:625
 msgid "References"
 msgstr "引用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:686
+#: src/components/chat/ChatInput.tsx:632
 msgid "Agents unavailable: {error}"
 msgstr "智能体不可用：{error}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:705
+#: src/components/chat/ChatInput.tsx:649
 msgid "Workspace files and folders"
 msgstr "工作区文件和文件夹"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatInput.tsx:754
+#: src/components/chat/ChatInput.tsx:691
 msgid "Conversations"
 msgstr "对话"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:378
+#: src/components/chat/ChatMessages.tsx:343
 msgid "{count, plural, one {# tool call} other {# tool calls}}"
 msgstr "{count, plural, other {# 次工具调用}}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:380
+#: src/components/chat/ChatMessages.tsx:344
 msgid "thinking"
 msgstr "思考中"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:410
+#: src/components/chat/ChatMessages.tsx:353
 msgid "Working · {currentTool}"
 msgstr "工作中 · {currentTool}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:413
+#: src/components/chat/ChatMessages.tsx:356
 msgid "Hide work"
 msgstr "隐藏工作过程"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:414
+#: src/components/chat/ChatMessages.tsx:357
 msgid "Show work"
 msgstr "显示工作过程"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:516
+#: src/components/chat/ChatMessages.tsx:455
 msgid "Open task: {title}"
 msgstr "打开任务：{title}"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:669
+#: src/components/chat/ChatMessages.tsx:556
 msgid "Credential provided"
 msgstr "已提供凭证"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:672
+#: src/components/chat/ChatMessages.tsx:559
 msgid "Declined"
 msgstr "已拒绝"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:675
+#: src/components/chat/ChatMessages.tsx:562
 msgid "Unavailable"
 msgstr "不可用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:684
+#: src/components/chat/ChatMessages.tsx:566
 msgid "Answer sent"
 msgstr "回答已发送"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:686
+#: src/components/chat/ChatMessages.tsx:568
 msgid "Question response"
 msgstr "问题回复"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:694
-msgid "Saved for reuse across sessions in this environment."
-msgstr "已保存，可在此环境的其他会话中重复使用。"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:696
-msgid "Provided for this session only."
-msgstr "仅供此会话使用。"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:699
+#: src/components/chat/ChatMessages.tsx:572
 msgid "This request did not make a credential available to the agent."
 msgstr "此请求未向智能体提供凭证。"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:864
+#: src/components/chat/ChatMessages.tsx:574
+msgid "Saved for reuse across sessions in this environment."
+msgstr "已保存，可在此环境的其他会话中重复使用。"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:576
+msgid "Provided for this session only."
+msgstr "仅供此会话使用。"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:722
 msgid "Copy message"
 msgstr "复制消息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:869
+#: src/components/chat/ChatMessages.tsx:723
 msgid "Unable to copy message"
 msgstr "无法复制消息"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:873
+#: src/components/chat/ChatMessages.tsx:727
 msgid "Link copied"
 msgstr "链接已复制"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:873
+#: src/components/chat/ChatMessages.tsx:727
 msgid "Copy link"
 msgstr "复制链接"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:878
+#: src/components/chat/ChatMessages.tsx:728
 msgid "Unable to copy link"
 msgstr "无法复制链接"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:880
+#: src/components/chat/ChatMessages.tsx:730
 msgid "Fork from this message"
 msgstr "从此消息创建分支"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:889
+#: src/components/chat/ChatMessages.tsx:739
 msgid "Retry from this message"
 msgstr "从此消息重试"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:909
+#: src/components/chat/ChatMessages.tsx:761
 msgid "Message references"
 msgstr "消息引用"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:965
-#: src/components/chat/ChatMessages.tsx:1033
+#: src/components/chat/ChatMessages.tsx:813
+#: src/components/chat/ChatMessages.tsx:865
 msgid "Agent"
 msgstr "智能体"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:973
+#: src/components/chat/ChatMessages.tsx:821
 msgid "Open task"
 msgstr "打开任务"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:973
+#: src/components/chat/ChatMessages.tsx:821
 msgid "Open conversation"
 msgstr "打开对话"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:997
+#: src/components/chat/ChatMessages.tsx:837
 msgid "Show less"
 msgstr "收起"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:997
+#: src/components/chat/ChatMessages.tsx:837
 msgid "Show more"
 msgstr "展开"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1042
-#: src/components/chat/GenerativeUi.tsx:65
+#: src/components/chat/ChatMessages.tsx:874
+#: src/components/chat/GenerativeUi.tsx:77
 msgid "Open"
 msgstr "打开"
 
 #. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1053
-msgid "Unable to stop collaboration"
-msgstr "无法停止协作"
-
-#. js-lingui-explicit-id
-#: src/components/chat/ChatMessages.tsx:1056
+#: src/components/chat/ChatMessages.tsx:879
 msgid "Stop"
 msgstr "停止"
 
 #. js-lingui-explicit-id
-#: src/components/chat/GenerativeUi.tsx:63
+#: src/components/chat/ChatMessages.tsx:884
+msgid "Unable to stop collaboration"
+msgstr "无法停止协作"
+
+#. js-lingui-explicit-id
+#: src/components/chat/GenerativeUi.tsx:75
 msgid "Open this link?"
 msgstr "打开此链接？"
 
 #. js-lingui-explicit-id
-#: src/components/chat/GenerativeUi.tsx:115
+#: src/components/chat/GenerativeUi.tsx:130
 msgid "Interactive view"
 msgstr "交互式视图"
 
 #. js-lingui-explicit-id
-#: src/components/chat/GenerativeUi.tsx:128
+#: src/components/chat/GenerativeUi.tsx:143
 msgid "Preparing interactive view"
 msgstr "正在准备交互式视图"
 
@@ -4362,6 +4493,11 @@ msgstr "{fileName} 没有图片内容。"
 msgid "(optional)"
 msgstr "（可选）"
 
+#. placeholder {0}: agent.name
+#: src/components/chat/ChatWelcome.tsx:22
+msgid "{0} · Home"
+msgstr ""
+
 #. placeholder {0}: integration.botName
 #. placeholder {1}: integration.senderId
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:165
@@ -4402,8 +4538,8 @@ msgstr "已包含 {0} 项 · 已排除 {1} 项"
 msgid "{0} notification: {1}{2}"
 msgstr "{0} 通知：{1}{2}"
 
-#. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:300
+#. placeholder {0}: priorityLabel(priority)
+#: src/components/harness/tasks/TaskView.tsx:352
 msgid "{0} priority"
 msgstr "{0}优先级"
 
@@ -4417,7 +4553,7 @@ msgstr "已选 {0} 项"
 msgid "{0}Open"
 msgstr "{0}打开"
 
-#: src/components/chat/ChatMessages.tsx:419
+#: src/components/chat/ChatMessages.tsx:380
 msgid "{failedTools} failed"
 msgstr "{failedTools} 次失败"
 
@@ -4435,7 +4571,7 @@ msgid "Accept result"
 msgstr "接受结果"
 
 #: src/components/harness/tasks/NewTaskView.tsx:165
-#: src/components/harness/tasks/TaskView.tsx:388
+#: src/components/harness/tasks/TaskView.tsx:378
 msgid "Acceptance criteria"
 msgstr "验收条件"
 
@@ -4443,11 +4579,11 @@ msgstr "验收条件"
 msgid "Acceptance criteria & priority"
 msgstr "验收条件和优先级"
 
-#: src/components/harness/tasks/TaskView.tsx:420
+#: src/components/harness/tasks/TaskView.tsx:712
 msgid "Activity"
 msgstr "活动"
 
-#: src/components/harness/HomeMemoryPanel.tsx:542
+#: src/components/harness/HomeMemoryPanel.tsx:400
 msgid "Add"
 msgstr "添加"
 
@@ -4456,7 +4592,7 @@ msgstr "添加"
 msgid "Add a Markdown directory from this agent's workspace or mounts."
 msgstr "从此智能体的工作区或挂载目录添加 Markdown 目录。"
 
-#: src/components/harness/NewSessionView.tsx:73
+#: src/components/harness/NewSessionView.tsx:89
 msgid "Add a model in Settings to start chatting."
 msgstr "在设置中添加模型以开始聊天。"
 
@@ -4495,13 +4631,27 @@ msgstr "添加模板"
 msgid "Admin"
 msgstr "管理员"
 
-#: src/components/harness/HomeMemoryPanel.tsx:448
+#: src/components/harness/shell/ShellChrome.tsx:402
+msgid "Agents"
+msgstr ""
+
+#: src/components/harness/HomeMemoryPanel.tsx:320
 msgid "Aliases"
 msgstr "别名"
 
 #: src/components/harness/changes/ChangesView.tsx:253
 msgid "All changes"
 msgstr "所有更改"
+
+#: src/components/harness/shell/ShellChrome.tsx:526
+msgid "All sessions"
+msgstr ""
+
+#. placeholder {0}: visibleSessions.length
+#: src/components/harness/shell/ShellChrome.tsx:524
+#: src/components/harness/shell/ShellChrome.tsx:578
+msgid "All sessions ({0})"
+msgstr ""
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:190
 msgid "Allow proactive messages, including scheduled task alerts"
@@ -4511,7 +4661,7 @@ msgstr "允许主动发送消息，包括定时任务通知"
 msgid "Allowed tools"
 msgstr "允许的工具"
 
-#: src/components/PiChat.tsx:333
+#: src/components/PiChat.tsx:302
 msgid "An IM delivery needs attention. Check Integrations for its status before resending."
 msgstr "有一条即时消息投递需要处理。重新发送前请在“集成”中检查其状态。"
 
@@ -4536,7 +4686,8 @@ msgstr "App ID"
 msgid "App Secret"
 msgstr "App Secret"
 
-#: src/components/harness/shell/SessionList.tsx:243
+#: src/components/harness/AgentSessionsPage.tsx:210
+#: src/components/harness/shell/SessionList.tsx:283
 msgid "Archive"
 msgstr "归档"
 
@@ -4548,15 +4699,15 @@ msgstr "参数"
 msgid "Available to this session’s shell. The submitted value is stored separately and is not sent as a chat message."
 msgstr "可用于此会话的 Shell。提交的值会单独保存，不会作为聊天消息发送。"
 
-#: src/components/chat/ChatInput.tsx:717
+#: src/components/chat/ChatInput.tsx:656
 msgid "Back"
 msgstr "返回"
 
-#: src/components/PiChat.tsx:363
+#: src/components/PiChat.tsx:326
 msgid "Back to issue"
 msgstr "返回事项"
 
-#: src/components/harness/tasks/TaskView.tsx:91
+#: src/components/harness/tasks/TaskView.tsx:104
 msgid "Back to tasks"
 msgstr "返回任务列表"
 
@@ -4569,7 +4720,7 @@ msgstr "基础 URL"
 msgid "Bash is disabled for this agent. Enable it in the agent's permissions to open a terminal."
 msgstr "此智能体已禁用 Bash。请在智能体权限中启用它，以打开终端。"
 
-#: src/components/harness/tasks/TaskView.tsx:779
+#: src/components/harness/tasks/TaskView.tsx:507
 msgid "Binary content was not captured."
 msgstr "未记录二进制内容。"
 
@@ -4577,11 +4728,11 @@ msgstr "未记录二进制内容。"
 msgid "Bot token"
 msgstr "机器人令牌"
 
-#: src/components/harness/tasks/TaskView.tsx:896
+#: src/components/harness/tasks/TaskView.tsx:673
 msgid "Brief used for this run"
 msgstr "此次运行使用的任务说明"
 
-#: src/components/chat/ChatInput.tsx:747
+#: src/components/chat/ChatInput.tsx:683
 msgid "Browse"
 msgstr "浏览"
 
@@ -4606,12 +4757,11 @@ msgstr "构建嵌入向量"
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:329
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:309
 #: src/components/harness/AgentKnowledgePage.tsx:519
-#: src/components/harness/HomeMemoryPanel.tsx:510
 #: src/components/harness/settings/FieldList.tsx:181
 #: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/harness/shell/ShellChrome.tsx:976
+#: src/components/harness/shell/ShellChrome.tsx:1293
 #: src/components/harness/UnsavedChangesDialog.tsx:92
-#: src/components/PiChat.tsx:783
+#: src/components/PiChat.tsx:676
 msgid "Cancel"
 msgstr "取消"
 
@@ -4619,7 +4769,7 @@ msgstr "取消"
 msgid "Cancel setup"
 msgstr "取消设置"
 
-#: src/components/harness/tasks/TaskView.tsx:341
+#: src/components/harness/tasks/TaskView.tsx:290
 msgid "Cancel task"
 msgstr "取消任务"
 
@@ -4644,7 +4794,7 @@ msgid "Clipboard access is blocked. Select this text and copy it using your devi
 msgstr "剪贴板访问被阻止。请选中此文本并使用设备的复制命令。"
 
 #: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/ui/dialog.tsx:70
+#: src/components/ui/dialog.tsx:43
 msgid "Close"
 msgstr "关闭"
 
@@ -4652,7 +4802,7 @@ msgstr "关闭"
 msgid "Close source"
 msgstr "关闭来源"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:72
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:73
 msgid "Color"
 msgstr "颜色"
 
@@ -4684,7 +4834,7 @@ msgstr "连接归你所有，共享智能体也是如此。请为每个连接使
 msgid "Container path"
 msgstr "容器路径"
 
-#: src/components/harness/HomeMemoryPanel.tsx:473
+#: src/components/harness/HomeMemoryPanel.tsx:340
 msgid "Context"
 msgstr "上下文"
 
@@ -4696,10 +4846,14 @@ msgstr "上下文窗口"
 msgid "Continue"
 msgstr "继续"
 
-#: src/components/harness/tasks/TaskView.tsx:414
+#: src/components/harness/tasks/TaskView.tsx:706
 #: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "对话"
+
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:170
+msgid "Conversation mode"
+msgstr ""
 
 #: src/components/harness/shell/ShareSessionDialog.tsx:90
 msgid "Copied"
@@ -4726,11 +4880,11 @@ msgstr "复制所选内容"
 msgid "Copy your new key now — it will not be shown again."
 msgstr "请立即复制新密钥，之后将不再显示。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:480
+#: src/components/harness/HomeMemoryPanel.tsx:347
 msgid "Core"
 msgstr "核心"
 
-#: src/components/harness/HomeMemoryPanel.tsx:485
+#: src/components/harness/HomeMemoryPanel.tsx:352
 msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "每轮 Home 对话都会加载核心记忆。主题记忆会在相关时加载。"
 
@@ -4769,7 +4923,7 @@ msgstr "剪切"
 msgid "Dark"
 msgstr "深色"
 
-#: src/components/harness/HomeMemoryPanel.tsx:466
+#: src/components/harness/HomeMemoryPanel.tsx:333
 msgid "Decision"
 msgstr "决策"
 
@@ -4781,11 +4935,11 @@ msgstr "拒绝"
 msgid "Deep"
 msgstr "深入"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:229
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
 msgid "Default folder"
 msgstr "默认文件夹"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:148
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:149
 msgid "Default model"
 msgstr "默认模型"
 
@@ -4793,34 +4947,35 @@ msgstr "默认模型"
 msgid "Default notification destination"
 msgstr "默认通知目标"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:159
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:160
 msgid "Default thinking"
 msgstr "默认思考深度"
 
+#: src/components/harness/AgentSessionsPage.tsx:218
 #: src/components/harness/files/FileManagerView.tsx:99
-#: src/components/harness/shell/SessionList.tsx:250
+#: src/components/harness/shell/SessionList.tsx:290
 msgid "Delete"
 msgstr "删除"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:186
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:203
 msgid "Delete agent"
 msgstr "删除智能体"
 
-#: src/components/harness/HomeMemoryPanel.tsx:216
+#: src/components/harness/HomeMemoryPanel.tsx:256
 msgid "Delete note"
 msgstr "删除笔记"
 
-#: src/components/harness/tasks/TaskView.tsx:355
+#: src/components/harness/tasks/TaskView.tsx:304
 msgid "Delete task"
 msgstr "删除任务"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:136
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:137
 #: src/components/harness/AgentKnowledgePage.tsx:455
 msgid "Description"
 msgstr "描述"
 
 #: src/components/harness/tasks/NewTaskView.tsx:142
-#: src/components/harness/tasks/TaskView.tsx:451
+#: src/components/harness/tasks/TaskView.tsx:743
 msgid "Details"
 msgstr "详情"
 
@@ -4848,6 +5003,7 @@ msgstr "断开来源"
 msgid "Dismiss"
 msgstr "关闭提示"
 
+#: src/components/harness/AgentSessionsPage.tsx:179
 #: src/components/harness/settings/ApiKeySettings.tsx:74
 #: src/components/harness/settings/ProviderSettings.tsx:475
 msgid "Done"
@@ -4867,7 +5023,7 @@ msgstr "下载此文件夹"
 msgid "Drop to upload into {0}"
 msgstr "拖放以上传到 {0}"
 
-#: src/components/chat/AutoScrollTranscript.tsx:197
+#: src/components/chat/AutoScrollTranscript.tsx:199
 #: src/components/tasks/TaskSubtasks.tsx:170
 msgid "Earlier messages"
 msgstr "更早的消息"
@@ -4875,12 +5031,12 @@ msgstr "更早的消息"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:162
 #: src/components/harness/AgentSchedulesPage.tsx:231
 #: src/components/harness/files/FileEditorView.tsx:217
-#: src/components/harness/HomeMemoryPanel.tsx:171
+#: src/components/harness/HomeMemoryPanel.tsx:242
 msgid "Edit"
 msgstr "编辑"
 
-#: src/components/harness/tasks/TaskView.tsx:317
-#: src/components/harness/tasks/TaskView.tsx:690
+#: src/components/harness/tasks/TaskView.tsx:266
+#: src/components/harness/tasks/TaskView.tsx:585
 msgid "Edit brief"
 msgstr "编辑任务说明"
 
@@ -4918,7 +5074,7 @@ msgstr "环境"
 msgid "Every N minutes"
 msgstr "每 N 分钟"
 
-#: src/components/harness/HomeMemoryPanel.tsx:499
+#: src/components/harness/HomeMemoryPanel.tsx:366
 msgid "Expires"
 msgstr "到期时间"
 
@@ -4935,7 +5091,7 @@ msgstr "开放所有工具"
 msgid "Extra runner mounts"
 msgstr "额外的运行器挂载"
 
-#: src/components/harness/HomeMemoryPanel.tsx:464
+#: src/components/harness/HomeMemoryPanel.tsx:331
 msgid "Fact"
 msgstr "事实"
 
@@ -4947,11 +5103,11 @@ msgstr "快速"
 msgid "Feishu"
 msgstr "飞书"
 
-#: src/components/harness/tasks/TaskView.tsx:767
+#: src/components/harness/tasks/TaskView.tsx:495
 msgid "Files"
 msgstr "文件"
 
-#: src/components/chat/ChatInput.tsx:678
+#: src/components/chat/ChatInput.tsx:627
 msgid "Files unavailable: {error}"
 msgstr "文件不可用：{error}"
 
@@ -4960,15 +5116,15 @@ msgstr "文件不可用：{error}"
 msgid "Finish connecting {0}: open the bot and send the command below from your private account."
 msgstr "完成连接{0}：打开机器人，从你的个人账号发送以下命令。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:209
+#: src/components/harness/HomeMemoryPanel.tsx:255
 msgid "Forget"
 msgstr "忘记"
 
-#: src/components/harness/HomeMemoryPanel.tsx:702
+#: src/components/harness/HomeMemoryPanel.tsx:525
 msgid "Forget all memory"
 msgstr "忘记所有记忆"
 
-#: src/components/harness/tasks/TaskView.tsx:574
+#: src/components/harness/tasks/TaskView.tsx:450
 msgid "Fresh conversation"
 msgstr "全新对话"
 
@@ -4981,16 +5137,16 @@ msgid "Go"
 msgstr "前往"
 
 #: src/components/harness/AgentSchedulesPage.tsx:209
-#: src/components/harness/HomeMemoryPanel.tsx:199
-#: src/components/harness/HomeMemoryPanel.tsx:659
+#: src/components/harness/HomeMemoryPanel.tsx:252
+#: src/components/harness/HomeMemoryPanel.tsx:482
 msgid "History"
 msgstr "历史"
 
-#: src/components/harness/shell/ShellChrome.tsx:547
+#: src/components/harness/shell/ShellChrome.tsx:723
 msgid "Home"
 msgstr "主页"
 
-#: src/components/harness/HomeMemoryPanel.tsx:298
+#: src/components/harness/HomeMemoryPanel.tsx:537
 msgid "Home memory"
 msgstr "主页记忆"
 
@@ -5002,7 +5158,7 @@ msgstr "除工作区之外，挂载到 Bash 沙箱中的宿主机目录。来源
 msgid "Host path"
 msgstr "宿主机路径"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:61
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:62
 msgid "Icon"
 msgstr "图标"
 
@@ -5018,15 +5174,19 @@ msgstr "图像输入"
 msgid "Images"
 msgstr "图片"
 
+#: src/components/harness/AgentSessionsPage.tsx:187
+msgid "Import"
+msgstr ""
+
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:486
 msgid "Import .env"
 msgstr "导入 .env"
 
-#: src/components/harness/shell/ShellChrome.tsx:950
+#: src/components/harness/shell/ShellChrome.tsx:1270
 msgid "Import Open WebUI JSON exports into the selected agent."
 msgstr "将 Open WebUI JSON 导出文件导入所选智能体。"
 
-#: src/components/harness/shell/ShellChrome.tsx:947
+#: src/components/harness/shell/ShellChrome.tsx:1267
 msgid "Import sessions"
 msgstr "导入会话"
 
@@ -5034,11 +5194,11 @@ msgstr "导入会话"
 msgid "Index needs attention"
 msgstr "索引需要处理"
 
-#: src/components/chat/ChatMessages.tsx:446
+#: src/components/chat/ChatMessages.tsx:397
 msgid "Interrupted"
 msgstr "已中断"
 
-#: src/components/PiChat.tsx:359
+#: src/components/PiChat.tsx:322
 msgid "Issue conversation · Read-only history"
 msgstr "事项对话 · 只读历史"
 
@@ -5046,7 +5206,7 @@ msgstr "事项对话 · 只读历史"
 msgid "Keyboard"
 msgstr "键盘"
 
-#: src/components/harness/HomeMemoryPanel.tsx:458
+#: src/components/harness/HomeMemoryPanel.tsx:325
 msgid "Kind"
 msgstr "类型"
 
@@ -5062,32 +5222,32 @@ msgstr "知识库已关闭"
 msgid "Knowledge settings"
 msgstr "知识库设置"
 
-#: src/components/harness/HomeMemoryPanel.tsx:335
+#: src/components/harness/HomeMemoryPanel.tsx:570
 msgid "Last check"
 msgstr "上次检查"
 
-#: src/components/harness/HomeMemoryPanel.tsx:359
+#: src/components/harness/HomeMemoryPanel.tsx:584
 msgid "Last tidy"
 msgstr "上次整理"
 
-#: src/components/chat/AutoScrollTranscript.tsx:213
+#: src/components/chat/AutoScrollTranscript.tsx:215
 #: src/components/tasks/TaskSubtasks.tsx:175
 msgid "Latest messages"
 msgstr "最新消息"
 
-#: src/components/harness/tasks/TaskView.tsx:616
+#: src/components/harness/tasks/TaskView.tsx:478
 msgid "Latest result"
 msgstr "最新结果"
 
-#: src/components/harness/HomeMemoryPanel.tsx:317
+#: src/components/harness/HomeMemoryPanel.tsx:556
 msgid "Learn from Home"
 msgstr "从主页学习"
 
-#: src/components/harness/HomeMemoryPanel.tsx:322
+#: src/components/harness/HomeMemoryPanel.tsx:561
 msgid "Learn useful details from future Home messages using your Home model. Background model usage may incur charges."
 msgstr "使用主页模型从今后的主页消息中学习有用的信息。后台模型调用可能产生费用。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:240
+#: src/components/harness/HomeMemoryPanel.tsx:195
 msgid "Learned"
 msgstr "已学习"
 
@@ -5111,7 +5271,7 @@ msgstr "正在加载智能体设置…"
 msgid "Loading Carmel Agent"
 msgstr "正在加载 Carmel Agent"
 
-#: src/components/PiChat.tsx:545
+#: src/components/PiChat.tsx:485
 msgid "Loading chat..."
 msgstr "正在加载聊天…"
 
@@ -5127,7 +5287,7 @@ msgstr "正在加载环境…"
 msgid "Loading files..."
 msgstr "正在加载文件…"
 
-#: src/components/chat/ChatInput.tsx:673
+#: src/components/chat/ChatInput.tsx:626
 msgid "Loading files…"
 msgstr "正在加载文件…"
 
@@ -5143,8 +5303,8 @@ msgstr "加载中…"
 msgid "Max output tokens"
 msgstr "最大输出 token 数"
 
-#: src/components/harness/HomeMemoryPanel.tsx:293
-#: src/components/harness/HomeMemoryPanel.tsx:431
+#: src/components/harness/HomeMemoryPanel.tsx:312
+#: src/components/harness/HomeMemoryPanel.tsx:532
 msgid "Memory"
 msgstr "记忆"
 
@@ -5153,7 +5313,7 @@ msgid "Memory indexing"
 msgstr "记忆索引"
 
 #. placeholder {0}: directory ? `${directory}/` : "workspace folder"
-#: src/components/chat/ChatInput.tsx:727
+#: src/components/chat/ChatInput.tsx:666
 msgid "Mention {0}"
 msgstr "引用 {0}"
 
@@ -5174,18 +5334,18 @@ msgstr "修改时间"
 msgid "Mount {0}"
 msgstr "挂载 {0}"
 
-#: src/components/harness/HarnessShell.tsx:467
+#: src/components/harness/HarnessShell.tsx:537
 msgid "Move to sessions"
 msgstr "移至会话列表"
 
-#: src/components/harness/HomeMemoryPanel.tsx:183
+#: src/components/harness/HomeMemoryPanel.tsx:246
 msgid "Move to topics"
 msgstr "移至主题"
 
 #: src/components/harness/ActionDialogs.tsx:88
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:229
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:448
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:98
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:99
 #: src/components/harness/AgentKnowledgePage.tsx:433
 #: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
@@ -5199,7 +5359,7 @@ msgstr "名称"
 msgid "Nested tool calls ({0})"
 msgstr "嵌套工具调用（{0}）"
 
-#: src/components/harness/shell/ShellChrome.tsx:262
+#: src/components/harness/shell/ShellChrome.tsx:481
 msgid "New agent"
 msgstr "新建智能体"
 
@@ -5207,7 +5367,7 @@ msgstr "新建智能体"
 msgid "New agent in this environment"
 msgstr "在此环境中新建智能体"
 
-#: src/components/chat/ChatMessages.tsx:549
+#: src/components/chat/ChatMessages.tsx:441
 msgid "New context"
 msgstr "新上下文"
 
@@ -5227,16 +5387,28 @@ msgstr "新密码至少需要 8 个字符。"
 msgid "New schedule"
 msgstr "新建定时计划"
 
-#: src/components/harness/shell/ShellChrome.tsx:554
+#: src/components/harness/AgentSessionsPage.tsx:193
+#: src/components/harness/shell/ShellChrome.tsx:506
+#: src/components/harness/shell/ShellChrome.tsx:731
 msgid "New session"
 msgstr "新建会话"
+
+#. placeholder {0}: activeAgent.name
+#: src/components/harness/shell/ShellChrome.tsx:1141
+msgid "New session in {0}"
+msgstr ""
+
+#. placeholder {0}: agent.name
+#: src/components/chat/ChatWelcome.tsx:24
+msgid "New session with {0}"
+msgstr ""
 
 #: src/components/harness/tasks/NewTaskView.tsx:60
 #: src/components/harness/tasks/TasksOverview.tsx:167
 msgid "New task"
 msgstr "新建任务"
 
-#: src/components/harness/HomeMemoryPanel.tsx:653
+#: src/components/harness/HomeMemoryPanel.tsx:476
 msgid "Next"
 msgstr "下一页"
 
@@ -5244,7 +5416,7 @@ msgstr "下一页"
 msgid "Next lines"
 msgstr "后续行"
 
-#: src/components/harness/tasks/TaskView.tsx:911
+#: src/components/harness/tasks/TaskView.tsx:833
 msgid "No activity yet."
 msgstr "暂无活动。"
 
@@ -5268,11 +5440,15 @@ msgstr "未找到已配置的模型。"
 msgid "No matches"
 msgstr "没有匹配结果"
 
-#: src/components/chat/ChatInput.tsx:682
+#: src/components/harness/shell/ShellChrome.tsx:1131
+msgid "No matches found."
+msgstr ""
+
+#: src/components/chat/ChatInput.tsx:629
 msgid "No matching references."
 msgstr "没有匹配的引用。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:610
+#: src/components/harness/HomeMemoryPanel.tsx:448
 msgid "No memories"
 msgstr "暂无记忆"
 
@@ -5317,11 +5493,11 @@ msgstr "没有未提交的更改。"
 msgid "Not signed in"
 msgstr "未登录"
 
-#: src/components/harness/HomeMemoryPanel.tsx:342
+#: src/components/harness/HomeMemoryPanel.tsx:577
 msgid "nothing new"
 msgstr "没有新内容"
 
-#: src/components/harness/HomeMemoryPanel.tsx:340
+#: src/components/harness/HomeMemoryPanel.tsx:575
 msgid "nothing saved"
 msgstr "没有保存任何内容"
 
@@ -5330,7 +5506,7 @@ msgid "Notification destination"
 msgstr "通知目标"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:387
-#: src/components/harness/HomeMemoryPanel.tsx:315
+#: src/components/harness/HomeMemoryPanel.tsx:554
 msgid "Off"
 msgstr "关闭"
 
@@ -5354,6 +5530,11 @@ msgstr "每行一个参数。参数会直接传递，不经过 Shell 展开。"
 msgid "One original tool name per line. An empty list exposes no tools."
 msgstr "每行一个原始工具名称。空列表表示不开放任何工具。"
 
+#. placeholder {0}: activeAgent.name
+#: src/components/harness/shell/ShellChrome.tsx:1151
+msgid "Open {0} Home"
+msgstr ""
+
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:377
 msgid "Open authorization link"
 msgstr "打开授权链接"
@@ -5364,7 +5545,7 @@ msgstr "打开机器人"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:245
 #: src/components/harness/AgentSchedulesPage.tsx:521
-#: src/components/harness/tasks/TaskView.tsx:889
+#: src/components/harness/tasks/TaskView.tsx:666
 msgid "Open conversation"
 msgstr "打开对话"
 
@@ -5376,11 +5557,11 @@ msgstr "打开文件"
 msgid "Open knowledge"
 msgstr "打开知识库"
 
-#: src/components/harness/HomeMemoryPanel.tsx:274
+#: src/components/harness/HomeMemoryPanel.tsx:229
 msgid "Open message"
 msgstr "打开消息"
 
-#: src/components/harness/shell/SessionList.tsx:91
+#: src/components/harness/shell/SessionList.tsx:112
 msgid "Open session"
 msgstr "打开会话"
 
@@ -5422,11 +5603,11 @@ msgstr "粘贴到此处"
 msgid "People who can run this shared agent can use this credential."
 msgstr "有权运行此共享智能体的人都可以使用此凭证。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:160
+#: src/components/harness/HomeMemoryPanel.tsx:239
 msgid "Pin"
 msgstr "固定"
 
-#: src/components/harness/HomeMemoryPanel.tsx:465
+#: src/components/harness/HomeMemoryPanel.tsx:332
 msgid "Preference"
 msgstr "偏好"
 
@@ -5438,7 +5619,7 @@ msgstr "准备深入搜索"
 msgid "Preview"
 msgstr "预览"
 
-#: src/components/harness/HomeMemoryPanel.tsx:646
+#: src/components/harness/HomeMemoryPanel.tsx:469
 msgid "Previous"
 msgstr "上一页"
 
@@ -5446,12 +5627,12 @@ msgstr "上一页"
 msgid "Priority"
 msgstr "优先级"
 
-#. placeholder {0}: priorityLabel(issue.priority)
-#: src/components/harness/tasks/TaskView.tsx:695
+#. placeholder {0}: priorityLabel(priority)
+#: src/components/harness/tasks/TaskView.tsx:591
 msgid "Priority · {0}"
 msgstr "优先级 · {0}"
 
-#: src/components/harness/HomeMemoryPanel.tsx:301
+#: src/components/harness/HomeMemoryPanel.tsx:540
 msgid "Private to you and this agent. New context keeps these notes."
 msgstr "仅供你与此智能体使用。新建上下文时会保留这些笔记。"
 
@@ -5467,7 +5648,7 @@ msgstr "提供商"
 msgid "Queue work"
 msgstr "将工作加入队列"
 
-#: src/components/harness/tasks/TaskView.tsx:498
+#: src/components/harness/tasks/TaskView.tsx:772
 msgid "Queued"
 msgstr "排队中"
 
@@ -5496,7 +5677,7 @@ msgstr "重新连接会保留智能体的浏览器及已保存的登录状态。
 msgid "Refresh index"
 msgstr "刷新索引"
 
-#: src/components/harness/HomeMemoryPanel.tsx:316
+#: src/components/harness/HomeMemoryPanel.tsx:555
 msgid "Remember when asked"
 msgstr "仅按要求记忆"
 
@@ -5508,16 +5689,16 @@ msgstr "远程 HTTP"
 msgid "Remove"
 msgstr "移除"
 
-#: src/components/harness/tasks/TaskView.tsx:334
+#: src/components/harness/tasks/TaskView.tsx:283
 msgid "Remove from queue"
 msgstr "从队列中移除"
 
 #: src/components/harness/files/FileManagerView.tsx:413
-#: src/components/harness/shell/SessionList.tsx:221
+#: src/components/harness/shell/SessionList.tsx:261
 msgid "Rename"
 msgstr "重命名"
 
-#: src/components/harness/tasks/TaskView.tsx:239
+#: src/components/harness/tasks/TaskView.tsx:247
 msgid "Reopen task"
 msgstr "重新打开任务"
 
@@ -5529,15 +5710,15 @@ msgstr "重复方式"
 msgid "Replace credentials"
 msgstr "替换凭证"
 
-#: src/components/harness/tasks/TaskView.tsx:261
+#: src/components/harness/tasks/TaskView.tsx:257
 msgid "Reply to agent"
 msgstr "回复智能体"
 
-#: src/components/chat/ChatMessages.tsx:815
+#: src/components/chat/ChatMessages.tsx:678
 msgid "Request aborted"
 msgstr "请求已中止"
 
-#: src/components/harness/tasks/TaskView.tsx:246
+#: src/components/harness/tasks/TaskView.tsx:365
 msgid "Request changes"
 msgstr "请求修改"
 
@@ -5554,15 +5735,16 @@ msgid "Restart"
 msgstr "重新启动"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:229
-#: src/components/harness/HomeMemoryPanel.tsx:680
+#: src/components/harness/AgentSessionsPage.tsx:264
+#: src/components/harness/HomeMemoryPanel.tsx:503
 msgid "Restore"
 msgstr "恢复"
 
-#: src/components/harness/tasks/TaskView.tsx:417
+#: src/components/harness/tasks/TaskView.tsx:709
 msgid "Result"
 msgstr "结果"
 
-#: src/components/PiChat.tsx:392
+#: src/components/PiChat.tsx:352
 #: src/components/tasks/TaskSubtasks.tsx:74
 msgid "Resume"
 msgstr "恢复"
@@ -5571,7 +5753,7 @@ msgstr "恢复"
 msgid "Resume agent"
 msgstr "恢复智能体"
 
-#: src/components/PiChat.tsx:295
+#: src/components/PiChat.tsx:257
 msgid "Resume updates"
 msgstr "恢复更新"
 
@@ -5587,14 +5769,14 @@ msgstr "撤销凭证"
 msgid "Role"
 msgstr "角色"
 
-#. placeholder {0}: issue.attempts.length - issue.attempts.indexOf(attempt)
-#. placeholder {1}: attempt.outcome === "succeeded" ? i18n._("Completed") : describeTaskOutcome(attempt.outcome)
-#: src/components/harness/tasks/TaskView.tsx:601
+#. placeholder {0}: attempts.length - attempts.indexOf(attempt)
+#. placeholder {1}: formatOutcome(attempt.outcome, i18n._("Completed"))
+#: src/components/harness/tasks/TaskView.tsx:467
 msgid "Run {0} · {1}"
 msgstr "第 {0} 次运行 · {1}"
 
 #: src/components/harness/AgentSchedulesPage.tsx:469
-#: src/components/harness/HarnessShell.tsx:461
+#: src/components/harness/HarnessShell.tsx:531
 msgid "Run history"
 msgstr "运行历史"
 
@@ -5602,7 +5784,7 @@ msgstr "运行历史"
 msgid "Run now"
 msgstr "立即运行"
 
-#: src/components/harness/shell/SessionList.tsx:105
+#: src/components/harness/shell/SessionList.tsx:132
 msgid "Running"
 msgstr "运行中"
 
@@ -5614,7 +5796,7 @@ msgstr "仅显示样本"
 msgid "Sandbox stdio"
 msgstr "沙箱 stdio"
 
-#: src/components/PiChat.tsx:790
+#: src/components/PiChat.tsx:683
 msgid "Save"
 msgstr "保存"
 
@@ -5622,7 +5804,7 @@ msgstr "保存"
 msgid "Save appearance"
 msgstr "保存外观"
 
-#: src/components/harness/tasks/TaskView.tsx:565
+#: src/components/harness/tasks/TaskView.tsx:441
 msgid "Save as note"
 msgstr "保存为备注"
 
@@ -5630,7 +5812,7 @@ msgstr "保存为备注"
 msgid "Save changes"
 msgstr "保存更改"
 
-#: src/components/harness/HomeMemoryPanel.tsx:513
+#: src/components/harness/HomeMemoryPanel.tsx:376
 msgid "Save memory"
 msgstr "保存记忆"
 
@@ -5642,8 +5824,8 @@ msgstr "保存密钥"
 msgid "Save your changes?"
 msgstr "保存更改？"
 
-#. placeholder {0}: data.lastCapture.saved
-#: src/components/harness/HomeMemoryPanel.tsx:338
+#. placeholder {0}: capture.saved
+#: src/components/harness/HomeMemoryPanel.tsx:573
 msgid "saved {0}"
 msgstr "已保存 {0}"
 
@@ -5655,11 +5837,11 @@ msgstr "扫描二维码"
 msgid "Scan with the Feishu or Lark mobile app and approve creation of your bot."
 msgstr "使用飞书或 Lark 移动应用扫码，并批准创建机器人。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:440
+#: src/components/harness/HomeMemoryPanel.tsx:316
 msgid "Scope"
 msgstr "适用范围"
 
-#: src/components/harness/shell/ShellChrome.tsx:776
+#: src/components/harness/shell/ShellChrome.tsx:989
 msgid "Search"
 msgstr "搜索"
 
@@ -5679,7 +5861,7 @@ msgstr "搜索模式"
 msgid "Search notice"
 msgstr "搜索提示"
 
-#: src/components/harness/shell/ShellChrome.tsx:822
+#: src/components/harness/shell/ShellChrome.tsx:1039
 msgid "Searching…"
 msgstr "正在搜索…"
 
@@ -5690,6 +5872,10 @@ msgstr "密钥值"
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:392
 msgid "Secrets become environment variables in the shell of every agent here. Saved values can be replaced but cannot be viewed."
 msgstr "密钥会成为此环境中每个智能体 Shell 里的环境变量。已保存的值可以替换，但无法查看。"
+
+#: src/components/harness/AgentSessionsPage.tsx:179
+msgid "Select"
+msgstr ""
 
 #: src/components/harness/files/FileEditorView.tsx:134
 msgid "Select a file from the sidebar."
@@ -5722,10 +5908,9 @@ msgstr "服务器 ID"
 msgid "Server URL"
 msgstr "服务器 URL"
 
-#. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:462
-msgid "Sessions · {0}"
-msgstr "会话 · {0}"
+#: src/components/harness/shell/ShellChrome.tsx:552
+msgid "Sessions"
+msgstr ""
 
 #: src/components/harness/settings/UserSettings.tsx:123
 msgid "Set"
@@ -5736,11 +5921,11 @@ msgstr "设置"
 msgid "Set {0}"
 msgstr "设置于 {0}"
 
-#: src/components/harness/shell/SessionList.tsx:237
+#: src/components/harness/shell/SessionList.tsx:277
 msgid "Share"
 msgstr "共享"
 
-#: src/components/harness/HomeMemoryPanel.tsx:491
+#: src/components/harness/HomeMemoryPanel.tsx:360
 msgid "Share across my agents"
 msgstr "在我的智能体之间共享"
 
@@ -5752,13 +5937,9 @@ msgstr "共享对话"
 msgid "shared"
 msgstr "已共享"
 
-#: src/components/harness/HomeMemoryPanel.tsx:245
+#: src/components/harness/HomeMemoryPanel.tsx:200
 msgid "Shared"
 msgstr "已共享"
-
-#: src/components/harness/HomeMemoryPanel.tsx:635
-msgid "Shared across agents"
-msgstr "跨智能体共享"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:413
 msgid "Shared by all agents. The server administrator configures this model."
@@ -5770,7 +5951,7 @@ msgid "Shared with {0}. Changes here apply to them too."
 msgstr "已与 {0} 共享。此处的更改也会应用到它们。"
 
 #. placeholder {0}: Math.min(hidden, PAGE_SIZE)
-#: src/components/harness/shell/SessionList.tsx:136
+#: src/components/harness/shell/SessionList.tsx:163
 msgid "Show {0} more"
 msgstr "再显示 {0} 项"
 
@@ -5806,7 +5987,7 @@ msgid "Sort by {0}{1}"
 msgstr "按{0}排序{1}"
 
 #: src/components/chat/MarkdownContent.tsx:229
-#: src/components/harness/HomeMemoryPanel.tsx:265
+#: src/components/harness/HomeMemoryPanel.tsx:220
 msgid "Source"
 msgstr "源码"
 
@@ -5814,11 +5995,11 @@ msgstr "源码"
 msgid "Sources"
 msgstr "来源"
 
-#: src/components/PiChat.tsx:395
+#: src/components/PiChat.tsx:357
 msgid "Stop"
 msgstr "停止"
 
-#: src/components/harness/tasks/TaskView.tsx:231
+#: src/components/harness/tasks/TaskView.tsx:239
 msgid "Stop run"
 msgstr "停止运行"
 
@@ -5826,7 +6007,7 @@ msgstr "停止运行"
 msgid "Stop sharing"
 msgstr "停止共享"
 
-#: src/components/PiChat.tsx:794
+#: src/components/PiChat.tsx:687
 msgid "Submit"
 msgstr "提交"
 
@@ -5834,7 +6015,11 @@ msgstr "提交"
 msgid "Subtasks"
 msgstr "子任务"
 
-#: src/components/harness/shell/ShellChrome.tsx:539
+#: src/components/harness/shell/ShellChrome.tsx:1124
+msgid "Switch agent or session"
+msgstr ""
+
+#: src/components/harness/shell/ShellChrome.tsx:714
 msgid "Switch conversation"
 msgstr "切换对话"
 
@@ -5842,21 +6027,20 @@ msgstr "切换对话"
 msgid "System"
 msgstr "跟随系统"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:170
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
 msgid "System prompt"
 msgstr "系统提示词"
 
 #. placeholder {0}: activeAgent?.name ?? i18n._("No agent")
-#. placeholder {1}: modelRefs.find((model) => model.id === activeAgent?.defaultModelRefId)?.label ?? i18n._("No model")
-#: src/components/harness/shell/ShellChrome.tsx:966
-msgid "Target: {0} · {1}"
-msgstr "目标：{0} · {1}"
+#: src/components/harness/shell/ShellChrome.tsx:1285
+msgid "Target: {0} · {modelLabel}"
+msgstr ""
 
 #: src/components/harness/AgentSchedulesPage.tsx:407
 msgid "Task history only"
 msgstr "仅记录任务历史"
 
-#: src/components/harness/HarnessShell.tsx:449
+#: src/components/harness/HarnessShell.tsx:519
 msgid "Task run ·"
 msgstr "任务运行 ·"
 
@@ -5880,7 +6064,7 @@ msgstr "列表已截断，仍有更多更改未显示。未跟踪的依赖文件
 msgid "Theme"
 msgstr "主题"
 
-#: src/components/chat/ChatMessages.tsx:833
+#: src/components/chat/ChatMessages.tsx:695
 msgid "Thinking"
 msgstr "思考中"
 
@@ -5888,11 +6072,11 @@ msgstr "思考中"
 msgid "This agent's working directory is not a git repository."
 msgstr "此智能体的工作目录不是 Git 仓库。"
 
-#: src/components/PiChat.tsx:386
+#: src/components/PiChat.tsx:345
 msgid "This conversation has unfinished work. Resume or stop it before retrying or editing messages."
 msgstr "此对话中有未完成的工作。请先恢复或停止，再重试或编辑消息。"
 
-#: src/components/harness/HomeMemoryPanel.tsx:554
+#: src/components/harness/HomeMemoryPanel.tsx:409
 msgid "Tidy"
 msgstr "整理"
 
@@ -5900,12 +6084,12 @@ msgstr "整理"
 msgid "Time zone"
 msgstr "时区"
 
-#: src/components/harness/HomeMemoryPanel.tsx:423
+#: src/components/harness/HomeMemoryPanel.tsx:307
 #: src/components/harness/tasks/NewTaskView.tsx:130
 msgid "Title"
 msgstr "标题"
 
-#: src/components/harness/HomeMemoryPanel.tsx:481
+#: src/components/harness/HomeMemoryPanel.tsx:348
 msgid "Topic"
 msgstr "主题"
 
@@ -5933,11 +6117,11 @@ msgstr "无法保存。你的更改仍在，请重试，或取消以继续编辑
 msgid "Unable to update integration"
 msgstr "无法更新集成"
 
-#: src/components/harness/HomeMemoryPanel.tsx:563
+#: src/components/harness/HomeMemoryPanel.tsx:418
 msgid "Undo tidy"
 msgstr "撤销整理"
 
-#: src/components/harness/HomeMemoryPanel.tsx:160
+#: src/components/harness/HomeMemoryPanel.tsx:239
 msgid "Unpin"
 msgstr "取消固定"
 
@@ -5954,7 +6138,7 @@ msgstr "更新链接"
 #. placeholder {0}: new Date(status.lastUpdatedAt).toLocaleString(i18n.locale)
 #: src/components/harness/RetrievalIndexPanel.tsx:130
 #: src/components/harness/shell/ShareSessionDialog.tsx:94
-#: src/components/harness/tasks/TaskView.tsx:304
+#: src/components/harness/tasks/TaskView.tsx:356
 msgid "Updated {0}"
 msgstr "更新于 {0}"
 
@@ -5970,7 +6154,7 @@ msgstr "上传文件"
 msgid "Upload folder"
 msgstr "上传文件夹"
 
-#: src/components/harness/HomeMemoryPanel.tsx:185
+#: src/components/harness/HomeMemoryPanel.tsx:248
 msgid "Use as core"
 msgstr "设为核心"
 
@@ -6005,7 +6189,7 @@ msgstr "使用此智能体获准访问的工作区、Shell、网络、MCP 和会
 
 #. placeholder {0}: message.skill
 #. placeholder {0}: skill.name
-#: src/components/chat/ChatMessages.tsx:622
+#: src/components/chat/ChatMessages.tsx:516
 #: src/components/share/SharedConversationPage.tsx:96
 msgid "Using skill: {0}"
 msgstr "正在使用技能：{0}"
@@ -6014,28 +6198,28 @@ msgstr "正在使用技能：{0}"
 msgid "Value"
 msgstr "值"
 
-#: src/components/harness/tasks/TaskView.tsx:759
+#: src/components/harness/tasks/TaskView.tsx:487
 msgid "Verification & evidence"
 msgstr "验证与证据"
 
-#: src/components/harness/HomeMemoryPanel.tsx:352
+#: src/components/harness/HomeMemoryPanel.tsx:279
 msgid "via reply text"
 msgstr "通过回复文本"
 
-#: src/components/harness/HomeMemoryPanel.tsx:347
+#: src/components/harness/HomeMemoryPanel.tsx:277
 msgid "via tool call"
 msgstr "通过工具调用"
 
-#: src/components/harness/tasks/TaskView.tsx:624
-#: src/components/harness/tasks/TaskView.tsx:630
+#: src/components/harness/tasks/TaskView.tsx:537
+#: src/components/harness/tasks/TaskView.tsx:543
 msgid "View conversation"
 msgstr "查看对话"
 
-#: src/components/harness/tasks/TaskView.tsx:876
+#: src/components/harness/tasks/TaskView.tsx:655
 msgid "View result"
 msgstr "查看结果"
 
-#: src/components/chat/ChatMessages.tsx:565
+#: src/components/chat/ChatMessages.tsx:485
 msgid "View subtask result"
 msgstr "查看子任务结果"
 
@@ -6047,16 +6231,7 @@ msgstr "正在等待登录…"
 msgid "Welcome to Carmel Agent"
 msgstr "欢迎使用 Carmel Agent"
 
-#. placeholder {0}: agent.name
-#: src/components/chat/ChatWelcome.tsx:15
-msgid "What can {0} help with?"
-msgstr "{0} 可以帮你做什么？"
-
-#: src/components/harness/shell/ShellChrome.tsx:219
-msgid "Working"
-msgstr "工作中"
-
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:221
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
 msgid "Working folder"
 msgstr "工作文件夹"
 

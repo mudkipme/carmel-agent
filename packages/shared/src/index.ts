@@ -81,11 +81,13 @@ export type OAuthLoginFlowState = ApiSchemas["OAuthFlow"] & {
 };
 export type AgentConfig = Omit<
   ApiSchemas["AgentConfig"],
-  "codemodeEnabled" | "generativeUiEnabled"
+  "codemodeEnabled" | "generativeUiEnabled" | "conversationMode"
 > & {
   codemodeEnabled?: boolean;
   generativeUiEnabled?: boolean;
+  conversationMode?: AgentConversationMode;
 };
+export type AgentConversationMode = "home" | "sessions" | "sessions_only";
 export type AgentMcpTestResult = { tools: Array<{ name: string; label: string }> };
 export type Environment = ApiSchemas["Environment"];
 export type EnvironmentSecret = ApiSchemas["EnvironmentSecret"];

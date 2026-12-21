@@ -211,6 +211,13 @@ components:
         generativeUiEnabled:
           type: boolean
           default: false
+        conversationMode:
+          type: string
+          enum:
+            - home
+            - sessions
+            - sessions_only
+          default: home
         defaultModelRefId:
           type: string
         mcpServers:
@@ -334,6 +341,13 @@ components:
         generativeUiEnabled:
           type: boolean
           default: false
+        conversationMode:
+          type: string
+          enum:
+            - home
+            - sessions
+            - sessions_only
+          default: home
         mcpServers:
           type: array
           items:
@@ -2173,6 +2187,17 @@ components:
           type: boolean
         needsAttention:
           type: boolean
+        runningSessionIds:
+          type: array
+          items:
+            type: string
+        attentionSessionIds:
+          type: array
+          items:
+            type: string
+        tasksAttentionCount:
+          type: integer
+          minimum: 0
       required:
         - agentId
         - sessionId
@@ -9502,6 +9527,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OK"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/home/move-to-session:
+    post:
+      operationId: moveHomeToSession
+      tags:
+        - Agents
+      summary: Fork the current Home conversation into a standalone session and reset Home context
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "201":
+          description: Created session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
         "400":
           description: Error
           content:

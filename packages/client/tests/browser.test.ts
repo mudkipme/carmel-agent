@@ -349,7 +349,7 @@ test("Home and the Sessions page preserve separate drafts without starting a run
   browser("fill", 'textarea[aria-label="Message"]', "Independent session draft");
   click("link", "Home");
   browser("wait", "--url", `**/agents/${fixture.agentId}/home`);
-  browser("wait", "--text", "What can Browser test agent help with?");
+  browser("wait", "--text", "Browser test agent · Home");
   waitForValue('textarea[aria-label="Message"]', "");
   browser("fill", 'textarea[aria-label="Message"]', "Home draft");
   evaluate(`(() => {
@@ -364,7 +364,7 @@ test("Home and the Sessions page preserve separate drafts without starting a run
     };
   })()`);
   click("link", "Sessions");
-  browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+  browser("wait", 'input[aria-label="Search sessions"]');
   click("button", "Open session Make the deployment guide easier to follow");
   browser("wait", "--url", `**/sessions/${fixture.chatSessionId}`);
   browser("wait", "--fn", 'typeof window.releaseSessionResponse === "function"');
@@ -372,10 +372,10 @@ test("Home and the Sessions page preserve separate drafts without starting a run
   evaluate("window.releaseSessionResponse()");
   waitForValue('textarea[aria-label="Message"]', "Independent session draft");
   click("link", "Home");
-  browser("wait", "--text", "What can Browser test agent help with?");
+  browser("wait", "--text", "Browser test agent · Home");
   waitForValue('textarea[aria-label="Message"]', "Home draft");
   browser("reload");
-  browser("wait", "--text", "What can Browser test agent help with?");
+  browser("wait", "--text", "Browser test agent · Home");
   waitForValue('textarea[aria-label="Message"]', "Home draft");
   for (const width of [1280, 390]) {
     browser("set", "viewport", String(width), "900");
@@ -401,18 +401,18 @@ test("Home and the Sessions page preserve separate drafts without starting a run
   );
   browser("fill", 'textarea[aria-label="Message"]', "");
   click("link", "Sessions");
-  browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+  browser("wait", 'input[aria-label="Search sessions"]');
   click("button", "Open session Make the deployment guide easier to follow");
   browser("wait", "--url", `**/sessions/${fixture.chatSessionId}`);
   waitForValue('textarea[aria-label="Message"]', "Independent session draft");
   browser("fill", 'textarea[aria-label="Message"]', "");
 });
 
-test("Sessions starts new conversations above the list and agent navigation works on desktop and mobile", () => {
+test("Sessions manages conversations with search and filters, and agent navigation works on desktop and mobile", () => {
   for (const width of [1280, 390]) {
     browser("set", "viewport", String(width), "900");
     open(agentPath("sessions"));
-    browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+    browser("wait", 'input[aria-label="Search sessions"]');
     const list = () =>
       evaluate<string>('document.querySelector("#workspace-conversation").textContent');
     assert.match(list(), /Make the deployment guide easier to follow/);
@@ -420,19 +420,11 @@ test("Sessions starts new conversations above the list and agent navigation work
       list(),
       /Previous issue conversation|Review the deployment guide|Open session Home/,
     );
-    assert.equal(evaluate(`document.querySelector('input[aria-label="Search sessions"]')`), null);
-    assert.equal(
-      evaluate(`(() => {
-      const composer = document.querySelector('.chat-composer').getBoundingClientRect();
-      const firstSession = Array.from(document.querySelectorAll('button')).find(button => button.textContent.includes('Open session')).getBoundingClientRect();
-      return composer.bottom <= firstSession.top && composer.left >= 0 && composer.right <= innerWidth;
-    })()`),
-      true,
-    );
     click("button", "Open session Make the deployment guide easier to follow");
     browser("wait", 'textarea[aria-label="Message"]');
-    click("link", "Back to sessions");
-    browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+    click("button", "New session");
+    browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
+    browser("wait", "--text", "New session with Browser test agent");
     evaluate(`(() => {
       const originalFetch = window.fetch;
       window.fetch = (input, init) => {
@@ -454,8 +446,8 @@ test("Sessions starts new conversations above the list and agent navigation work
     );
     assert.equal(evaluate("window.sessionsPageSubmission.promptInput.text"), prompt);
     waitForValue('textarea[aria-label="Message"]', prompt);
-    click("link", "Back to sessions");
-    browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+    click("button", "New session");
+    browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
     waitForValue('textarea[aria-label="Message"]', "");
     if (width < 1024) click("button", "Show sidebar");
     clickSelector(`nav[aria-label="Agents"] a[href="/agents/${fixture.secondAgentId}/home"]`);
@@ -990,8 +982,9 @@ test("new chat drafts retain text, references, and images across navigation and 
   browser("wait", 'button[aria-label="Remove draft.png"]');
   const text = value('textarea[aria-label="Message"]');
   click("link", "Schedules");
-  click("link", "Sessions");
-  browser("wait", 'textarea[placeholder="New session in Browser test agent"]');
+  click("button", "New session");
+  browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
+  browser("wait", 'textarea[aria-label="Message"]');
   assert.equal(value('textarea[aria-label="Message"]'), text);
   assert.match(snapshot(), /Remove draft.png/);
   browser("reload");
@@ -1048,7 +1041,7 @@ test("agent icons and colors preview, save, and survive reload on desktop and mo
   browser("wait", 'nav[aria-label="Agents"] [data-agent-icon="rocket"][data-agent-color="pink"]');
   assert.equal(
     evaluate(
-      `document.querySelector('nav[aria-label="Agents"] a[href="/agents/${fixture.secondAgentId}/home"] [data-agent-icon="rocket"][data-agent-color="pink"]') !== null`,
+      `document.querySelector('nav[aria-label="Agents"] a[href^="/agents/${fixture.secondAgentId}/"] [data-agent-icon="rocket"][data-agent-color="pink"]') !== null`,
     ),
     true,
   );
@@ -1136,7 +1129,7 @@ test("agent settings fields have accessible names and navigation protects unsave
   browser("find", "label", "Description", "fill", "A saved settings description");
   click("button", "Back to agent");
   click("button", "Save and leave");
-  browser("wait", "--url", `**/agents/${fixture.agentId}/home`);
+  browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
   openSettings();
   assert.match(snapshot(), /A saved settings description/);
   browser("find", "label", "Description", "fill", "");
@@ -1717,7 +1710,7 @@ test("workspace layout keeps chat and editor drafts mounted while resizing, expa
   click("button", "Switch conversation");
   click("button", "New session");
   browser("wait", "--fn", 'new URL(location.href).searchParams.get("chat") === "new"');
-  browser("wait", "--text", "What can Browser test agent help with?");
+  browser("wait", "--text", "New session with Browser test agent");
   assert.equal(
     evaluate<boolean>(
       'window.restoredWorkspaceEditor === document.querySelector("#workspace-pane .cm-content")',
@@ -2178,7 +2171,7 @@ test("failed task loading can be retried and successful edits are not reported a
 test("chat controls fit narrow touch screens with reasoning and long model names", () => {
   assert.equal(evaluate<boolean>('matchMedia("(pointer: coarse)").matches'), true);
   for (const path of [
-    agentPath("sessions"),
+    agentPath("home"),
     agentPath("sessions/new"),
     agentPath(`sessions/${fixture.taskSessionId}`),
   ]) {

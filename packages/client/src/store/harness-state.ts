@@ -27,6 +27,7 @@ export type HarnessState = {
   activeUserId: string;
   agents: AgentConfig[];
   lastAgentId: string;
+  lastPathByAgent: Record<string, string>;
   providerConfigs: ProviderConfig[];
   modelRefs: ModelRef[];
   modelCatalog: ModelCatalog;
@@ -43,6 +44,8 @@ export type HarnessState = {
   logout: () => Promise<void>;
   updateAccount: (currentPassword: string, email: string, newPassword?: string) => Promise<void>;
   rememberAgent: (agentId: string) => void;
+  rememberAgentPath: (userId: string, agentId: string, path: string) => void;
+  moveHomeToSession: (agentId: string) => Promise<Session>;
   upsertUser: (user: User) => Promise<void>;
   upsertAgent: (agent: AgentConfig) => Promise<void>;
   createAgent: (draft?: Partial<AgentConfig>) => Promise<AgentConfig>;
@@ -74,13 +77,14 @@ export type HarnessState = {
   moveSessionToList: (sessionId: string) => Promise<void>;
 };
 
-export type HarnessPersistedState = Pick<HarnessState, "lastAgentId">;
+export type HarnessPersistedState = Pick<HarnessState, "lastAgentId" | "lastPathByAgent">;
 
 export const EMPTY_HARNESS_DATA = {
   users: [] as User[],
   activeUserId: "",
   agents: [] as AgentConfig[],
   lastAgentId: "",
+  lastPathByAgent: {} as Record<string, string>,
   providerConfigs: [] as ProviderConfig[],
   modelRefs: [] as ModelRef[],
   modelCatalog: { providers: [] } as ModelCatalog,
@@ -100,6 +104,7 @@ export function toAgentCommand(agent: AgentConfig): AgentConfigCommand {
     environmentId: command.environmentId || undefined,
     codemodeEnabled: command.codemodeEnabled ?? false,
     generativeUiEnabled: command.generativeUiEnabled ?? false,
+    conversationMode: command.conversationMode ?? "home",
     mcpServers: command.mcpServers ?? [],
   };
 }
@@ -139,7 +144,12 @@ export function resetState(
   patch: Pick<HarnessState, "status"> & Partial<Pick<HarnessState, "error">>,
   preserve?: HarnessPersistedState,
 ) {
-  return { ...EMPTY_HARNESS_DATA, ...patch, lastAgentId: preserve?.lastAgentId ?? "" };
+  return {
+    ...EMPTY_HARNESS_DATA,
+    ...patch,
+    lastAgentId: preserve?.lastAgentId ?? "",
+    lastPathByAgent: preserve?.lastPathByAgent ?? {},
+  };
 }
 
 export function resolveBootstrapState(

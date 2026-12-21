@@ -29,6 +29,7 @@ import { Splash } from "@/components/harness/Splash";
 import { api, ApiError } from "@/lib/api";
 import { clearResourceCache } from "@/lib/resource-cache";
 import { createResourceLoader } from "@/lib/resource-loader";
+import { agentLandingPath } from "@/lib/shell-route";
 import { updateConnection } from "@/lib/update-connection";
 import { resetState, resolveBootstrapState, resolveSessionList } from "@/store/harness-state";
 import { useHarnessStore } from "@/store/harness-store";
@@ -90,7 +91,13 @@ function AgentSettingsRedirect() {
 
 function AgentHomeRedirect() {
   const { agentId } = useParams();
-  return <Navigate to={`/agents/${agentId}/home`} replace />;
+  const userId = useHarnessStore((s) => s.activeUserId);
+  const agent = useHarnessStore((s) => s.agents.find((a) => a.id === agentId));
+  const lastPathByAgent = useHarnessStore((s) => s.lastPathByAgent);
+  const to = agent
+    ? agentLandingPath(agent, lastPathByAgent[`${userId}:${agent.id}`])
+    : `/agents/${agentId}/home`;
+  return <Navigate to={to} replace />;
 }
 
 function AgentTasksRedirect() {

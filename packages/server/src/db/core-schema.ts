@@ -9,6 +9,7 @@ import {
 import { sql } from "drizzle-orm";
 import type {
   AgentColor,
+  AgentConversationMode,
   AgentIcon,
   AgentMcpServer,
   AgentMount,
@@ -218,6 +219,10 @@ export const agents = sqliteTable(
     generativeUiEnabled: integer("generative_ui_enabled", { mode: "boolean" })
       .notNull()
       .default(false),
+    conversationMode: text("conversation_mode")
+      .$type<AgentConversationMode>()
+      .notNull()
+      .default("home"),
     mcpServers: text("mcp_servers", { mode: "json" })
       .$type<AgentMcpServer[]>()
       .notNull()

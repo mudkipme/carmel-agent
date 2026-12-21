@@ -4,6 +4,7 @@ import {
   AlertCircleIcon,
   ArrowDownIcon,
   ArrowUpIcon,
+  ArrowUpRightIcon,
   CornerDownRightIcon,
   EraserIcon,
   Loader2Icon,
@@ -14,7 +15,7 @@ import {
   ZapIcon,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -82,11 +83,13 @@ const runOp = (op: () => Promise<unknown>, err: string, after?: () => void) =>
 export function PiChat(props: PiChatProps) {
   const { agentConfig, session, modelRef, onStreamingChange } = props;
   const { i18n } = useLingui();
+  const navigate = useNavigate();
   const wideHeader = useMediaQuery("(min-width: 48rem)");
   const [searchParams] = useSearchParams();
   const entryAnchor = searchParams.get("entry");
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const activeUserId = useHarnessStore((s) => s.activeUserId);
+  const moveHomeToSession = useHarnessStore((s) => s.moveHomeToSession);
   const hasStreamedRef = useRef(false);
   const draftRef = useRef<{ text: string; refs: MessageReference[] }>({ text: "", refs: [] });
   const suggestMessage = useCallback((text: string) => chatInputRef.current?.suggestText(text), []);
@@ -233,6 +236,20 @@ export function PiChat(props: PiChatProps) {
         cmd("new", i18n._("New context"), PlusIcon, homeBusy, !emptyHome, () =>
           homeOp(() => api.resetHome(agentConfig.id), i18n._("Unable to start a new context")),
         ),
+        cmd(
+          "session",
+          i18n._("Move to session"),
+          ArrowUpRightIcon,
+          homeBusy || emptyHome,
+          false,
+          () =>
+            void moveHomeToSession(agentConfig.id)
+              .then((created) => {
+                toast.success(i18n._("Moved to new session"));
+                navigate(`/agents/${created.agentId}/sessions/${created.id}`);
+              })
+              .catch((e) => showError(i18n._("Unable to move to a new session"), e)),
+        ),
         cmd("clear", i18n._("Clear history"), EraserIcon, homeBusy, !emptyHome, clearHome),
       ]
     : [];
@@ -303,7 +320,7 @@ export function PiChat(props: PiChatProps) {
           (wideHeader && props.headerActionsTarget ? (
             createPortal(homeActions, props.headerActionsTarget)
           ) : (
-            <div className="flex justify-end border-b px-4 py-1">{homeActions}</div>
+            <div className="flex flex-wrap justify-end gap-1 border-b px-3 py-1">{homeActions}</div>
           ))}
         {session.issueId && (
           <div className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm text-muted-foreground">
@@ -380,7 +397,7 @@ export function PiChat(props: PiChatProps) {
               >
                 {(activeHighlightId) => (
                   <>
-                    {emptyHome && <ChatWelcome agent={agentConfig} />}
+                    {emptyHome && <ChatWelcome agent={agentConfig} mode="home" />}
                     <ChatMessages
                       agentId={agentConfig.id}
                       sessionId={session.id}

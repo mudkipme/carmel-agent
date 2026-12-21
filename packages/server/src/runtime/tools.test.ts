@@ -676,6 +676,7 @@ function makeAgent(
     mcpServers: [],
     codemodeEnabled: false,
     generativeUiEnabled: false,
+    conversationMode: "home",
     environmentId: environment.id,
     systemPrompt: "",
     promptTemplates: [],

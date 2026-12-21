@@ -77,6 +77,7 @@ export function createAgentRoutes() {
           permissions: agent.permissions,
           codemodeEnabled: agent.codemodeEnabled,
           generativeUiEnabled: agent.generativeUiEnabled,
+          conversationMode: agent.conversationMode ?? current?.conversationMode ?? "home",
           mcpServers: agent.mcpServers,
           defaultModelRefId: agent.defaultModelRefId,
           defaultThinkingLevel,

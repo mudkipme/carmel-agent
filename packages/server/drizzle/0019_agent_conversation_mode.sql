@@ -1,0 +1,1 @@
+ALTER TABLE `agents` ADD `conversation_mode` text DEFAULT 'home' NOT NULL;

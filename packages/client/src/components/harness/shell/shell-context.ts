@@ -16,6 +16,7 @@ import type {
   SessionMetadata,
   User,
 } from "@carmel-agent/shared";
+import type { ApiSchemas } from "@carmel-agent/shared/api";
 import type { ContentView, resolveShellRoute } from "@/lib/shell-route";
 
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 1024px)";
@@ -131,7 +132,9 @@ export type HarnessShellContextValue = {
   modelRefs: ModelRef[];
   providerConfigs: ProviderConfig[];
   visibleSessions: SessionMetadata[];
+  homeSummaries: ApiSchemas["HomeSummary"][];
   runningSessionIds: Set<string>;
+  attentionSessionIds: Set<string>;
   runOverrides: Record<string, boolean>;
   browserRequest?: ReactNode;
   headerActionsTarget: HTMLDivElement | null;
@@ -142,6 +145,7 @@ export type HarnessShellContextValue = {
   onActiveSessionStreamingChange: (streaming: boolean, hasStreamed: boolean) => void;
   onOpenImport: () => void;
   openSearch: () => void;
+  openQuickSwitcher: () => void;
   showContentView: (view: ContentView) => void;
   openFile: (path: string) => void;
   openChange: (change?: { path: string; area: string }) => void;

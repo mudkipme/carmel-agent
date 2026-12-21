@@ -8,6 +8,9 @@ import { AgentCommandPalette } from "@/components/harness/AgentCommandPalette";
 import { ChatWelcome } from "@/components/chat/ChatWelcome";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ModelCommandDialog } from "@/components/chat/ModelCommandDialog";
+import { Button } from "@/components/ui/button";
+import { useRemoteResource } from "@/hooks/use-remote-resource";
+import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";
 import { setPendingPrompt } from "@/lib/pending-prompts";
 import type { PromptOutcome } from "@/lib/remote-agent";
@@ -61,6 +64,19 @@ export function NewSessionView({
     modelRefs.find((model) => model.id === agent.defaultModelRefId) ??
     modelRefs[0];
   const model = useMemo(() => (modelRef ? resolveModelRef(modelRef) : undefined), [modelRef]);
+  const commandsRes = useRemoteResource({
+    key: `agent-commands:${agent.id}`,
+    enabled: !inline,
+    load: (signal) => api.getAgentCommands(agent.id, signal),
+    topics: ["workspace"],
+  });
+  const starters = useMemo(() => {
+    const all = commandsRes.data?.commands ?? [];
+    return [
+      ...all.filter((c) => c.source === "prompt"),
+      ...all.filter((c) => c.source === "skill"),
+    ].slice(0, 4);
+  }, [commandsRes.data?.commands]);
 
   if (!modelRef || !model) {
     return (
@@ -117,7 +133,7 @@ export function NewSessionView({
             !inline && "mx-auto my-auto w-full max-w-[var(--line-width)] px-1 py-6 sm:px-5",
           )}
         >
-          {!inline ? <ChatWelcome agent={agent} /> : null}
+          {!inline ? <ChatWelcome agent={agent} mode="session" /> : null}
           {browserRequest ? <AgentRequestArea>{browserRequest}</AgentRequestArea> : null}
           <ChatInput
             draftKey={draftKey}
@@ -142,6 +158,22 @@ export function NewSessionView({
             onAbort={() => {}}
             onModelSelect={() => setModelDialogOpen(true)}
           />
+          {!inline && starters.length > 0 ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {starters.map((command) => (
+                <Button
+                  key={`${command.source}:${command.name}:${command.sourcePath ?? ""}`}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="max-w-full rounded-full"
+                  onClick={() => chatInputRef.current?.insertText(command.commandText)}
+                >
+                  <span className="truncate">{command.name}</span>
+                </Button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
       <ModelCommandDialog
