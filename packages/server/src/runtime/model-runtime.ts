@@ -20,7 +20,7 @@ registerLazyOAuthFlows();
 
 type CarmelModelRuntimeOptions = Pick<
   CreateModelRuntimeOptions,
-  "allowModelNetwork" | "catalogBaseUrl" | "modelRefreshTimeoutMs"
+  "allowModelNetwork" | "catalogBaseUrl" | "modelRefreshTimeoutMs" | "refreshOnCreate"
 > & { modelsStore?: ModelsStore; personalizedCatalogScope?: string };
 
 export function piClientIdentity(): ClientIdentity {
@@ -54,6 +54,7 @@ export async function createCarmelModelRuntime(
       write: (p, entry, op) => scoped(p, (k) => store.write(k, entry, op), undefined),
       delete: (p, op) => scoped(p, (k) => store.delete(k, op), undefined),
     },
+    refreshOnCreate: options.refreshOnCreate,
     allowModelNetwork: options.allowModelNetwork ?? false,
     catalogBaseUrl: options.catalogBaseUrl,
     modelRefreshTimeoutMs: options.modelRefreshTimeoutMs,

@@ -11,7 +11,8 @@ export function inlineReferenceToken(reference: InlineReference) {
         ? reference.path.replace(/\/+$/, "") + "/"
         : reference.path;
   // Quoting keeps paths with spaces, quotes, or punctuation unambiguous.
-  return "@" + (/^[\p{L}\p{N}_./~-]+$/u.test(path) ? path : JSON.stringify(path));
+  const prefix = reference.kind === "agent" ? "@" : "";
+  return prefix + (/^[\p{L}\p{N}_./~-]+$/u.test(path) ? path : JSON.stringify(path));
 }
 
 export function hasInlineReference(text: string, reference: MessageReference) {
@@ -19,7 +20,8 @@ export function hasInlineReference(text: string, reference: MessageReference) {
   const token = inlineReferenceToken(reference);
   let index = text.indexOf(token);
   while (index !== -1) {
-    const before = text[index - 1];
+    const legacy = reference.kind !== "agent" && text[index - 1] === "@";
+    const before = text[index - (legacy ? 2 : 1)];
     const after = text[index + token.length];
     if ((!before || /[\s([{]/.test(before)) && (!after || /[\s,;:!?()[\]{}]/.test(after)))
       return true;

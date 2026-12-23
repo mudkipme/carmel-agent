@@ -59,6 +59,7 @@ test("remote Pi catalogs are persisted across runtimes and retained after refres
     force: true,
     modelsStore: store,
   });
+  assert.equal(requests.length, 1);
   assert.ok(
     requests.some(
       (url) =>

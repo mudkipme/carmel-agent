@@ -1,0 +1,1 @@
+ALTER TABLE `model_catalogs` ADD `source` text;

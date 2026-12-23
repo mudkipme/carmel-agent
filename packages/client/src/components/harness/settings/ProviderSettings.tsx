@@ -46,7 +46,8 @@ function useProviderOAuth() {
   const { i18n } = useLingui();
   const bootstrap = useHarnessStore((s) => s.bootstrap);
   const [flow, setFlow] = useState<OAuthLoginFlowState | null>(null);
-  const [input, setInput] = useState("");
+  const [value, setInput] = useState("");
+  const input = value || flow?.prompt?.default || "";
   const gen = useRef(0);
 
   useEffect(() => {

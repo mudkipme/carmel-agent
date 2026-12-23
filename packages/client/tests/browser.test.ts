@@ -674,7 +674,7 @@ test(
     browser(
       "wait",
       "--fn",
-      'document.querySelector("textarea[aria-label=Message]").value === "Review @docs/guide.md "',
+      'document.querySelector("textarea[aria-label=Message]").value === "Review docs/guide.md "',
     );
     click("button", "Mention a reference");
     browser("fill", "[cmdk-input]", "docs/");
@@ -682,7 +682,7 @@ test(
     browser(
       "wait",
       "--fn",
-      'document.querySelector("textarea[aria-label=Message]").value === "Review @docs/guide.md @docs/ "',
+      'document.querySelector("textarea[aria-label=Message]").value === "Review docs/guide.md docs/ "',
     );
     click("button", "Mention a reference");
     browser("fill", "[cmdk-input]", "Interrupted lookup");
@@ -707,7 +707,7 @@ test(
       browser(
         "wait",
         "--fn",
-        'document.querySelector("textarea[aria-label=Message]").value === "Review @docs/guide.md @docs/ "',
+        'document.querySelector("textarea[aria-label=Message]").value === "Review docs/guide.md docs/ "',
       );
       assert.deepEqual(evaluate("window.referenceSubmission.promptInput.references"), [
         { kind: "file", path: "docs/guide.md" },
@@ -719,12 +719,12 @@ test(
           label: "Interrupted lookup",
         },
       ]);
-      browser("fill", 'textarea[aria-label="Message"]', "Review @docs/ ");
+      browser("fill", 'textarea[aria-label="Message"]', "Review docs/ ");
       click("button", "Send");
       browser(
         "wait",
         "--fn",
-        'window.referenceSubmission.promptInput.references.length === 2 && document.querySelector("textarea[aria-label=Message]").value === "Review @docs/ "',
+        'window.referenceSubmission.promptInput.references.length === 2 && document.querySelector("textarea[aria-label=Message]").value === "Review docs/ "',
       );
       assert.deepEqual(evaluate("window.referenceSubmission.promptInput.references"), [
         { kind: "folder", path: "docs" },
@@ -775,14 +775,11 @@ test(
     browser("fill", "[cmdk-input]", "docs/guide");
     browser("wait", '[cmdk-item][data-value="file:docs/guide.md"]');
     browser("press", "Enter");
-    expectCaret(
-      "Compare @docs/guide.md with the current version.",
-      "Compare @docs/guide.md ".length,
-    );
+    expectCaret("Compare docs/guide.md with the current version.", "Compare docs/guide.md ".length);
     browser("keyboard", "type", "alongside notes ");
     assert.equal(
       value('textarea[aria-label="Message"]'),
-      "Compare @docs/guide.md alongside notes with the current version.",
+      "Compare docs/guide.md alongside notes with the current version.",
     );
 
     replaceText('textarea[aria-label="Message"]', "Inspect placeholder before making changes.");
@@ -790,11 +787,11 @@ test(
     click("button", "Mention a reference");
     browser("fill", "[cmdk-input]", "docs/");
     click("option", "Mention docs/");
-    expectCaret("Inspect @docs/ before making changes.", "Inspect @docs/ ".length);
+    expectCaret("Inspect docs/ before making changes.", "Inspect docs/ ".length);
     browser("keyboard", "type", "carefully ");
     assert.equal(
       value('textarea[aria-label="Message"]'),
-      "Inspect @docs/ carefully before making changes.",
+      "Inspect docs/ carefully before making changes.",
     );
 
     replaceText('textarea[aria-label="Message"]', "Compare  tomorrow.");

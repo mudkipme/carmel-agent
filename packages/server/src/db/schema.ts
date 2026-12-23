@@ -507,6 +507,7 @@ export const modelCatalogs = sqliteTable("model_catalogs", {
   checkedAt: integer("checked_at"),
   lastModified: integer("last_modified"),
   etag: text("etag"),
+  source: text("source"),
 });
 
 export const sessionSearchState = sqliteTable("session_search_state", {

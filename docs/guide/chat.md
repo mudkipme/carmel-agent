@@ -27,7 +27,7 @@ Each session starts with the agent's default model and thinking level. You can c
 The composer accepts files through the attachment button, drag and drop, or paste.
 
 - **Images** go to the model directly as image input, when the model supports images.
-- **Other files** are uploaded unchanged into the agent's workspace under `uploads/<unique-id>/<filename>` and inserted into your message as an `@path` reference. The agent reads them with its file tools. This needs the agent's read and write permissions and works with text-only models.
+- **Other files** are uploaded unchanged into the agent's workspace under `uploads/<unique-id>/<filename>` and inserted into your message as a workspace path. The agent reads them with its file tools. This needs the agent's read and write permissions and works with text-only models.
 
 Type `@`, or use **Mention a reference**, to point the agent at workspace files, folders, other conversations, or [collaborating agents](/guide/collaboration). Files and folders are inserted as paths; conversations appear as removable chips. The agent receives a recent excerpt from a referenced conversation, not a full copy.
 

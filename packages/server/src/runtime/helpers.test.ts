@@ -15,6 +15,7 @@ import {
   openTestHarness,
   TEST_CONTEXT,
 } from "../effectors/testing/pi-harness.ts";
+import { HarnessAbortGate } from "./agent-runtime.ts";
 import { createHelperExtension, Helpers, helperTasks, readHelpers, stopHelper } from "./helpers.ts";
 import { hasPendingPiSessionWork } from "../services/pi-session-storage.ts";
 import type { ConversationId, TaskId, ToolRegistration } from "@earendil-works/pi-durable";
@@ -162,7 +163,10 @@ test("stopping a task cancels its native background subtasks", async () => {
   const pi = await openTestHarness(fixture.sessionId, options);
   try {
     await pi.prompt("Start research");
-    await issueRunAddons("task", "attempt").onRunSettling!(pi.session, true);
+    const gate = new HarnessAbortGate(true);
+    gate.attach(pi.session.conversation);
+    gate.request();
+    await gate.stop(pi.session.conversation);
     assert.equal((await readHelpers(pi.session))[0]?.status, "stopped");
     assert.equal(await hasPendingPiSessionWork(fixture.sessionId, true), false);
   } finally {

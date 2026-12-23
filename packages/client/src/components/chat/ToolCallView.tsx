@@ -327,14 +327,17 @@ function NestedCalls({
             : stopped
               ? "cancelled"
               : "running";
+        const path = (saved ? call.subject : call.arguments)?.path;
+        const label = toolPresentation(call.name, {}).label;
         const duration = saved ? call.durationMs : call.summary?.durationMs;
         return (
           <div
             key={saved ? call.id : call.callId}
             className="flex min-w-0 items-center justify-between gap-2 text-sm"
           >
-            <span className="truncate" title={call.name}>
-              {toolPresentation(call.name, {}).label}
+            <span className="truncate" title={typeof path === "string" ? path : call.name}>
+              {label}
+              {typeof path === "string" && <code className="ml-2 text-xs">{path}</code>}
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {duration !== undefined ? (

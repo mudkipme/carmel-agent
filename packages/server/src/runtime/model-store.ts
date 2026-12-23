@@ -14,6 +14,7 @@ type StoredCatalogRow = {
   checkedAt: number | null;
   lastModified: number | null;
   etag: string | null;
+  source: string | null;
 };
 
 function readCatalogRow(
@@ -22,7 +23,7 @@ function readCatalogRow(
 ): { ok: true; entry?: ModelsStoreEntry } | { ok: false } {
   const row = database
     .prepare(
-      "SELECT models, checked_at AS checkedAt, last_modified AS lastModified, etag FROM model_catalogs WHERE provider_id = ?",
+      "SELECT models, checked_at AS checkedAt, last_modified AS lastModified, etag, source FROM model_catalogs WHERE provider_id = ?",
     )
     .get(providerId) as StoredCatalogRow | undefined;
   if (!row) return { ok: true };
@@ -36,6 +37,7 @@ function readCatalogRow(
         checkedAt: row.checkedAt ?? undefined,
         lastModified: row.lastModified ?? undefined,
         etag: row.etag ?? undefined,
+        source: row.source ?? undefined,
       },
     };
   } catch {
@@ -58,8 +60,8 @@ export class SqliteModelsStore implements ModelsStore {
   async write(providerId: string, entry: ModelsStoreEntry): Promise<void> {
     this.database
       .prepare(
-        `INSERT INTO model_catalogs (provider_id, models, checked_at, last_modified, etag) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(provider_id) DO UPDATE SET models = excluded.models, checked_at = excluded.checked_at, last_modified = excluded.last_modified, etag = excluded.etag`,
+        `INSERT INTO model_catalogs (provider_id, models, checked_at, last_modified, etag, source) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(provider_id) DO UPDATE SET models = excluded.models, checked_at = excluded.checked_at, last_modified = excluded.last_modified, etag = excluded.etag, source = excluded.source`,
       )
       .run(
         providerId,
@@ -67,6 +69,7 @@ export class SqliteModelsStore implements ModelsStore {
         entry.checkedAt ?? null,
         entry.lastModified ?? null,
         entry.etag ?? null,
+        entry.source ?? null,
       );
     catalogCache.delete(providerId);
   }
@@ -85,6 +88,8 @@ export function getCachedCatalogModel(
   modelId: string,
   database: BetterSqlite3.Database = sqlite,
 ): Model<Api> | undefined {
+  // Only Pi can restore a Radius catalog for the current gateway.
+  if (providerId === "radius") return undefined;
   let cached = catalogCache.get(providerId);
   if (!cached) {
     cached = new Map();

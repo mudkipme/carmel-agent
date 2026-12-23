@@ -131,7 +131,12 @@ function promptOAuthFlow(flow: OAuthFlow, prompt: AuthPrompt) {
   flow.status = "input";
   flow.prompt =
     prompt.type === "select"
-      ? { kind: "select", message: prompt.message, options: [...prompt.options] }
+      ? {
+          kind: "select",
+          message: prompt.message,
+          options: [...prompt.options],
+          default: prompt.default,
+        }
       : {
           kind: prompt.type === "manual_code" ? "manual_code" : "prompt",
           message: prompt.message,

@@ -23,6 +23,7 @@ test("SQLite model catalogs survive store recreation", async () => {
   const store = new SqliteModelsStore(sqlite);
   await store.write("test-provider", {
     models: [cachedModel],
+    source: "https://catalog.test",
     checkedAt: 123,
     lastModified: 456,
     etag: '"catalog-v1"',
@@ -31,6 +32,7 @@ test("SQLite model catalogs survive store recreation", async () => {
   const restored = await new SqliteModelsStore(sqlite).read("test-provider");
   assert.deepEqual(restored, {
     models: [cachedModel],
+    source: "https://catalog.test",
     checkedAt: 123,
     lastModified: 456,
     etag: '"catalog-v1"',

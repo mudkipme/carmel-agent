@@ -101,6 +101,31 @@ test("credential redaction preserves bash retained output and nested structured 
   }
 });
 
+test("resuming a parked turn reports a missing model even without an assistant message", async () => {
+  const fixture = createSession();
+  const provider = fauxHarnessModels();
+  provider.faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall("ask_user_question", { question: "Which branch?", allowFreeText: true }),
+      { stopReason: "toolUse" },
+    ),
+  ]);
+  const options = { ...provider, tools: tools(fixture) };
+  const first = await openTestHarness(fixture.sessionId, options);
+  await first.prompt("Choose a branch");
+  await first.close();
+  const request = readUserRequests(fixture.sessionId)[0]!;
+  answerQuestion(fixture.userId, fixture.sessionId, request.id, { text: "main" });
+  provider.models.deleteProvider(provider.model.provider);
+  const resumed = await openTestHarness(fixture.sessionId, options);
+  try {
+    await signalReply(resumed, fixture.sessionId);
+    await assert.rejects(resumed.harness.resume(resumed.context), /no_model.*is not available/);
+  } finally {
+    await resumed.close();
+  }
+});
+
 test("a question parks its call; the answer wakes it once across reopen and duplicate delivery", async () => {
   const fixture = createSession();
   const provider = fauxHarnessModels();

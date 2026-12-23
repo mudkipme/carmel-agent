@@ -15,11 +15,11 @@ test("document uploads preserve bytes and put only a workspace path in the promp
       return { path };
     });
     const prompt = insertInlineReference("Summarize", { start: 9, end: 9 }, reference).text;
-    assert.equal(prompt, `Summarize @${reference.path} `);
+    assert.equal(prompt, `Summarize ${reference.path} `);
   }
 });
 
-test("same-named uploads have distinct paths and spaced names use the existing mention convention", async () => {
+test("same-named uploads have distinct paths and spaced names are quoted", async () => {
   const file = new File(["contents are not in the prompt"], "report notes.md");
   const upload = async (path: string) => ({ path });
   const first = await uploadChatFile(file, upload);
@@ -27,7 +27,7 @@ test("same-named uploads have distinct paths and spaced names use the existing m
   assert.notEqual(first.path, second.path);
   assert.equal(
     insertInlineReference("", { start: 0, end: 0 }, first).text,
-    `@${JSON.stringify(first.path)} `,
+    `${JSON.stringify(first.path)} `,
   );
 });
 

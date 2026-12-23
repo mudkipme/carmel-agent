@@ -22,7 +22,7 @@ import { db, initialize } from "../db/index.ts";
 import { agents } from "../db/schema.ts";
 import { createEnvironment, createSession, createUser, makeEnvironment } from "../test-support.ts";
 import { startMcpTestServer } from "../test-mcp-server.ts";
-import { openTestHarness } from "../effectors/testing/pi-harness.ts";
+import { fauxHarnessModels, openTestHarness } from "../effectors/testing/pi-harness.ts";
 import { RunGuard, RunGuardError } from "../effectors/run-guard.ts";
 import { AgentMcpTools } from "./mcp-tools.ts";
 import { createCarmelCodemode, type CodemodeHooks } from "./codemode-tool.ts";
@@ -220,6 +220,12 @@ test("codemode uses permitted native workspace tools and keeps their path bounda
       calls(result).map((call) => call.name),
       ["write", "edit", "read"],
     );
+    assert.deepEqual(
+      calls(result)
+        .slice(0, 2)
+        .map((call) => call.subject),
+      [{ path: "report.txt" }, { path: "report.txt" }],
+    );
     assert.match(JSON.stringify(result.content), /after/);
     assert.match(JSON.stringify(result.content), /false/);
     const denied = await execute(tools, 'await tools.read({path:"../outside.txt"});', {
@@ -337,6 +343,41 @@ test("nested tools retain argument preparation and sequential scheduling with na
   );
   assert.equal(ended.isError, false);
   assert.match(JSON.stringify(ended.content), /Script completed/);
+});
+
+test("Durable redirects direct calls of script-only tools to Codemode", async () => {
+  const { sessionId } = createSession();
+  const { faux, ...models } = fauxHarnessModels();
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("lookup", {}), { stopReason: "toolUse" }),
+    fauxAssistantMessage("Handled"),
+  ]);
+  const extension = createCarmelCodemode();
+  const pi = await openTestHarness(sessionId, {
+    ...models,
+    extensions: [extension],
+    tools: [
+      ...extension.tools!,
+      {
+        name: "lookup",
+        description: "Script-only lookup",
+        parameters: { type: "object", properties: {} },
+        callers: ["tools"],
+        async execute() {
+          throw new Error("Direct call should be rejected");
+        },
+      },
+    ],
+  });
+  try {
+    await pi.prompt("Look it up");
+    const result = (await pi.branch()).find(
+      (entry) => entry.type === "message" && entry.message.role === "toolResult",
+    );
+    assert.match(JSON.stringify(result), /await tools.lookup/);
+  } finally {
+    await pi.close();
+  }
 });
 
 test("script failures keep their error flag and call details in the durable harness transcript", async () => {

@@ -105,34 +105,35 @@ async function refreshProviderModelCatalog(
   const runtime = await createCarmelModelRuntime(
     createProviderConfigCredentialStore(providerConfig, providerConfig.provider),
     {
-      allowModelNetwork: false,
+      refreshOnCreate: false,
       catalogBaseUrl: options.catalogBaseUrl,
       modelsStore: options.modelsStore,
       personalizedCatalogScope: providerConfig.baseUrl ?? undefined,
     },
   );
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
-  const refresh = await runtime
-    .refresh({
+  try {
+    const refresh = await runtime.refresh({
+      providers: [providerConfig.provider],
       allowNetwork: options.allowNetwork ?? true,
       force: options.force,
-      signal: controller.signal,
-    })
-    .finally(() => clearTimeout(timeout));
-  return {
-    models: runtime
-      .getModels(providerConfig.provider)
-      .map(({ id, name, api, contextWindow, maxTokens, reasoning, input, thinkingLevelMap }) => ({
-        id,
-        name,
-        api,
-        contextWindow,
-        maxTokens,
-        reasoning,
-        input,
-        thinkingLevelMap,
-      })),
-    refresh,
-  };
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+    });
+    return {
+      models: runtime
+        .getModels(providerConfig.provider)
+        .map(({ id, name, api, contextWindow, maxTokens, reasoning, input, thinkingLevelMap }) => ({
+          id,
+          name,
+          api,
+          contextWindow,
+          maxTokens,
+          reasoning,
+          input,
+          thinkingLevelMap,
+        })),
+      refresh,
+    };
+  } finally {
+    await runtime.dispose();
+  }
 }

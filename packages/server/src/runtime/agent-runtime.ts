@@ -1,6 +1,7 @@
 import {
   CompactionEntry,
   InboxDoc,
+  type ConversationAbortResult,
   type SubmissionId,
   type TaskId,
   type LiveState,
@@ -100,7 +101,7 @@ export type SessionRunAddons = {
   tools: ToolRegistration[];
   instructions: string;
   onQueueUpdate?: (entryIds: string[]) => void;
-  onRunSettling?: (session: PiSession, aborted: boolean) => Promise<void>;
+  onRunSettling?: (session: PiSession, abort?: ConversationAbortResult) => Promise<void>;
 };
 
 export type AgentRunInput = {
@@ -305,7 +306,7 @@ export async function reorderQueuedAgentInput(
 function createAgentRun(input: AgentRunInput): AgentRun {
   if (input.promptInput && blockingUserRequest(input.session.id))
     throw new Error("Respond to the pending request before sending another message.");
-  const abort = new HarnessAbortGate();
+  const abort = new HarnessAbortGate(Boolean(input.session.issueId));
   const run = createActiveAgentRun({
     runId:
       globalThis.crypto?.randomUUID?.() ??
@@ -483,7 +484,7 @@ async function startAgentRun(context: AgentRun) {
       if (guard.poll()) abort.request("guard");
     }, RUN_GUARD_POLL_MS);
 
-    if (abort.requested) return void (await conversation.abort(runContext));
+    if (abort.requested) return void (await abort.stop(conversation));
     await conversation.configure(
       { model: { provider: model.provider, modelId: model.id }, thinkingLevel, tools },
       runContext,
@@ -491,7 +492,7 @@ async function startAgentRun(context: AgentRun) {
     if (isHome) await configureHomeCompaction(piSession, model.contextWindow, runContext);
     if (abort.requested) {
       await retry.restore(piSession, () => harness!.attach());
-      return void (await conversation.abort(runContext));
+      return void (await abort.stop(conversation));
     }
 
     const userReply = !promptInput ? pendingUserReply(session.id) : undefined;
@@ -564,10 +565,14 @@ async function startAgentRun(context: AgentRun) {
   } finally {
     if (guardTimer) clearInterval(guardTimer);
     runningSessions.delete(session.id);
-    if (piSession && context.sessionAddons?.onRunSettling)
-      await context.sessionAddons
-        .onRunSettling(piSession, abort.requested)
-        .catch((e) => console.warn("Unable to settle issue updates:", errorMessage(e)));
+    if (piSession && context.sessionAddons?.onRunSettling) {
+      try {
+        const result = abort.requested ? await abort.stop(piSession.conversation) : undefined;
+        await context.sessionAddons.onRunSettling(piSession, result);
+      } catch (error) {
+        console.warn("Unable to settle issue updates:", errorMessage(error));
+      }
+    }
     await finalizeRun(context, { piSession, harness, execution, unsubscribe, isHome });
   }
 }
@@ -668,6 +673,13 @@ export class HarnessAbortGate {
   #requested = false;
   #reason?: RunAbortReason;
   #lane?: Pick<Conversation, "abort">;
+  #stopping?: Promise<ConversationAbortResult>;
+
+  constructor(private readonly background = false) {}
+
+  stop(lane: Pick<Conversation, "abort">) {
+    return (this.#stopping ??= lane.abort(runContext, { background: this.background }));
+  }
 
   get requested() {
     return this.#requested;
@@ -689,9 +701,10 @@ export class HarnessAbortGate {
     this.#requested = true;
     this.#reason ??= reason;
     this.#controller.abort();
-    void this.#lane
-      ?.abort(runContext)
-      .catch((e) => console.warn("Conversation abort failed:", errorMessage(e)));
+    if (this.#lane)
+      void this.stop(this.#lane).catch((e) =>
+        console.warn("Conversation abort failed:", errorMessage(e)),
+      );
   }
 }
 

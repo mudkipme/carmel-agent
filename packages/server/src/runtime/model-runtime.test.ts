@@ -8,12 +8,45 @@ import {
   type ImageModel,
 } from "@earendil-works/pi-ai";
 import { initialize } from "../db/index.ts";
+import { modelCatalogStore } from "./model-store.ts";
 import { bindResolvedModel, createCarmelModelRuntime } from "./model-runtime.ts";
 import { resolveServerModelRef } from "./model.ts";
 
 initialize();
 
 const OPENAI_MODEL_ID = "gpt-4o-mini";
+
+test("only Pi restores a Radius catalog matching its gateway", async () => {
+  const provider = "radius";
+  const ref = {
+    id: "radius-test",
+    ownerUserId: "test",
+    shared: false,
+    provider,
+    modelId: "gateway-model",
+    label: "Gateway",
+    api: "pi-messages",
+  } as const;
+  const model = resolveServerModelRef({ ...ref, baseUrl: "https://radius.pi.dev" });
+  try {
+    for (const source of ["https://radius.pi.dev", "https://other.test", undefined]) {
+      await modelCatalogStore.write(provider, { models: [model], source });
+      const runtime = await createCarmelModelRuntime();
+      try {
+        const restored = runtime.getModel(provider, model.id);
+        assert.equal(restored?.baseUrl, source === model.baseUrl ? model.baseUrl : undefined);
+        assert.equal(
+          resolveServerModelRef(ref, undefined, runtime).baseUrl,
+          restored?.baseUrl ?? "",
+        );
+      } finally {
+        await runtime.dispose();
+      }
+    }
+  } finally {
+    await modelCatalogStore.delete(provider);
+  }
+});
 
 test("OpenRouter personalized catalogs stay isolated by key and endpoint, including offline and after rotation", async (t) => {
   const store = new InMemoryModelsStore();

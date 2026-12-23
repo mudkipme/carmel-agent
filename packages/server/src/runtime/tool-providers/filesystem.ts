@@ -35,6 +35,8 @@ function authorizedSearchTool(tool: AgentTool<any>, env: AgentExecutionEnv) {
       const args = params as { path?: string };
       const path = env.resolveAuthorizedPath(args.path || ".", "read");
       try {
+        // Pi's host-side find has no guarded lookup for alternate spellings.
+        if (tool.name === "find") getOrThrow(await env.fileInfo(path, ctx));
         return await tool.execute(toolCallId, { ...args, path }, signal, onUpdate);
       } catch (error) {
         throw env.toAgentError(error);
@@ -47,9 +49,12 @@ export function createFilesystemTools(
   permissions: { readonly read: boolean; readonly write: boolean; readonly edit: boolean },
   env: AgentExecutionEnv,
 ): ToolRegistration[] {
-  const followedIsDir = async (path: string) =>
-    getOrThrow(await env.fileInfo(getOrThrow(await env.canonicalPath(path, ctx)), ctx)).kind ===
-    "directory";
+  const followedIsDir = async (path: string) => {
+    const canonical = await env.canonicalPath(path, ctx);
+    if (!canonical.ok && canonical.error.code === "not_found")
+      throw Object.assign(new Error(canonical.error.message), { code: "ENOENT" });
+    return getOrThrow(await env.fileInfo(getOrThrow(canonical), ctx)).kind === "directory";
+  };
   const tools: ToolRegistration[] = [];
   if (permissions.read) {
     tools.push(

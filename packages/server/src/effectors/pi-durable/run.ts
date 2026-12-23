@@ -8,6 +8,9 @@ import type { ImageContent, Models } from "@earendil-works/pi-ai";
 import {
   AgentDoc,
   defineExtension,
+  GenerationTask,
+  hook,
+  type RunEnd,
   section,
   ConversationTranscript,
   type AgentChange,
@@ -41,6 +44,7 @@ export type RunChange =
 export class PiRun {
   private stream!: WatchHandle<ConversationView>;
   private lastEntryId = 0;
+  private lastEnd?: RunEnd;
   private readonly listeners = new Set<(event: RunChange) => void | Promise<void>>();
   private constructor(
     readonly session: PiSession,
@@ -48,12 +52,20 @@ export class PiRun {
   ) {}
 
   static async open(session: PiSession, options: PiRunOptions, context: Context) {
+    const run = new PiRun(session, context);
     session.models = options.models;
     session.env = options.env;
     const extensions = [
       ...(options.extensions ?? []),
       defineExtension({
         name: "carmel",
+        hooks: [
+          hook(GenerationTask, {
+            onRunEnd(end, api) {
+              if (api.conversationId === session.conversation.id) run.lastEnd = end;
+            },
+          }),
+        ],
         tools: options.tools ?? [],
         sections: Object.entries(options.sections ?? {}).map(([k, v]) =>
           section(k, () => v, { tag: false }),
@@ -64,7 +76,6 @@ export class PiRun {
     session.settings = { ...options.settings, extensions };
     if (!(await session.native.snapshot(AgentDoc, session.conversation.id, context))?.model)
       await session.conversation.configure(options.agent, context);
-    const run = new PiRun(session, context);
     await run.attach();
     return run;
   }
@@ -113,7 +124,8 @@ export class PiRun {
     for (const listener of this.listeners) await listener(change);
   }
 
-  private nextRunEnd() {
+  private nextIdleView() {
+    this.lastEnd = undefined;
     let off = () => {};
     const done = new Promise<void>((resolve) => {
       off = this.observe((e) => {
@@ -166,9 +178,11 @@ export class PiRun {
 
   async resume(context: Context) {
     if (!(await this.hasPending(context))) return;
-    const delivered = this.nextRunEnd();
-    if (await this.unlessParked((ctx) => this.session.conversation.waitForIdle(ctx), context))
+    const delivered = this.nextIdleView();
+    if (await this.unlessParked((ctx) => this.session.conversation.waitForIdle(ctx), context)) {
       await delivered;
+      this.checkRunEnd();
+    }
   }
 
   async prompt(
@@ -226,7 +240,7 @@ export class PiRun {
               data: delivery.source,
             }
           : undefined;
-    const delivered = this.nextRunEnd();
+    const delivered = this.nextIdleView();
     const submission = await this.session.conversation.submit(
       {
         type: "input",
@@ -251,14 +265,14 @@ export class PiRun {
     const answer = await this.unlessParked((ctx) => submission.wait(ctx), context);
     if (!answer) return;
     if (!admitted || admitted.status === "queued" || admitted.status === "placed") await delivered;
-    const settled = answer.value;
-    if (
-      settled.status === "unanswered" &&
-      settled.reason !== "aborted" &&
-      settled.reason !== "model_error"
-    )
+    this.checkRunEnd(answer.value.status === "unanswered" ? answer.value : undefined);
+  }
+
+  private checkRunEnd(submission?: { reason: string; detail?: unknown }) {
+    const failure = this.lastEnd?.kind === "unanswered" ? this.lastEnd : submission;
+    if (failure && failure.reason !== "aborted" && failure.reason !== "model_error")
       throw new Error(
-        `Pi Durable could not answer the input: ${settled.reason}${settled.detail ? ` (${JSON.stringify(settled.detail)})` : ""}`,
+        `Pi Durable could not answer the input: ${failure.reason}${failure.detail ? ` (${JSON.stringify(failure.detail)})` : ""}`,
       );
   }
 

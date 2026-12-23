@@ -23,6 +23,7 @@ export function createCarmelCodemode(hooks: CodemodeHooks = {}): Extension {
   return {
     ...extension,
     hooks: [
+      ...(extension.hooks ?? []),
       hook(ToolTask, {
         beforeTool(call) {
           if (call.parent) {
@@ -70,13 +71,16 @@ export function createCarmelCodemode(hooks: CodemodeHooks = {}): Extension {
                 (await api.snapshot(NestedCallDoc, api.taskId, options.key, callContext));
               if (!existing && ++calls > limits.maxCalls)
                 throw new Error("Codemode nested tool call limit reached.");
-              return api.executeTool(name, args, callContext, options as never);
+              return api.executeTool(name, args, callContext, { ...options, wait: false });
             });
-            pending.add(call);
-            if (sequential) barrier = call.catch(() => {});
-            const done = () => pending.delete(call);
-            void call.then(done, done);
-            return call;
+            const result = call.then((nested) => nested.result(callContext));
+            pending.add(result);
+            if (sequential) barrier = result.catch(() => {});
+            const done = () => pending.delete(result);
+            void result.then(done, done);
+            return options?.wait === false
+              ? call.then(({ taskId }) => ({ taskId, result: () => result }))
+              : result;
           }) as ToolExecutionApi["executeTool"];
 
           let workerExited = Promise.resolve();

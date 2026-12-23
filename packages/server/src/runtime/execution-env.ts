@@ -216,8 +216,7 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
       throw permDenied("Read", path);
     if (mode === "write" && !this.agent.permissions.write && !this.agent.permissions.edit)
       throw permDenied("Write", path);
-    const clean = path.startsWith("@") ? path.slice(1) : path;
-    const normalized = isAbsolute(clean) ? resolve(clean) : undefined;
+    const normalized = isAbsolute(path) ? resolve(path) : undefined;
     const hostRoot =
       normalized && this.reverseMappings.find((m) => isInsideRoot(m.containerPath, normalized));
     const containerRoot =
@@ -225,7 +224,7 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
     const isHost =
       hostRoot &&
       (!containerRoot || hostRoot.containerPath.length > containerRoot.containerPath.length);
-    const remapped = isHost ? normalized! : remapContainerPath(clean, this.mappings);
+    const remapped = isHost ? normalized! : remapContainerPath(path, this.mappings);
     const abs = isAbsolute(remapped) ? resolve(remapped) : resolve(this.hostCwd, remapped || ".");
     const roots = workspaceOnly
       ? [this.hostCwd]

@@ -159,18 +159,24 @@ test("restoring an abandoned retry returns the session to the original leaf", as
 test("abort requested before the harness exists still aborts it once attached", async () => {
   const gate = new HarnessAbortGate();
   let aborts = 0;
-  const harness = { abort: async () => void aborts++ };
+  const harness = {
+    abort: async () => {
+      aborts++;
+      return { withdrawn: [] };
+    },
+  };
 
   // Abort landing first must not throw, and must stay latched for the run body.
   gate.request();
   assert.equal(gate.requested, true);
   assert.equal(aborts, 0);
 
-  gate.attach(harness as never);
+  gate.attach(harness);
   // The run body is what acts on the latched flag; attaching alone does not.
   assert.equal(aborts, 0);
 
   gate.request();
+  await gate.stop(harness);
   assert.equal(aborts, 1);
   gate.release();
   gate.request();

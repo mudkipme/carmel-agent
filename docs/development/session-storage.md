@@ -2,7 +2,7 @@
 
 How Carmel Agent stores conversations and recovers runs with Pi Durable. This page is for contributors; for backups, see [Backups and upgrades](/self-hosting/backups-and-upgrades).
 
-Carmel Agent uses Pi 1.10.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
+Carmel Agent uses Pi 1.11.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
 
 [Questions and session credentials](/guide/questions-and-credentials) use native run termination and idempotent submissions, with request lifecycle and encrypted credential storage owned by Carmel Agent.
 
@@ -18,7 +18,7 @@ Forks and edits use append-only conversation branches. A non-truncating edit cre
 
 ## Message references
 
-The chat composer accepts files through the attachment picker, drag and drop, or paste. Images use native image input. Other files are uploaded unchanged to `uploads/<unique-id>/<filename>` inside the agent's workspace, then inserted into the draft as `@path` references. Each upload gets its own directory so repeated filenames cannot overwrite workspace files. Uploading workspace files requires the agent's read and write permissions and also works with text-only models. A message can include up to ten attachments and references; each uploaded file is limited to 20 MiB. Removing a mention removes its reference but keeps the uploaded file in the workspace, where it can be managed through the file browser.
+The chat composer accepts files through the attachment picker, drag and drop, or paste. Images use native image input. Other files are uploaded unchanged to `uploads/<unique-id>/<filename>` inside the agent's workspace, then inserted into the draft as workspace paths. Each upload gets its own directory so repeated filenames cannot overwrite workspace files. Uploading workspace files requires the agent's read and write permissions and also works with text-only models. A message can include up to ten attachments and references; each uploaded file is limited to 20 MiB. Removing a mention removes its reference but keeps the uploaded file in the workspace, where it can be managed through the file browser.
 
 The prompt includes file paths, and the model uses filesystem tools to read their contents. Carmel Agent does not automatically extract or inline uploaded documents. Plain text, Markdown, and CSV are readable through the native read tool; PDF and Office files require an appropriate tool or converter. Saved references preserve paths rather than snapshots of file contents, so later reads see the file's current contents.
 
@@ -50,7 +50,7 @@ Tools default to `replay: "unsafe"`. Pi records intent before executing them; af
 - Native threshold, background, and overflow compaction. Small model windows get scaled reserve/tail settings: Durable's `enabled` flag controls overflow recovery too, so the old threshold-only disable workaround is removed.
 - Pi's `azure` provider identifier.
 
-Pi 1.10.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
+Pi 1.11.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
 
 Workspace authorization, container execution, credential selection, nested-call admission limits, and issue review/cron policy remain Carmel Agent responsibilities. Pi's host filesystem resource loaders bypass the guarded environment, so Carmel Agent retains guarded discovery. Prompt argument helpers are still not public exports (`parseCommandArgs` and `substituteArgs` live only in the package's internal `dist/core/prompt-templates` module), so their positional/default/slice semantics remain in the adapter, including the 1.3.0 rule that `""` and `''` are real arguments and the 1.5.1 quoting fixes. Native Durable task primitives could underpin future application workflows, but do not replace cron scheduling or issue review policy by themselves.
 
@@ -110,7 +110,19 @@ Carmel Agent does not inject a clock into system instructions or user messages, 
 
 Named sections reduce redundant storage writes. They preserve the request prefix when the selected model supports mid-conversation system changes; otherwise Pi collapses section updates into the leading system prompt. Keeping a changing clock out of the prompt protects conversation-history caching in both cases. MCP tools are sorted by name within each configured server, keeping native declarations and Codemode's embedded catalog stable when a reconnect returns the same tools in another order.
 
-Pi Durable is experimental. Versions are pinned to 1.10.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.10.0/packages/durable).
+Pi Durable is experimental. Versions are pinned to 1.11.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.11.0/packages/durable).
+
+## Pi 1.11.0
+
+- File and folder completion inserts the workspace path without a mention prefix. Agent mentions keep their `@`, and older drafts still recognize prefixed file references. The guarded environment preserves literal leading `@` characters and Unicode spaces. Pi handles alternate spellings for reads and edits. Host-side `find` requires the exact authorized directory because its default search would otherwise try alternate paths outside the guard.
+- Codemode keeps Pi’s hook for directing mistaken direct calls to script-only tools. A nested call now returns a handle before it finishes. Carmel Agent passes that handle to Pi for parking and waits for its result before starting the next sequential operation. Saved writes and edits display the path from Pi’s `subject`, even if the arguments were truncated.
+- Stopping a task uses one native abort including background subtasks. Its `withdrawn` list identifies the queued updates that never reached the agent. Ordinary chat stops keep background work running.
+- Native `onRunEnd` supplies failure details for resumed turns that end without an assistant message. The conversation watch still delivers the committed transcript before the HTTP run finishes.
+- Provider catalog requests refresh only the selected provider and dispose their temporary model runtime after use. Background subtasks and compactions can keep using their session’s runtime.
+- Metadata migration `0020` adds a nullable `model_catalogs.source` column. Pi checks the stored Radius gateway before reusing the catalog. Older Radius entries refresh on the next network lookup. The Durable session files need no manual migration.
+- When a provider suggests a default OAuth sign-in method, the settings page preselects it and lets the user change it before continuing.
+
+See the [Pi 1.11.0 release](https://pi.dev/changelog/releases/1.11.0) and [Durable changelog](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/CHANGELOG.md).
 
 ## Pi 1.10.0
 

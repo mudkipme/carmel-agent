@@ -141,6 +141,18 @@ test("server filesystem tools accept runner paths across workspace, tmp, home, a
   try {
     assert.equal(env.cwd, "/project");
     assert.equal(env.hostCwd, workingDir);
+    const path = "@types/会議　メモ.md";
+    assert.equal(env.resolveBrowserPath(path), join(workingDir, path));
+    await call("write", { path, content: "original" });
+    assert.equal(readFileSync(join(workingDir, path), "utf8"), "original");
+    writeFileSync(join(workingDir, "@types/会議 メモ.md"), "different");
+    await call("edit", { path, edits: [{ oldText: "original", newText: "edited" }] });
+    assert.equal(readToolText(await call("read", { path })), "edited");
+    assert.equal(readFileSync(join(workingDir, "@types/会議 メモ.md"), "utf8"), "different");
+    assert.match(
+      readToolText(await call("grep", { path: "@types/会議 メモ.md", pattern: "different" })),
+      /different/,
+    );
     for (const [root, storage] of [
       ["/project", workingDir],
       ["/tmp", env.tmpDir],
@@ -574,9 +586,20 @@ test("Pi find rejects an explicit symlink outside AgentExecutionEnv roots", asyn
   const { tools, env } = createServerExecution(
     makeAgent({ workingDir, permissions: { ...allPermissions(false), read: true } }),
   );
+  symlinkSync(outsideDir, join(workingDir, "other folder"));
   const findTool = tools.find((tool) => tool.name === "find");
 
   assert.ok(findTool);
+  await assert.rejects(
+    executeTool(
+      findTool,
+      "alternate",
+      { pattern: "*.txt", path: "other　folder" },
+      new AbortController().signal,
+      env,
+    ),
+    /other　folder/,
+  );
   await assert.rejects(
     () =>
       executeTool(

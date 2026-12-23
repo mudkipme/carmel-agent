@@ -454,19 +454,17 @@ export function issueRunAddons(
         if (note.entryId && !entryIds.includes(note.entryId))
           patchNote(note.id, { delivery: "delivered" });
     },
-    async onRunSettling(session, aborted) {
-      if (aborted) await session.conversation.abort(BACKGROUND_CONTEXT, { background: true });
-      const inbox = await session.native.snapshot(
-        InboxDoc,
-        session.conversation.id,
-        BACKGROUND_CONTEXT,
-      );
-      const pending = new Set((inbox?.items ?? []).map((item) => `submission:${item.id}`));
+    async onRunSettling(session, abort) {
+      const items = abort
+        ? abort.withdrawn.filter((item) => item.conversationId === session.conversation.id)
+        : ((await session.native.snapshot(InboxDoc, session.conversation.id, BACKGROUND_CONTEXT))
+            ?.items ?? []);
+      const pending = new Set(items.map((item) => `submission:${item.id}`));
       for (const note of queuedNotes(issueId)) {
         if (!note.entryId) continue;
-        const undelivered = aborted || pending.has(note.entryId);
+        const undelivered = pending.has(note.entryId);
         patchNote(note.id, { delivery: undelivered ? "not_delivered" : "delivered" });
-        if (undelivered && note.entryId.startsWith("submission:"))
+        if (!abort && undelivered && note.entryId.startsWith("submission:"))
           await session.native.abortSubmission(
             Number(note.entryId.slice(11)) as SubmissionId,
             BACKGROUND_CONTEXT,

@@ -75,6 +75,7 @@ export type OAuthLoginFlowState = ApiSchemas["OAuthFlow"] & {
     placeholder?: string;
     allowEmpty?: boolean;
     options?: Array<{ id: string; label: string }>;
+    default?: string;
   };
   progress?: string;
   error?: string;
