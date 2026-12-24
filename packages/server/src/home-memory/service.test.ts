@@ -1663,11 +1663,12 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
   });
 
   // 3. Three fragmented automatic topic notes on the same scope -> coalesced
-  for (const line of [
+  const saffronFacts = [
     "Saffron uses port 8080.",
     "Saffron deploys to fly.io.",
     "Saffron uses pnpm.",
-  ]) {
+  ];
+  for (const line of saffronFacts) {
     saveHomeMemory(
       value.userId,
       value.agentId,
@@ -1755,7 +1756,10 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
   const saffronNotes = active.filter((note) => note.scope === "Saffron");
   assert.equal(saffronNotes.length, 2); // 1 coalesced note + 1 moved stale work log
   const coalescedNote = saffronNotes.find((note) => note.id !== staleLog.id)!;
-  assert.match(coalescedNote.content, /port 8080[\s\S]*fly\.io[\s\S]*pnpm/);
+  assert.deepEqual(
+    coalescedNote.content.split("\n").sort(),
+    saffronFacts.map((fact) => `- ${fact}`).sort(),
+  );
   setHomeMemorySettings(value.userId, value.agentId, { mode: "manual" });
 });
 

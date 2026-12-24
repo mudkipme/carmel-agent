@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSlashCommand, skillCommandName, slashCommandText } from "@carmel-agent/shared";
+import {
+  type MessageReference,
+  parseSlashCommand,
+  skillCommandName,
+  slashCommandText,
+} from "@carmel-agent/shared";
 import { eq } from "drizzle-orm";
 import { db, initialize } from "../db/index.ts";
-import { sessions } from "../db/schema.ts";
+import { agents, modelRefs, sessions } from "../db/schema.ts";
+import { ensureHome } from "../services/agent-homes.ts";
+import { byId } from "../services/db-helpers.ts";
 import {
   closePiSession,
   openPiSession,
@@ -12,6 +19,7 @@ import {
 import { attachTestHarness, fauxHarnessModels } from "../effectors/testing/pi-harness.ts";
 import { loadSession } from "../services/session-store.ts";
 import { createSession, userMessage } from "../test-support.ts";
+import { assembleRunConfig } from "./compose.ts";
 import {
   commitSessionAtRevision,
   HarnessAbortGate,
@@ -20,6 +28,39 @@ import {
 } from "./agent-runtime.ts";
 
 initialize();
+
+test("ordinary chats have no conversation lookup tools, even with a session reference", async () => {
+  const fixture = createSession();
+  const home = ensureHome(fixture.userId, fixture.agentId);
+  const chat = byId(sessions, fixture.sessionId)!;
+  const context = {
+    agent: byId(agents, fixture.agentId)!,
+    modelRef: byId(modelRefs, fixture.modelRefId)!,
+    model: fauxHarnessModels().model,
+    thinkingLevel: chat.thinkingLevel,
+    abortSignal: new AbortController().signal,
+  };
+  const historyTools = async (session: typeof chat, references?: MessageReference[]) => {
+    const config = await assembleRunConfig({
+      ...context,
+      session,
+      promptInput: { text: "Summarize", references },
+    });
+    return config.tools.map((tool) => tool.name).filter((name) => name.startsWith("session_"));
+  };
+  assert.deepEqual(await historyTools(chat), []);
+  const reference: MessageReference = {
+    kind: "session",
+    sessionId: home.sessionId,
+    agentId: chat.agentId,
+    label: "Home",
+  };
+  assert.deepEqual(await historyTools(chat, [reference]), []);
+  const expected = ["session_search", "session_read"];
+  assert.deepEqual(await historyTools(byId(sessions, home.sessionId)!), expected);
+  assert.deepEqual(await historyTools({ ...chat, issueId: "task" }), expected);
+  assert.deepEqual(await historyTools({ ...chat, taskId: "schedule" }), expected);
+});
 
 test("run finalization compare-and-swap cannot overwrite a newer session revision", () => {
   const fixture = createSession();

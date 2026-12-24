@@ -72,7 +72,9 @@ The link shows a copy of the conversation as it was when you shared it. Later me
 
 Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> to search titles and messages across your sessions. The sidebar also has a filter for the current agent's sessions.
 
-Agents can search your earlier conversations with them too, using `session_search` and `session_read`. These only see your own conversations with that agent.
+In an ordinary chat, the agent and its subtasks cannot search or open other conversations. To share context, select a conversation with `@`. The agent receives only a recent excerpt.
+
+[Home](/guide/home-and-memory), tasks, and scheduled runs can search and read your earlier conversations with the same agent. Agents receiving a collaboration request cannot use these tools.
 
 ## Importing chats
 

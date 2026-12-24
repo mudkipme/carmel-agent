@@ -531,7 +531,7 @@ async function configureHost(host: HeldHost) {
   try {
     await execution.prepare();
     const tools = execution
-      .resolveTools(createSessionSearchTools(row.userId, row.agentId))
+      .resolveTools(createSessionSearchTools(row))
       .filter((t) => helperReadTools.has(t.name));
     const carmel = defineExtension({
       name: "carmel",

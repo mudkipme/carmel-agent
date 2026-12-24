@@ -1,9 +1,15 @@
 import { z } from "zod";
+import type { sessions } from "../db/schema.ts";
 import type { ToolRegistration } from "../effectors/pi-durable/index.ts";
 import { readSessionExcerpt, searchSessions } from "../services/session-search.ts";
 import { defineJsonTool } from "./tools.ts";
 
-export function createSessionSearchTools(userId: string, agentId: string): ToolRegistration[] {
+export function createSessionSearchTools(
+  session: typeof sessions.$inferSelect,
+  isHome = false,
+): ToolRegistration[] {
+  const { userId, agentId, issueId, taskId } = session;
+  if (!isHome && !issueId && !taskId) return [];
   return [
     defineJsonTool({
       name: "session_search",

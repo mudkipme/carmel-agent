@@ -29,13 +29,15 @@ File tools are confined to the working folder, the environment's `/tmp` and `/ho
 
 ## Knowledge and history
 
-| Tool                 | Available when                           | Purpose                                                                            |
-| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
-| `knowledge_search`   | Knowledge is enabled, Read files         | Search registered documents. See [Knowledge](/guide/knowledge).                    |
-| `knowledge_read`     | Knowledge is enabled, Read files         | Read and cite a passage from a current source document.                            |
-| `session_search`     | Always (not for collaboration receivers) | Search your earlier conversations with this agent by keyword and time range.       |
-| `session_read`       | Always (not for collaboration receivers) | Read a page of text from one of your conversations with this agent.                |
-| `load_builtin_skill` | A built-in skill applies                 | Load a [built-in skill](/guide/skills-and-templates#built-in-skills)'s full guide. |
+| Tool                 | Available when                   | Purpose                                                                            |
+| -------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| `knowledge_search`   | Knowledge is enabled, Read files | Search registered documents. See [Knowledge](/guide/knowledge).                    |
+| `knowledge_read`     | Knowledge is enabled, Read files | Read and cite a passage from a current source document.                            |
+| `session_search`     | Home, tasks, and scheduled runs  | Search your earlier conversations with this agent by keyword and time range.       |
+| `session_read`       | Home, tasks, and scheduled runs  | Read a page of text from one of your conversations with this agent.                |
+| `load_builtin_skill` | A built-in skill applies         | Load a [built-in skill](/guide/skills-and-templates#built-in-skills)'s full guide. |
+
+Collaboration receivers cannot use `session_search` or `session_read`. In ordinary chats, use [`@` references](/guide/chat#attachments-and-references) to share excerpts.
 
 ## Asking you
 

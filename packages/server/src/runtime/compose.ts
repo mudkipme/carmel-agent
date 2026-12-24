@@ -115,7 +115,7 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
         })
       : []),
     ...(helperExtension?.tools ?? []),
-    ...(!collaboration ? createSessionSearchTools(session.userId, agent.id) : []),
+    ...(!collaboration ? createSessionSearchTools(session, Boolean(home)) : []),
     ...createCollaborationTools(owner, Boolean(collaboration)),
     ...(home
       ? [
