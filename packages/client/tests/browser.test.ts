@@ -363,7 +363,7 @@ test("Home and the Sessions page preserve separate drafts without starting a run
       return response;
     };
   })()`);
-  click("link", "Sessions");
+  click("link", "All sessions", false);
   browser("wait", 'input[aria-label="Search sessions"]');
   click("button", "Open session Make the deployment guide easier to follow");
   browser("wait", "--url", `**/sessions/${fixture.chatSessionId}`);
@@ -400,7 +400,7 @@ test("Home and the Sessions page preserve separate drafts without starting a run
     false,
   );
   browser("fill", 'textarea[aria-label="Message"]', "");
-  click("link", "Sessions");
+  click("link", "All sessions", false);
   browser("wait", 'input[aria-label="Search sessions"]');
   click("button", "Open session Make the deployment guide easier to follow");
   browser("wait", "--url", `**/sessions/${fixture.chatSessionId}`);
@@ -422,7 +422,7 @@ test("Sessions manages conversations with search and filters, and agent navigati
     );
     click("button", "Open session Make the deployment guide easier to follow");
     browser("wait", 'textarea[aria-label="Message"]');
-    click("button", "New session");
+    click(width >= 1024 ? "link" : "button", "New session");
     browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
     browser("wait", "--text", "New session with Browser test agent");
     evaluate(`(() => {
@@ -446,14 +446,14 @@ test("Sessions manages conversations with search and filters, and agent navigati
     );
     assert.equal(evaluate("window.sessionsPageSubmission.promptInput.text"), prompt);
     waitForValue('textarea[aria-label="Message"]', prompt);
-    click("button", "New session");
+    click(width >= 1024 ? "link" : "button", "New session");
     browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
     waitForValue('textarea[aria-label="Message"]', "");
     if (width < 1024) click("button", "Show sidebar");
     clickSelector(`nav[aria-label="Agents"] a[href="/agents/${fixture.secondAgentId}/home"]`);
     browser("wait", "--url", `**/agents/${fixture.secondAgentId}/home`);
     if (width < 1024) click("button", "Show sidebar");
-    click("link", "Sessions");
+    click("link", "All sessions", false);
     browser("wait", "--text", "No sessions yet");
     browser("reload");
     browser("wait", "--text", "No sessions yet");
@@ -979,7 +979,7 @@ test("new chat drafts retain text, references, and images across navigation and 
   browser("wait", 'button[aria-label="Remove draft.png"]');
   const text = value('textarea[aria-label="Message"]');
   click("link", "Schedules");
-  click("button", "New session");
+  click("link", "New session");
   browser("wait", "--url", `**/agents/${fixture.agentId}/sessions/new`);
   browser("wait", 'textarea[aria-label="Message"]');
   assert.equal(value('textarea[aria-label="Message"]'), text);
@@ -1042,7 +1042,7 @@ test("agent icons and colors preview, save, and survive reload on desktop and mo
     ),
     true,
   );
-  click("link", "Sessions");
+  click("link", "All sessions", false);
 });
 
 test("agent settings fields have accessible names and navigation protects unsaved edits", () => {
@@ -2301,6 +2301,12 @@ test("Knowledge settings persist and Knowledge has no memory editor", { timeout:
   browser("wait", "#knowledge-enabled");
   click("link", "Open knowledge");
   browser("wait", `nav[aria-label="Agent work"] a[href="${agentPath("knowledge")}"]`);
+  assert.deepEqual(
+    evaluate(
+      `Array.from(document.querySelectorAll('nav[aria-label="Agent work"] a[title]'), link => link.title)`,
+    ),
+    ["Home", "Tasks", "Schedules", "Knowledge"],
+  );
   open(`/agents/${fixture.secondAgentId}/knowledge`);
   browser("wait", "--text", "Knowledge is off");
   assert.doesNotMatch(snapshot(), /link "Knowledge"/);

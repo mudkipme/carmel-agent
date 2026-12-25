@@ -8,14 +8,9 @@ msgstr ""
 "Language: ja\n"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Expand agents"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Collapse agents"
-msgstr ""
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:176
+msgid "Enable Home"
+msgstr "ホームを有効にする"
 
 #. js-lingui-explicit-id
 #: src/App.tsx:167
@@ -49,7 +44,7 @@ msgid "Create a model before creating an agent."
 msgstr "エージェントを作成する前に、まずモデルを追加してください。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:539
+#: src/components/harness/shell/ShellChrome.tsx:471
 #: src/store/harness-store.ts:172
 msgid "New agent"
 msgstr "新しいエージェント"
@@ -744,7 +739,7 @@ msgstr "{count, plural, other {#件の項目}}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:172
-#: src/components/harness/settings/ProviderSettings.tsx:184
+#: src/components/harness/settings/ProviderSettings.tsx:185
 #: src/hooks/use-file-browser.ts:179
 msgid "Delete {label}?"
 msgstr "「{label}」を削除しますか？"
@@ -1178,8 +1173,8 @@ msgstr "ナレッジ操作に失敗しました"
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
 #: src/components/harness/AgentSettingsPage.tsx:47
-#: src/components/harness/shell/ShellChrome.tsx:118
-#: src/components/harness/shell/ShellChrome.tsx:350
+#: src/components/harness/shell/ShellChrome.tsx:113
+#: src/components/harness/shell/ShellChrome.tsx:327
 msgid "Knowledge"
 msgstr "ナレッジ"
 
@@ -1216,7 +1211,7 @@ msgstr "検索中…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:160
+#: src/components/harness/shell/ShellChrome.tsx:155
 msgid "Search"
 msgstr "検索"
 
@@ -1272,8 +1267,8 @@ msgstr "プレビュー"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:117
-#: src/components/harness/shell/ShellChrome.tsx:348
+#: src/components/harness/shell/ShellChrome.tsx:112
+#: src/components/harness/shell/ShellChrome.tsx:325
 msgid "Schedules"
 msgstr "スケジュール"
 
@@ -1592,7 +1587,7 @@ msgstr "エージェントを削除できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:262
-#: src/components/harness/shell/ShellChrome.tsx:948
+#: src/components/harness/shell/ShellChrome.tsx:822
 msgid "Agent settings"
 msgstr "エージェント設定"
 
@@ -1799,7 +1794,7 @@ msgstr "サイドバーを閉じる"
 
 #. js-lingui-explicit-id
 #: src/components/harness/HarnessShell.tsx:462
-#: src/components/harness/shell/ShellChrome.tsx:840
+#: src/components/harness/shell/ShellChrome.tsx:714
 msgid "Unable to open Home"
 msgstr "ホームを開けません"
 
@@ -1957,7 +1952,7 @@ msgstr "セッションを作成できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/NewSessionView.tsx:146
-#: src/components/harness/shell/ShellChrome.tsx:607
+#: src/components/harness/shell/ShellChrome.tsx:536
 msgid "New session in {name}"
 msgstr "{name} の新しいセッション"
 
@@ -2024,7 +2019,7 @@ msgstr "アカウント"
 
 #. js-lingui-explicit-id
 #: src/components/harness/SettingsPage.tsx:96
-#: src/components/harness/shell/ShellChrome.tsx:742
+#: src/components/harness/shell/ShellChrome.tsx:616
 msgid "Settings"
 msgstr "設定"
 
@@ -2134,19 +2129,18 @@ msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "概要、ディスカッション、保存された結果、すべての会話が削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:114
-#: src/components/harness/shell/ShellChrome.tsx:324
-#: src/components/harness/shell/ShellChrome.tsx:341
-#: src/components/harness/shell/ShellChrome.tsx:813
-#: src/components/harness/shell/ShellChrome.tsx:826
+#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:312
+#: src/components/harness/shell/ShellChrome.tsx:687
+#: src/components/harness/shell/ShellChrome.tsx:700
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Home"
 msgstr "ホーム"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:116
-#: src/components/harness/shell/ShellChrome.tsx:333
-#: src/components/harness/shell/ShellChrome.tsx:822
+#: src/components/harness/shell/ShellChrome.tsx:111
+#: src/components/harness/shell/ShellChrome.tsx:321
+#: src/components/harness/shell/ShellChrome.tsx:696
 #: src/components/harness/tasks/TasksOverview.tsx:161
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Tasks"
@@ -2451,8 +2445,7 @@ msgstr "待機中"
 #. js-lingui-explicit-id
 #: src/components/chat/ChatMessages.tsx:95
 #: src/components/chat/ChatMessages.tsx:354
-#: src/components/harness/shell/ShellChrome.tsx:377
-#: src/components/harness/shell/ShellChrome.tsx:591
+#: src/components/harness/shell/ShellChrome.tsx:520
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "作業中"
@@ -2594,237 +2587,244 @@ msgid "Unable to create link"
 msgstr "リンクを作成できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Files"
 msgstr "ファイル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Browse files"
 msgstr "ファイルを参照"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Close files"
 msgstr "ファイルを閉じる"
 
 #. js-lingui-explicit-id
 #: src/components/harness/changes/ChangesView.tsx:38
 #: src/components/harness/changes/ChangesView.tsx:455
-#: src/components/harness/shell/ShellChrome.tsx:99
+#: src/components/harness/shell/ShellChrome.tsx:94
 msgid "Changes"
 msgstr "変更"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:101
+#: src/components/harness/shell/ShellChrome.tsx:96
 msgid "Uncommitted changes"
 msgstr "未コミットの変更"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:102
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Close changes"
 msgstr "変更を閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:105
+#: src/components/harness/shell/ShellChrome.tsx:100
 msgid "Terminal"
 msgstr "ターミナル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:107
+#: src/components/harness/shell/ShellChrome.tsx:102
 msgid "Open terminal"
 msgstr "ターミナルを開く"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:108
+#: src/components/harness/shell/ShellChrome.tsx:103
 msgid "Close terminal"
 msgstr "ターミナルを閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Browser"
 msgstr "ブラウザー"
 
 #. js-lingui-explicit-id
 #: src/components/chat/AgentRequestCard.tsx:73
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Open browser"
 msgstr "ブラウザーを開く"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Close browser"
 msgstr "ブラウザーを閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:115
-#: src/components/harness/shell/ShellChrome.tsx:687
-#: src/components/harness/shell/ShellChrome.tsx:1305
+#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:1179
 msgid "Sessions"
 msgstr "セッション"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Collapse sidebar"
 msgstr "サイドバーを折りたたむ"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Show sidebar"
 msgstr "サイドバーを表示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:220
+#: src/components/harness/shell/ShellChrome.tsx:217
 msgid "Needs your attention"
 msgstr "対応が必要"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:258
+#: src/components/harness/shell/ShellChrome.tsx:246
 msgid "Agent {number}"
 msgstr "エージェント {number}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:265
+#: src/components/harness/shell/ShellChrome.tsx:253
 msgid "Unable to create agent"
 msgstr "エージェントを作成できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:393
-#: src/components/harness/shell/ShellChrome.tsx:600
-msgid "Unread messages"
-msgstr "未読メッセージ"
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Expand agents"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Collapse agents"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/chat/ChatInput.tsx:634
-#: src/components/harness/shell/ShellChrome.tsx:544
-#: src/components/harness/shell/ShellChrome.tsx:1336
+#: src/components/harness/shell/ShellChrome.tsx:476
+#: src/components/harness/shell/ShellChrome.tsx:1210
 msgid "Agents"
 msgstr "エージェント"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:631
+#: src/components/harness/shell/ShellChrome.tsx:529
+msgid "Unread messages"
+msgstr "未読メッセージ"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:560
 msgid "Agent work"
 msgstr "エージェントの作業"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:699
-#: src/components/harness/shell/ShellChrome.tsx:814
-#: src/components/harness/shell/ShellChrome.tsx:915
-msgid "New session"
-msgstr "新しいセッション"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:750
+#: src/components/harness/shell/ShellChrome.tsx:624
 msgid "Resize sidebar"
 msgstr "サイドバーのサイズを変更"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:854
+#: src/components/harness/shell/ShellChrome.tsx:688
+#: src/components/harness/shell/ShellChrome.tsx:789
+msgid "New session"
+msgstr "新しいセッション"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:728
 msgid "Switch conversation"
 msgstr "会話を切り替え"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:894
-#: src/components/harness/shell/ShellChrome.tsx:1431
+#: src/components/harness/shell/ShellChrome.tsx:768
+#: src/components/harness/shell/ShellChrome.tsx:1305
 msgid "No agent"
 msgstr "エージェントなし"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1024
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:898
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "Workspace"
 msgstr "ワークスペース"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1035
+#: src/components/harness/shell/ShellChrome.tsx:909
 msgid "Conversation"
 msgstr "会話"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1043
+#: src/components/harness/shell/ShellChrome.tsx:917
 msgid "Resize workspace pane"
 msgstr "ワークスペースペインのサイズを変更"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1049
+#: src/components/harness/shell/ShellChrome.tsx:923
 msgid "{width} pixels"
 msgstr "{width} ピクセル"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "{view} workspace"
 msgstr "{view} ワークスペース"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1091
+#: src/components/harness/shell/ShellChrome.tsx:965
 msgid "Expand {view}"
 msgstr "{view} を展開"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1092
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:966
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Show beside chat"
 msgstr "チャットの横に表示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Use full main area"
 msgstr "メインエリア全体を使用"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1100
+#: src/components/harness/shell/ShellChrome.tsx:974
 msgid "Close workspace"
 msgstr "ワークスペースを閉じる"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1101
+#: src/components/harness/shell/ShellChrome.tsx:975
 msgid "Back to chat"
 msgstr "チャットに戻る"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1169
+#: src/components/harness/shell/ShellChrome.tsx:1043
 msgid "Search titles and messages"
 msgstr "タイトルとメッセージを検索"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1191
+#: src/components/harness/shell/ShellChrome.tsx:1065
 msgid "Unable to search"
 msgstr "検索できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1196
+#: src/components/harness/shell/ShellChrome.tsx:1070
 msgid "No sessions found."
 msgstr "セッションが見つかりません。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1273
+#: src/components/harness/shell/ShellChrome.tsx:1147
 msgid "Jump to an agent or session..."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1279
+#: src/components/harness/shell/ShellChrome.tsx:1153
 msgid "Actions"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1374
+#: src/components/harness/shell/ShellChrome.tsx:1248
 msgid "No model"
 msgstr "モデルなし"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1397
+#: src/components/harness/shell/ShellChrome.tsx:1271
 msgid "Unable to import sessions"
 msgstr "セッションをインポートできません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Importing..."
 msgstr "インポート中..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Import"
 msgstr "インポート"
 
@@ -3002,7 +3002,7 @@ msgid "Unable to save model sharing"
 msgstr "モデル共有設定を保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:189
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:181
 #: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "共有中"
@@ -3025,7 +3025,7 @@ msgstr "モデルプロバイダー"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:308
-#: src/components/harness/settings/ProviderSettings.tsx:303
+#: src/components/harness/settings/ProviderSettings.tsx:304
 msgid "Choose a provider"
 msgstr "プロバイダーを選択"
 
@@ -3055,79 +3055,79 @@ msgid "Search {length} models..."
 msgstr "{length} 件のモデルを検索..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:87
+#: src/components/harness/settings/ProviderSettings.tsx:88
 msgid "Unable to start OAuth login"
 msgstr "OAuth ログインを開始できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:97
+#: src/components/harness/settings/ProviderSettings.tsx:98
 msgid "Unable to submit OAuth login"
 msgstr "OAuth ログインを送信できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:176
+#: src/components/harness/settings/ProviderSettings.tsx:177
 msgid "Unable to save provider"
 msgstr "プロバイダーを保存できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:185
+#: src/components/harness/settings/ProviderSettings.tsx:186
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "これにより {length} 件のモデル登録も削除されます。影響を受けるエージェントやセッションは自動的にフォールバックします。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:189
-#: src/components/harness/settings/ProviderSettings.tsx:262
+#: src/components/harness/settings/ProviderSettings.tsx:190
+#: src/components/harness/settings/ProviderSettings.tsx:263
 msgid "Delete provider"
 msgstr "プロバイダーを削除"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:195
+#: src/components/harness/settings/ProviderSettings.tsx:196
 msgid "Unable to delete provider"
 msgstr "プロバイダーを削除できません"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:228
+#: src/components/harness/settings/ProviderSettings.tsx:229
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, other {# 個のモデル}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
+#: src/components/harness/settings/ProviderSettings.tsx:283
 msgid "Edit provider"
 msgstr "プロバイダーを編集"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
-#: src/components/harness/settings/ProviderSettings.tsx:484
+#: src/components/harness/settings/ProviderSettings.tsx:283
+#: src/components/harness/settings/ProviderSettings.tsx:485
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:347
+#: src/components/harness/settings/ProviderSettings.tsx:348
 msgid "Saved · enter a new key to replace it"
 msgstr "保存済み · 置き換えるには新しいキーを入力"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:349
+#: src/components/harness/settings/ProviderSettings.tsx:350
 msgid "Optional"
 msgstr "任意"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:452
+#: src/components/harness/settings/ProviderSettings.tsx:453
 msgid "Provider default"
 msgstr "プロバイダーの既定値"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:481
+#: src/components/harness/settings/ProviderSettings.tsx:482
 msgid "Add and sign in"
 msgstr "追加してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:482
+#: src/components/harness/settings/ProviderSettings.tsx:483
 msgid "Save and sign in"
 msgstr "保存してサインイン"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:485
+#: src/components/harness/settings/ProviderSettings.tsx:486
 msgid "Save changes"
 msgstr "変更を保存"
 
@@ -3656,33 +3656,18 @@ msgid "Agent color"
 msgstr "エージェントカラー"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
-msgid "Home first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
-msgid "Sessions first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
-msgid "Sessions only"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
 msgid "Danger zone"
 msgstr "危険な操作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:196
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:188
 msgid "Deleting an agent also deletes sessions that belong to it."
 msgstr "エージェントを削除すると、そのエージェントに属するセッションも削除されます。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:252
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:254
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:244
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
 msgid "Subfolder"
 msgstr "サブフォルダー"
 
@@ -4610,7 +4595,7 @@ msgstr "チャットを始めるには、設定からモデルを追加してく
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "先に<0>プロバイダー</0>でプロバイダーを追加してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:256
+#: src/components/harness/settings/ProviderSettings.tsx:257
 msgid "Add models"
 msgstr "モデルを追加"
 
@@ -4618,8 +4603,8 @@ msgstr "モデルを追加"
 msgid "Add mount"
 msgstr "マウントを追加"
 
-#: src/components/harness/settings/ProviderSettings.tsx:213
-#: src/components/harness/settings/ProviderSettings.tsx:272
+#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:273
 msgid "Add provider"
 msgstr "プロバイダーを追加"
 
@@ -4641,8 +4626,8 @@ msgstr "テンプレートを追加"
 msgid "Admin"
 msgstr "管理者"
 
-#: src/components/harness/shell/ShellChrome.tsx:508
-#: src/components/harness/shell/ShellChrome.tsx:533
+#: src/components/harness/shell/ShellChrome.tsx:440
+#: src/components/harness/shell/ShellChrome.tsx:465
 msgid "Agents"
 msgstr ""
 
@@ -4654,15 +4639,14 @@ msgstr "エイリアス"
 msgid "All changes"
 msgstr "すべての変更"
 
-#: src/components/harness/shell/ShellChrome.tsx:667
+#: src/components/harness/shell/ShellChrome.tsx:594
 msgid "All sessions"
-msgstr ""
+msgstr "すべてのセッション"
 
 #. placeholder {0}: visibleSessions.length
-#: src/components/harness/shell/ShellChrome.tsx:665
-#: src/components/harness/shell/ShellChrome.tsx:720
+#: src/components/harness/shell/ShellChrome.tsx:592
 msgid "All sessions ({0})"
-msgstr ""
+msgstr "すべてのセッション（{0}）"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:190
 msgid "Allow proactive messages, including scheduled task alerts"
@@ -4680,12 +4664,12 @@ msgstr "IM 配信に確認が必要です。再送する前に「外部連携」
 msgid "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 msgstr "リンクを知っている人は誰でもメッセージと回答を閲覧できますが、エージェントの作業内容は表示されません。以降のメッセージは、リンクを更新したときにのみ追加されます。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:458
+#: src/components/harness/settings/ProviderSettings.tsx:459
 msgid "API"
 msgstr "API"
 
-#: src/components/harness/settings/ProviderSettings.tsx:334
-#: src/components/harness/settings/ProviderSettings.tsx:343
+#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:344
 msgid "API key"
 msgstr "API キー"
 
@@ -4723,7 +4707,7 @@ msgid "Back to tasks"
 msgstr "タスク一覧に戻る"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:62
-#: src/components/harness/settings/ProviderSettings.tsx:448
+#: src/components/harness/settings/ProviderSettings.tsx:449
 msgid "Base URL"
 msgstr "ベース URL"
 
@@ -4769,8 +4753,8 @@ msgstr "埋め込みを生成"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:309
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/settings/FieldList.tsx:181
-#: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/harness/shell/ShellChrome.tsx:1438
+#: src/components/harness/settings/ProviderSettings.tsx:472
+#: src/components/harness/shell/ShellChrome.tsx:1312
 #: src/components/harness/UnsavedChangesDialog.tsx:92
 #: src/components/PiChat.tsx:682
 msgid "Cancel"
@@ -4784,7 +4768,7 @@ msgstr "セットアップをキャンセル"
 msgid "Cancel task"
 msgstr "タスクをキャンセル"
 
-#: src/components/harness/settings/ProviderSettings.tsx:461
+#: src/components/harness/settings/ProviderSettings.tsx:462
 msgid "Chat Completions"
 msgstr "Chat Completions"
 
@@ -4804,7 +4788,7 @@ msgstr "フィルターをクリア"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "クリップボードへのアクセスがブロックされています。このテキストを選択し、お使いのデバイスのコピー操作でコピーしてください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:471
+#: src/components/harness/settings/ProviderSettings.tsx:472
 #: src/components/ui/dialog.tsx:43
 msgid "Close"
 msgstr "閉じる"
@@ -4821,7 +4805,7 @@ msgstr "カラー"
 msgid "Command"
 msgstr "コマンド"
 
-#: src/components/harness/settings/ProviderSettings.tsx:207
+#: src/components/harness/settings/ProviderSettings.tsx:208
 msgid "Connect a model provider, then add its models in Models."
 msgstr "モデルプロバイダーを接続してから、「モデル」でモデルを追加します。"
 
@@ -4853,7 +4837,7 @@ msgstr "コンテキスト"
 msgid "Context window"
 msgstr "コンテキストウィンドウ"
 
-#: src/components/harness/settings/ProviderSettings.tsx:434
+#: src/components/harness/settings/ProviderSettings.tsx:435
 msgid "Continue"
 msgstr "続行"
 
@@ -4861,10 +4845,6 @@ msgstr "続行"
 #: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "会話"
-
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:170
-msgid "Conversation mode"
-msgstr ""
 
 #: src/components/harness/shell/ShareSessionDialog.tsx:90
 msgid "Copied"
@@ -4946,7 +4926,7 @@ msgstr "拒否"
 msgid "Deep"
 msgstr "詳細"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
 msgid "Default folder"
 msgstr "既定のフォルダー"
 
@@ -4968,7 +4948,7 @@ msgstr "既定の思考レベル"
 msgid "Delete"
 msgstr "削除"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:203
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
 msgid "Delete agent"
 msgstr "エージェントを削除"
 
@@ -5016,7 +4996,7 @@ msgstr "閉じる"
 
 #: src/components/harness/AgentSessionsPage.tsx:179
 #: src/components/harness/settings/ApiKeySettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:475
+#: src/components/harness/settings/ProviderSettings.tsx:476
 msgid "Done"
 msgstr "完了"
 
@@ -5153,7 +5133,7 @@ msgstr "移動"
 msgid "History"
 msgstr "履歴"
 
-#: src/components/harness/shell/ShellChrome.tsx:868
+#: src/components/harness/shell/ShellChrome.tsx:742
 msgid "Home"
 msgstr "ホーム"
 
@@ -5193,11 +5173,11 @@ msgstr ""
 msgid "Import .env"
 msgstr ".env をインポート"
 
-#: src/components/harness/shell/ShellChrome.tsx:1415
+#: src/components/harness/shell/ShellChrome.tsx:1289
 msgid "Import Open WebUI JSON exports into the selected agent."
 msgstr "Open WebUI の JSON エクスポートを選択したエージェントにインポートします。"
 
-#: src/components/harness/shell/ShellChrome.tsx:1412
+#: src/components/harness/shell/ShellChrome.tsx:1286
 msgid "Import sessions"
 msgstr "セッションをインポート"
 
@@ -5361,7 +5341,7 @@ msgstr "トピックへ移動"
 #: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/settings/ApiKeySettings.tsx:116
-#: src/components/harness/settings/ProviderSettings.tsx:321
+#: src/components/harness/settings/ProviderSettings.tsx:322
 msgid "Name"
 msgstr "名前"
 
@@ -5370,7 +5350,7 @@ msgstr "名前"
 msgid "Nested tool calls ({0})"
 msgstr "ネストされたツール呼び出し ({0})"
 
-#: src/components/harness/shell/ShellChrome.tsx:622
+#: src/components/harness/shell/ShellChrome.tsx:551
 msgid "New agent"
 msgstr "新しいエージェント"
 
@@ -5399,13 +5379,13 @@ msgid "New schedule"
 msgstr "新しいスケジュール"
 
 #: src/components/harness/AgentSessionsPage.tsx:193
-#: src/components/harness/shell/ShellChrome.tsx:647
-#: src/components/harness/shell/ShellChrome.tsx:876
+#: src/components/harness/shell/ShellChrome.tsx:574
+#: src/components/harness/shell/ShellChrome.tsx:750
 msgid "New session"
 msgstr "新しいセッション"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1286
+#: src/components/harness/shell/ShellChrome.tsx:1160
 msgid "New session in {0}"
 msgstr ""
 
@@ -5431,7 +5411,7 @@ msgstr "次の行"
 msgid "No activity yet."
 msgstr "まだアクティビティはありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:245
+#: src/components/harness/settings/ProviderSettings.tsx:246
 msgid "No API key"
 msgstr "API キーなし"
 
@@ -5451,7 +5431,7 @@ msgstr "設定済みのモデルが見つかりません。"
 msgid "No matches"
 msgstr "一致する結果がありません"
 
-#: src/components/harness/shell/ShellChrome.tsx:1276
+#: src/components/harness/shell/ShellChrome.tsx:1150
 msgid "No matches found."
 msgstr ""
 
@@ -5471,7 +5451,7 @@ msgstr "モデルが見つかりません。"
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "プロバイダーがまだ設定されていません。管理者に追加を依頼してください。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:206
+#: src/components/harness/settings/ProviderSettings.tsx:207
 msgid "No providers yet"
 msgstr "プロバイダーはまだありません"
 
@@ -5499,8 +5479,8 @@ msgstr "ソースはまだありません"
 msgid "No uncommitted changes."
 msgstr "未コミットの変更はありません。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:243
-#: src/components/harness/settings/ProviderSettings.tsx:368
+#: src/components/harness/settings/ProviderSettings.tsx:244
+#: src/components/harness/settings/ProviderSettings.tsx:369
 msgid "Not signed in"
 msgstr "未サインイン"
 
@@ -5542,7 +5522,7 @@ msgid "One original tool name per line. An empty list exposes no tools."
 msgstr "1行につき1つの元のツール名を入力します。空のリストにするとツールは公開されません。"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1296
+#: src/components/harness/shell/ShellChrome.tsx:1170
 msgid "Open {0} Home"
 msgstr ""
 
@@ -5576,7 +5556,7 @@ msgstr "メッセージを開く"
 msgid "Open session"
 msgstr "セッションを開く"
 
-#: src/components/harness/settings/ProviderSettings.tsx:387
+#: src/components/harness/settings/ProviderSettings.tsx:388
 msgid "Open sign-in page"
 msgstr "サインインページを開く"
 
@@ -5651,7 +5631,7 @@ msgstr "あなたとこのエージェントだけの非公開メモリです。
 msgid "Prompt"
 msgstr "プロンプト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:301
+#: src/components/harness/settings/ProviderSettings.tsx:302
 msgid "Provider"
 msgstr "プロバイダー"
 
@@ -5737,7 +5717,7 @@ msgstr "変更をリクエスト"
 msgid "Request timeout (seconds)"
 msgstr "リクエストタイムアウト（秒）"
 
-#: src/components/harness/settings/ProviderSettings.tsx:462
+#: src/components/harness/settings/ProviderSettings.tsx:463
 msgid "Responses"
 msgstr "Responses"
 
@@ -5852,7 +5832,7 @@ msgstr "Feishu または Lark モバイルアプリでスキャンし、ボッ�
 msgid "Scope"
 msgstr "スコープ"
 
-#: src/components/harness/shell/ShellChrome.tsx:1134
+#: src/components/harness/shell/ShellChrome.tsx:1008
 msgid "Search"
 msgstr "検索"
 
@@ -5872,7 +5852,7 @@ msgstr "検索モード"
 msgid "Search notice"
 msgstr "検索に関するお知らせ"
 
-#: src/components/harness/shell/ShellChrome.tsx:1184
+#: src/components/harness/shell/ShellChrome.tsx:1058
 msgid "Searching…"
 msgstr "検索中…"
 
@@ -5919,10 +5899,6 @@ msgstr "サーバー ID"
 msgid "Server URL"
 msgstr "サーバー URL"
 
-#: src/components/harness/shell/ShellChrome.tsx:694
-msgid "Sessions"
-msgstr ""
-
 #: src/components/harness/settings/UserSettings.tsx:123
 msgid "Set"
 msgstr "設定"
@@ -5966,11 +5942,11 @@ msgstr "{0} と共有しています。ここでの変更はそちらにも適�
 msgid "Show {0} more"
 msgstr "さらに {0} 件表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:375
+#: src/components/harness/settings/ProviderSettings.tsx:376
 msgid "Sign in again"
 msgstr "再度サインイン"
 
-#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:336
 msgid "Sign in with account"
 msgstr "アカウントでサインイン"
 
@@ -5978,7 +5954,7 @@ msgstr "アカウントでサインイン"
 msgid "Sign out"
 msgstr "サインアウト"
 
-#: src/components/harness/settings/ProviderSettings.tsx:363
+#: src/components/harness/settings/ProviderSettings.tsx:364
 msgid "Signed in"
 msgstr "サインイン済み"
 
@@ -6026,11 +6002,11 @@ msgstr "送信"
 msgid "Subtasks"
 msgstr "サブタスク"
 
-#: src/components/harness/shell/ShellChrome.tsx:1269
+#: src/components/harness/shell/ShellChrome.tsx:1143
 msgid "Switch agent or session"
 msgstr ""
 
-#: src/components/harness/shell/ShellChrome.tsx:859
+#: src/components/harness/shell/ShellChrome.tsx:733
 msgid "Switch conversation"
 msgstr "会話を切り替え"
 
@@ -6038,12 +6014,12 @@ msgstr "会話を切り替え"
 msgid "System"
 msgstr "システム"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:171
 msgid "System prompt"
 msgstr "システムプロンプト"
 
 #. placeholder {0}: activeAgent?.name ?? i18n._("No agent")
-#: src/components/harness/shell/ShellChrome.tsx:1430
+#: src/components/harness/shell/ShellChrome.tsx:1304
 msgid "Target: {0} · {modelLabel}"
 msgstr ""
 
@@ -6234,7 +6210,7 @@ msgstr "結果を表示"
 msgid "View subtask result"
 msgstr "サブタスクの結果を表示"
 
-#: src/components/harness/settings/ProviderSettings.tsx:366
+#: src/components/harness/settings/ProviderSettings.tsx:367
 msgid "Waiting for sign-in…"
 msgstr "サインインを待っています…"
 
@@ -6242,7 +6218,7 @@ msgstr "サインインを待っています…"
 msgid "Welcome to Carmel Agent"
 msgstr "Carmel Agent へようこそ"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:230
 msgid "Working folder"
 msgstr "作業フォルダー"
 

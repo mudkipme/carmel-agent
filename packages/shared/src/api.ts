@@ -53,7 +53,7 @@ export interface ApiSchemas {
     };
     codemodeEnabled: boolean;
     generativeUiEnabled: boolean;
-    conversationMode: "home" | "sessions" | "sessions_only";
+    conversationMode: "home" | "sessions_only";
     defaultModelRefId: string;
     mcpServers?: Array<ApiSchemas["McpServer"]>;
     defaultThinkingLevel: ApiSchemas["ThinkingLevel"];
@@ -88,7 +88,7 @@ export interface ApiSchemas {
     };
     codemodeEnabled: boolean;
     generativeUiEnabled: boolean;
-    conversationMode: "home" | "sessions" | "sessions_only";
+    conversationMode: "home" | "sessions_only";
     mcpServers: Array<{
       id: string;
       enabled: boolean;
@@ -1172,7 +1172,7 @@ export interface ApiInputSchemas {
     };
     codemodeEnabled?: boolean;
     generativeUiEnabled?: boolean;
-    conversationMode?: "home" | "sessions" | "sessions_only";
+    conversationMode?: "home" | "sessions_only";
     mcpServers?: Array<{
       id: string;
       enabled?: boolean;

@@ -147,30 +147,28 @@ test("workspace companions stay within the selected agent and signed-in user's s
   );
 });
 
-test("session-first agents default to a new session and remember the last visited path", () => {
-  const sessionFirst = {
-    ...agent("agent_s", { ownerUserId: me, bash: false }),
-    conversationMode: "sessions" as const,
-  };
-  const sessionsOnly = {
-    ...agent("agent_so", { ownerUserId: me, bash: false }),
-    conversationMode: "sessions_only" as const,
-  };
-
-  assert.deepEqual(resolveShellRoute(input({ agents: [sessionFirst], lastAgentId: "agent_s" })), {
+test("agents with Home open it by default and remember the last visited path", () => {
+  const withHome = { ...agentA, conversationMode: "home" as const };
+  assert.deepEqual(resolveShellRoute(input({ agents: [withHome] })), {
     kind: "redirect",
-    to: "/agents/agent_s/sessions/new",
+    to: "/agents/agent_a/home",
   });
   assert.deepEqual(
     resolveShellRoute(
       input({
-        agents: [sessionFirst],
-        lastAgentId: "agent_s",
-        lastPathByAgent: { [`${me}:agent_s`]: "/agents/agent_s/sessions/s1" },
+        agents: [withHome],
+        lastPathByAgent: { [`${me}:agent_a`]: "/agents/agent_a/sessions/s1" },
       }),
     ),
-    { kind: "redirect", to: "/agents/agent_s/sessions/s1" },
+    { kind: "redirect", to: "/agents/agent_a/sessions/s1" },
   );
+});
+
+test("sessions-only agents redirect direct and remembered Home links to a new session", () => {
+  const sessionsOnly = {
+    ...agent("agent_so", { ownerUserId: me, bash: false }),
+    conversationMode: "sessions_only" as const,
+  };
   assert.deepEqual(
     resolveShellRoute(
       input({

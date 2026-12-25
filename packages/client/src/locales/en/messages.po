@@ -8,14 +8,9 @@ msgstr ""
 "Language: en\n"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Expand agents"
-msgstr "Expand agents"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Collapse agents"
-msgstr "Collapse agents"
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:176
+msgid "Enable Home"
+msgstr "Enable Home"
 
 #. js-lingui-explicit-id
 #: src/App.tsx:167
@@ -49,7 +44,7 @@ msgid "Create a model before creating an agent."
 msgstr "Create a model before creating an agent."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:539
+#: src/components/harness/shell/ShellChrome.tsx:471
 #: src/store/harness-store.ts:172
 msgid "New agent"
 msgstr "New agent"
@@ -744,7 +739,7 @@ msgstr "{count, plural, one {# item} other {# items}}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:172
-#: src/components/harness/settings/ProviderSettings.tsx:184
+#: src/components/harness/settings/ProviderSettings.tsx:185
 #: src/hooks/use-file-browser.ts:179
 msgid "Delete {label}?"
 msgstr "Delete {label}?"
@@ -1178,8 +1173,8 @@ msgstr "Knowledge action failed"
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
 #: src/components/harness/AgentSettingsPage.tsx:47
-#: src/components/harness/shell/ShellChrome.tsx:118
-#: src/components/harness/shell/ShellChrome.tsx:350
+#: src/components/harness/shell/ShellChrome.tsx:113
+#: src/components/harness/shell/ShellChrome.tsx:327
 msgid "Knowledge"
 msgstr "Knowledge"
 
@@ -1216,7 +1211,7 @@ msgstr "Searching…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:160
+#: src/components/harness/shell/ShellChrome.tsx:155
 msgid "Search"
 msgstr "Search"
 
@@ -1272,8 +1267,8 @@ msgstr "Preview"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:117
-#: src/components/harness/shell/ShellChrome.tsx:348
+#: src/components/harness/shell/ShellChrome.tsx:112
+#: src/components/harness/shell/ShellChrome.tsx:325
 msgid "Schedules"
 msgstr "Schedules"
 
@@ -1592,7 +1587,7 @@ msgstr "Unable to delete agent"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:262
-#: src/components/harness/shell/ShellChrome.tsx:948
+#: src/components/harness/shell/ShellChrome.tsx:822
 msgid "Agent settings"
 msgstr "Agent settings"
 
@@ -1799,7 +1794,7 @@ msgstr "Close sidebar"
 
 #. js-lingui-explicit-id
 #: src/components/harness/HarnessShell.tsx:462
-#: src/components/harness/shell/ShellChrome.tsx:840
+#: src/components/harness/shell/ShellChrome.tsx:714
 msgid "Unable to open Home"
 msgstr "Unable to open Home"
 
@@ -1957,7 +1952,7 @@ msgstr "Unable to create session"
 
 #. js-lingui-explicit-id
 #: src/components/harness/NewSessionView.tsx:146
-#: src/components/harness/shell/ShellChrome.tsx:607
+#: src/components/harness/shell/ShellChrome.tsx:536
 msgid "New session in {name}"
 msgstr "New session in {name}"
 
@@ -2024,7 +2019,7 @@ msgstr "Account"
 
 #. js-lingui-explicit-id
 #: src/components/harness/SettingsPage.tsx:96
-#: src/components/harness/shell/ShellChrome.tsx:742
+#: src/components/harness/shell/ShellChrome.tsx:616
 msgid "Settings"
 msgstr "Settings"
 
@@ -2134,19 +2129,18 @@ msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "Delete the brief, discussion, saved results, and all conversations."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:114
-#: src/components/harness/shell/ShellChrome.tsx:324
-#: src/components/harness/shell/ShellChrome.tsx:341
-#: src/components/harness/shell/ShellChrome.tsx:813
-#: src/components/harness/shell/ShellChrome.tsx:826
+#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:312
+#: src/components/harness/shell/ShellChrome.tsx:687
+#: src/components/harness/shell/ShellChrome.tsx:700
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Home"
 msgstr "Home"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:116
-#: src/components/harness/shell/ShellChrome.tsx:333
-#: src/components/harness/shell/ShellChrome.tsx:822
+#: src/components/harness/shell/ShellChrome.tsx:111
+#: src/components/harness/shell/ShellChrome.tsx:321
+#: src/components/harness/shell/ShellChrome.tsx:696
 #: src/components/harness/tasks/TasksOverview.tsx:161
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Tasks"
@@ -2451,8 +2445,7 @@ msgstr "Queued"
 #. js-lingui-explicit-id
 #: src/components/chat/ChatMessages.tsx:95
 #: src/components/chat/ChatMessages.tsx:354
-#: src/components/harness/shell/ShellChrome.tsx:377
-#: src/components/harness/shell/ShellChrome.tsx:591
+#: src/components/harness/shell/ShellChrome.tsx:520
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "Working"
@@ -2594,237 +2587,244 @@ msgid "Unable to create link"
 msgstr "Unable to create link"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Files"
 msgstr "Files"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Browse files"
 msgstr "Browse files"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Close files"
 msgstr "Close files"
 
 #. js-lingui-explicit-id
 #: src/components/harness/changes/ChangesView.tsx:38
 #: src/components/harness/changes/ChangesView.tsx:455
-#: src/components/harness/shell/ShellChrome.tsx:99
+#: src/components/harness/shell/ShellChrome.tsx:94
 msgid "Changes"
 msgstr "Changes"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:101
+#: src/components/harness/shell/ShellChrome.tsx:96
 msgid "Uncommitted changes"
 msgstr "Uncommitted changes"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:102
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Close changes"
 msgstr "Close changes"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:105
+#: src/components/harness/shell/ShellChrome.tsx:100
 msgid "Terminal"
 msgstr "Terminal"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:107
+#: src/components/harness/shell/ShellChrome.tsx:102
 msgid "Open terminal"
 msgstr "Open terminal"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:108
+#: src/components/harness/shell/ShellChrome.tsx:103
 msgid "Close terminal"
 msgstr "Close terminal"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Browser"
 msgstr "Browser"
 
 #. js-lingui-explicit-id
 #: src/components/chat/AgentRequestCard.tsx:73
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Open browser"
 msgstr "Open browser"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Close browser"
 msgstr "Close browser"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:115
-#: src/components/harness/shell/ShellChrome.tsx:687
-#: src/components/harness/shell/ShellChrome.tsx:1305
+#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:1179
 msgid "Sessions"
 msgstr "Sessions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Collapse sidebar"
 msgstr "Collapse sidebar"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Show sidebar"
 msgstr "Show sidebar"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:220
+#: src/components/harness/shell/ShellChrome.tsx:217
 msgid "Needs your attention"
 msgstr "Needs your attention"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:258
+#: src/components/harness/shell/ShellChrome.tsx:246
 msgid "Agent {number}"
 msgstr "Agent {number}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:265
+#: src/components/harness/shell/ShellChrome.tsx:253
 msgid "Unable to create agent"
 msgstr "Unable to create agent"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:393
-#: src/components/harness/shell/ShellChrome.tsx:600
-msgid "Unread messages"
-msgstr "Unread messages"
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Expand agents"
+msgstr "Expand agents"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Collapse agents"
+msgstr "Collapse agents"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ChatInput.tsx:634
-#: src/components/harness/shell/ShellChrome.tsx:544
-#: src/components/harness/shell/ShellChrome.tsx:1336
+#: src/components/harness/shell/ShellChrome.tsx:476
+#: src/components/harness/shell/ShellChrome.tsx:1210
 msgid "Agents"
 msgstr "Agents"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:631
+#: src/components/harness/shell/ShellChrome.tsx:529
+msgid "Unread messages"
+msgstr "Unread messages"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:560
 msgid "Agent work"
 msgstr "Agent work"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:699
-#: src/components/harness/shell/ShellChrome.tsx:814
-#: src/components/harness/shell/ShellChrome.tsx:915
-msgid "New session"
-msgstr "New session"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:750
+#: src/components/harness/shell/ShellChrome.tsx:624
 msgid "Resize sidebar"
 msgstr "Resize sidebar"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:854
+#: src/components/harness/shell/ShellChrome.tsx:688
+#: src/components/harness/shell/ShellChrome.tsx:789
+msgid "New session"
+msgstr "New session"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:728
 msgid "Switch conversation"
 msgstr "Switch conversation"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:894
-#: src/components/harness/shell/ShellChrome.tsx:1431
+#: src/components/harness/shell/ShellChrome.tsx:768
+#: src/components/harness/shell/ShellChrome.tsx:1305
 msgid "No agent"
 msgstr "No agent"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1024
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:898
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "Workspace"
 msgstr "Workspace"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1035
+#: src/components/harness/shell/ShellChrome.tsx:909
 msgid "Conversation"
 msgstr "Conversation"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1043
+#: src/components/harness/shell/ShellChrome.tsx:917
 msgid "Resize workspace pane"
 msgstr "Resize workspace pane"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1049
+#: src/components/harness/shell/ShellChrome.tsx:923
 msgid "{width} pixels"
 msgstr "{width} pixels"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "{view} workspace"
 msgstr "{view} workspace"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1091
+#: src/components/harness/shell/ShellChrome.tsx:965
 msgid "Expand {view}"
 msgstr "Expand {view}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1092
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:966
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Show beside chat"
 msgstr "Show beside chat"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Use full main area"
 msgstr "Use full main area"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1100
+#: src/components/harness/shell/ShellChrome.tsx:974
 msgid "Close workspace"
 msgstr "Close workspace"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1101
+#: src/components/harness/shell/ShellChrome.tsx:975
 msgid "Back to chat"
 msgstr "Back to chat"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1169
+#: src/components/harness/shell/ShellChrome.tsx:1043
 msgid "Search titles and messages"
 msgstr "Search titles and messages"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1191
+#: src/components/harness/shell/ShellChrome.tsx:1065
 msgid "Unable to search"
 msgstr "Unable to search"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1196
+#: src/components/harness/shell/ShellChrome.tsx:1070
 msgid "No sessions found."
 msgstr "No sessions found."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1273
+#: src/components/harness/shell/ShellChrome.tsx:1147
 msgid "Jump to an agent or session..."
 msgstr "Jump to an agent or session..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1279
+#: src/components/harness/shell/ShellChrome.tsx:1153
 msgid "Actions"
 msgstr "Actions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1374
+#: src/components/harness/shell/ShellChrome.tsx:1248
 msgid "No model"
 msgstr "No model"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1397
+#: src/components/harness/shell/ShellChrome.tsx:1271
 msgid "Unable to import sessions"
 msgstr "Unable to import sessions"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Importing..."
 msgstr "Importing..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Import"
 msgstr "Import"
 
@@ -3002,7 +3002,7 @@ msgid "Unable to save model sharing"
 msgstr "Unable to save model sharing"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:189
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:181
 #: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "Shared"
@@ -3025,7 +3025,7 @@ msgstr "Model provider"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:308
-#: src/components/harness/settings/ProviderSettings.tsx:303
+#: src/components/harness/settings/ProviderSettings.tsx:304
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
@@ -3055,79 +3055,79 @@ msgid "Search {length} models..."
 msgstr "Search {length} models..."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:87
+#: src/components/harness/settings/ProviderSettings.tsx:88
 msgid "Unable to start OAuth login"
 msgstr "Unable to start OAuth login"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:97
+#: src/components/harness/settings/ProviderSettings.tsx:98
 msgid "Unable to submit OAuth login"
 msgstr "Unable to submit OAuth login"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:176
+#: src/components/harness/settings/ProviderSettings.tsx:177
 msgid "Unable to save provider"
 msgstr "Unable to save provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:185
+#: src/components/harness/settings/ProviderSettings.tsx:186
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:189
-#: src/components/harness/settings/ProviderSettings.tsx:262
+#: src/components/harness/settings/ProviderSettings.tsx:190
+#: src/components/harness/settings/ProviderSettings.tsx:263
 msgid "Delete provider"
 msgstr "Delete provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:195
+#: src/components/harness/settings/ProviderSettings.tsx:196
 msgid "Unable to delete provider"
 msgstr "Unable to delete provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:228
+#: src/components/harness/settings/ProviderSettings.tsx:229
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, one {# model} other {# models}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
+#: src/components/harness/settings/ProviderSettings.tsx:283
 msgid "Edit provider"
 msgstr "Edit provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
-#: src/components/harness/settings/ProviderSettings.tsx:484
+#: src/components/harness/settings/ProviderSettings.tsx:283
+#: src/components/harness/settings/ProviderSettings.tsx:485
 msgid "Add provider"
 msgstr "Add provider"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:347
+#: src/components/harness/settings/ProviderSettings.tsx:348
 msgid "Saved · enter a new key to replace it"
 msgstr "Saved · enter a new key to replace it"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:349
+#: src/components/harness/settings/ProviderSettings.tsx:350
 msgid "Optional"
 msgstr "Optional"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:452
+#: src/components/harness/settings/ProviderSettings.tsx:453
 msgid "Provider default"
 msgstr "Provider default"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:481
+#: src/components/harness/settings/ProviderSettings.tsx:482
 msgid "Add and sign in"
 msgstr "Add and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:482
+#: src/components/harness/settings/ProviderSettings.tsx:483
 msgid "Save and sign in"
 msgstr "Save and sign in"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:485
+#: src/components/harness/settings/ProviderSettings.tsx:486
 msgid "Save changes"
 msgstr "Save changes"
 
@@ -3656,33 +3656,18 @@ msgid "Agent color"
 msgstr "Agent color"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
-msgid "Home first"
-msgstr "Home first"
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
-msgid "Sessions first"
-msgstr "Sessions first"
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
-msgid "Sessions only"
-msgstr "Sessions only"
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
 msgid "Danger zone"
 msgstr "Danger zone"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:196
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:188
 msgid "Deleting an agent also deletes sessions that belong to it."
 msgstr "Deleting an agent also deletes sessions that belong to it."
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:252
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:254
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:244
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
 msgid "Subfolder"
 msgstr "Subfolder"
 
@@ -4610,7 +4595,7 @@ msgstr "Add a model in Settings to start chatting."
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "Add a provider in <0>Providers</0> first."
 
-#: src/components/harness/settings/ProviderSettings.tsx:256
+#: src/components/harness/settings/ProviderSettings.tsx:257
 msgid "Add models"
 msgstr "Add models"
 
@@ -4618,8 +4603,8 @@ msgstr "Add models"
 msgid "Add mount"
 msgstr "Add mount"
 
-#: src/components/harness/settings/ProviderSettings.tsx:213
-#: src/components/harness/settings/ProviderSettings.tsx:272
+#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:273
 msgid "Add provider"
 msgstr "Add provider"
 
@@ -4641,8 +4626,8 @@ msgstr "Add template"
 msgid "Admin"
 msgstr "Admin"
 
-#: src/components/harness/shell/ShellChrome.tsx:508
-#: src/components/harness/shell/ShellChrome.tsx:533
+#: src/components/harness/shell/ShellChrome.tsx:440
+#: src/components/harness/shell/ShellChrome.tsx:465
 msgid "Agents"
 msgstr "Agents"
 
@@ -4654,13 +4639,12 @@ msgstr "Aliases"
 msgid "All changes"
 msgstr "All changes"
 
-#: src/components/harness/shell/ShellChrome.tsx:667
+#: src/components/harness/shell/ShellChrome.tsx:594
 msgid "All sessions"
 msgstr "All sessions"
 
 #. placeholder {0}: visibleSessions.length
-#: src/components/harness/shell/ShellChrome.tsx:665
-#: src/components/harness/shell/ShellChrome.tsx:720
+#: src/components/harness/shell/ShellChrome.tsx:592
 msgid "All sessions ({0})"
 msgstr "All sessions ({0})"
 
@@ -4680,12 +4664,12 @@ msgstr "An IM delivery needs attention. Check Integrations for its status before
 msgid "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 msgstr "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 
-#: src/components/harness/settings/ProviderSettings.tsx:458
+#: src/components/harness/settings/ProviderSettings.tsx:459
 msgid "API"
 msgstr "API"
 
-#: src/components/harness/settings/ProviderSettings.tsx:334
-#: src/components/harness/settings/ProviderSettings.tsx:343
+#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:344
 msgid "API key"
 msgstr "API key"
 
@@ -4723,7 +4707,7 @@ msgid "Back to tasks"
 msgstr "Back to tasks"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:62
-#: src/components/harness/settings/ProviderSettings.tsx:448
+#: src/components/harness/settings/ProviderSettings.tsx:449
 msgid "Base URL"
 msgstr "Base URL"
 
@@ -4769,8 +4753,8 @@ msgstr "Build embeddings"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:309
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/settings/FieldList.tsx:181
-#: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/harness/shell/ShellChrome.tsx:1438
+#: src/components/harness/settings/ProviderSettings.tsx:472
+#: src/components/harness/shell/ShellChrome.tsx:1312
 #: src/components/harness/UnsavedChangesDialog.tsx:92
 #: src/components/PiChat.tsx:682
 msgid "Cancel"
@@ -4784,7 +4768,7 @@ msgstr "Cancel setup"
 msgid "Cancel task"
 msgstr "Cancel task"
 
-#: src/components/harness/settings/ProviderSettings.tsx:461
+#: src/components/harness/settings/ProviderSettings.tsx:462
 msgid "Chat Completions"
 msgstr "Chat Completions"
 
@@ -4804,7 +4788,7 @@ msgstr "Clear filter"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 
-#: src/components/harness/settings/ProviderSettings.tsx:471
+#: src/components/harness/settings/ProviderSettings.tsx:472
 #: src/components/ui/dialog.tsx:43
 msgid "Close"
 msgstr "Close"
@@ -4821,7 +4805,7 @@ msgstr "Color"
 msgid "Command"
 msgstr "Command"
 
-#: src/components/harness/settings/ProviderSettings.tsx:207
+#: src/components/harness/settings/ProviderSettings.tsx:208
 msgid "Connect a model provider, then add its models in Models."
 msgstr "Connect a model provider, then add its models in Models."
 
@@ -4853,7 +4837,7 @@ msgstr "Context"
 msgid "Context window"
 msgstr "Context window"
 
-#: src/components/harness/settings/ProviderSettings.tsx:434
+#: src/components/harness/settings/ProviderSettings.tsx:435
 msgid "Continue"
 msgstr "Continue"
 
@@ -4861,10 +4845,6 @@ msgstr "Continue"
 #: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "Conversation"
-
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:170
-msgid "Conversation mode"
-msgstr "Conversation mode"
 
 #: src/components/harness/shell/ShareSessionDialog.tsx:90
 msgid "Copied"
@@ -4946,7 +4926,7 @@ msgstr "Decline"
 msgid "Deep"
 msgstr "Deep"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
 msgid "Default folder"
 msgstr "Default folder"
 
@@ -4968,7 +4948,7 @@ msgstr "Default thinking"
 msgid "Delete"
 msgstr "Delete"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:203
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
 msgid "Delete agent"
 msgstr "Delete agent"
 
@@ -5016,7 +4996,7 @@ msgstr "Dismiss"
 
 #: src/components/harness/AgentSessionsPage.tsx:179
 #: src/components/harness/settings/ApiKeySettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:475
+#: src/components/harness/settings/ProviderSettings.tsx:476
 msgid "Done"
 msgstr "Done"
 
@@ -5153,7 +5133,7 @@ msgstr "Go"
 msgid "History"
 msgstr "History"
 
-#: src/components/harness/shell/ShellChrome.tsx:868
+#: src/components/harness/shell/ShellChrome.tsx:742
 msgid "Home"
 msgstr "Home"
 
@@ -5193,11 +5173,11 @@ msgstr "Import"
 msgid "Import .env"
 msgstr "Import .env"
 
-#: src/components/harness/shell/ShellChrome.tsx:1415
+#: src/components/harness/shell/ShellChrome.tsx:1289
 msgid "Import Open WebUI JSON exports into the selected agent."
 msgstr "Import Open WebUI JSON exports into the selected agent."
 
-#: src/components/harness/shell/ShellChrome.tsx:1412
+#: src/components/harness/shell/ShellChrome.tsx:1286
 msgid "Import sessions"
 msgstr "Import sessions"
 
@@ -5361,7 +5341,7 @@ msgstr "Move to topics"
 #: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/settings/ApiKeySettings.tsx:116
-#: src/components/harness/settings/ProviderSettings.tsx:321
+#: src/components/harness/settings/ProviderSettings.tsx:322
 msgid "Name"
 msgstr "Name"
 
@@ -5370,7 +5350,7 @@ msgstr "Name"
 msgid "Nested tool calls ({0})"
 msgstr "Nested tool calls ({0})"
 
-#: src/components/harness/shell/ShellChrome.tsx:622
+#: src/components/harness/shell/ShellChrome.tsx:551
 msgid "New agent"
 msgstr "New agent"
 
@@ -5399,13 +5379,13 @@ msgid "New schedule"
 msgstr "New schedule"
 
 #: src/components/harness/AgentSessionsPage.tsx:193
-#: src/components/harness/shell/ShellChrome.tsx:647
-#: src/components/harness/shell/ShellChrome.tsx:876
+#: src/components/harness/shell/ShellChrome.tsx:574
+#: src/components/harness/shell/ShellChrome.tsx:750
 msgid "New session"
 msgstr "New session"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1286
+#: src/components/harness/shell/ShellChrome.tsx:1160
 msgid "New session in {0}"
 msgstr "New session in {0}"
 
@@ -5431,7 +5411,7 @@ msgstr "Next lines"
 msgid "No activity yet."
 msgstr "No activity yet."
 
-#: src/components/harness/settings/ProviderSettings.tsx:245
+#: src/components/harness/settings/ProviderSettings.tsx:246
 msgid "No API key"
 msgstr "No API key"
 
@@ -5451,7 +5431,7 @@ msgstr "No configured models found."
 msgid "No matches"
 msgstr "No matches"
 
-#: src/components/harness/shell/ShellChrome.tsx:1276
+#: src/components/harness/shell/ShellChrome.tsx:1150
 msgid "No matches found."
 msgstr "No matches found."
 
@@ -5471,7 +5451,7 @@ msgstr "No models found."
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "No providers are set up yet. Ask an administrator to add one."
 
-#: src/components/harness/settings/ProviderSettings.tsx:206
+#: src/components/harness/settings/ProviderSettings.tsx:207
 msgid "No providers yet"
 msgstr "No providers yet"
 
@@ -5499,8 +5479,8 @@ msgstr "No sources yet"
 msgid "No uncommitted changes."
 msgstr "No uncommitted changes."
 
-#: src/components/harness/settings/ProviderSettings.tsx:243
-#: src/components/harness/settings/ProviderSettings.tsx:368
+#: src/components/harness/settings/ProviderSettings.tsx:244
+#: src/components/harness/settings/ProviderSettings.tsx:369
 msgid "Not signed in"
 msgstr "Not signed in"
 
@@ -5542,7 +5522,7 @@ msgid "One original tool name per line. An empty list exposes no tools."
 msgstr "One original tool name per line. An empty list exposes no tools."
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1296
+#: src/components/harness/shell/ShellChrome.tsx:1170
 msgid "Open {0} Home"
 msgstr "Open {0} Home"
 
@@ -5576,7 +5556,7 @@ msgstr "Open message"
 msgid "Open session"
 msgstr "Open session"
 
-#: src/components/harness/settings/ProviderSettings.tsx:387
+#: src/components/harness/settings/ProviderSettings.tsx:388
 msgid "Open sign-in page"
 msgstr "Open sign-in page"
 
@@ -5651,7 +5631,7 @@ msgstr "Private to you and this agent. New context keeps these notes."
 msgid "Prompt"
 msgstr "Prompt"
 
-#: src/components/harness/settings/ProviderSettings.tsx:301
+#: src/components/harness/settings/ProviderSettings.tsx:302
 msgid "Provider"
 msgstr "Provider"
 
@@ -5737,7 +5717,7 @@ msgstr "Request changes"
 msgid "Request timeout (seconds)"
 msgstr "Request timeout (seconds)"
 
-#: src/components/harness/settings/ProviderSettings.tsx:462
+#: src/components/harness/settings/ProviderSettings.tsx:463
 msgid "Responses"
 msgstr "Responses"
 
@@ -5852,7 +5832,7 @@ msgstr "Scan with the Feishu or Lark mobile app and approve creation of your bot
 msgid "Scope"
 msgstr "Scope"
 
-#: src/components/harness/shell/ShellChrome.tsx:1134
+#: src/components/harness/shell/ShellChrome.tsx:1008
 msgid "Search"
 msgstr "Search"
 
@@ -5872,7 +5852,7 @@ msgstr "Search mode"
 msgid "Search notice"
 msgstr "Search notice"
 
-#: src/components/harness/shell/ShellChrome.tsx:1184
+#: src/components/harness/shell/ShellChrome.tsx:1058
 msgid "Searching…"
 msgstr "Searching…"
 
@@ -5919,10 +5899,6 @@ msgstr "Server ID"
 msgid "Server URL"
 msgstr "Server URL"
 
-#: src/components/harness/shell/ShellChrome.tsx:694
-msgid "Sessions"
-msgstr "Sessions"
-
 #: src/components/harness/settings/UserSettings.tsx:123
 msgid "Set"
 msgstr "Set"
@@ -5966,11 +5942,11 @@ msgstr "Shared with {0}. Changes here apply to them too."
 msgid "Show {0} more"
 msgstr "Show {0} more"
 
-#: src/components/harness/settings/ProviderSettings.tsx:375
+#: src/components/harness/settings/ProviderSettings.tsx:376
 msgid "Sign in again"
 msgstr "Sign in again"
 
-#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:336
 msgid "Sign in with account"
 msgstr "Sign in with account"
 
@@ -5978,7 +5954,7 @@ msgstr "Sign in with account"
 msgid "Sign out"
 msgstr "Sign out"
 
-#: src/components/harness/settings/ProviderSettings.tsx:363
+#: src/components/harness/settings/ProviderSettings.tsx:364
 msgid "Signed in"
 msgstr "Signed in"
 
@@ -6026,11 +6002,11 @@ msgstr "Submit"
 msgid "Subtasks"
 msgstr "Subtasks"
 
-#: src/components/harness/shell/ShellChrome.tsx:1269
+#: src/components/harness/shell/ShellChrome.tsx:1143
 msgid "Switch agent or session"
 msgstr "Switch agent or session"
 
-#: src/components/harness/shell/ShellChrome.tsx:859
+#: src/components/harness/shell/ShellChrome.tsx:733
 msgid "Switch conversation"
 msgstr "Switch conversation"
 
@@ -6038,12 +6014,12 @@ msgstr "Switch conversation"
 msgid "System"
 msgstr "System"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:171
 msgid "System prompt"
 msgstr "System prompt"
 
 #. placeholder {0}: activeAgent?.name ?? i18n._("No agent")
-#: src/components/harness/shell/ShellChrome.tsx:1430
+#: src/components/harness/shell/ShellChrome.tsx:1304
 msgid "Target: {0} · {modelLabel}"
 msgstr "Target: {0} · {modelLabel}"
 
@@ -6234,7 +6210,7 @@ msgstr "View result"
 msgid "View subtask result"
 msgstr "View subtask result"
 
-#: src/components/harness/settings/ProviderSettings.tsx:366
+#: src/components/harness/settings/ProviderSettings.tsx:367
 msgid "Waiting for sign-in…"
 msgstr "Waiting for sign-in…"
 
@@ -6242,7 +6218,7 @@ msgstr "Waiting for sign-in…"
 msgid "Welcome to Carmel Agent"
 msgstr "Welcome to Carmel Agent"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:230
 msgid "Working folder"
 msgstr "Working folder"
 

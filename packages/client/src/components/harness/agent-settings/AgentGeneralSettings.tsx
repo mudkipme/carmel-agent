@@ -4,7 +4,6 @@ import { CheckIcon, Trash2Icon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import type {
   AgentConfig,
-  AgentConversationMode,
   AgentMount,
   AgentThinkingLevel,
   ModelRef,
@@ -20,6 +19,7 @@ import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { agentColor, agentColorOptions, agentIconOptions } from "@/lib/agent-appearance";
 import { api } from "@/lib/api";
 import { thinkingLevelLabel } from "@/lib/labels";
+import { agentHasHome } from "@/lib/shell-route";
 import { useHarnessStore } from "@/store/harness-store";
 import { AgentAvatar } from "../shell/AgentAvatar";
 
@@ -165,26 +165,18 @@ export function AgentGeneralSettings({
               options: thinkingLevels.map((l) => ({ value: l, label: thinkingLevelLabel(l) })),
             },
             {
-              as: "select",
-              id: `${id}-conversation-mode`,
-              label: <Trans>Conversation mode</Trans>,
-              value: draft.conversationMode ?? "home",
-              triggerClassName: "w-full",
-              onChange: ((mode: string) =>
-                onChange({ conversationMode: mode as AgentConversationMode })) as (
-                v: never,
-              ) => void,
-              options: [
-                { value: "home", label: i18n._("Home first") },
-                { value: "sessions", label: i18n._("Sessions first") },
-                { value: "sessions_only", label: i18n._("Sessions only") },
-              ],
-            },
-            {
               as: "textarea",
               id: `${id}-system-prompt`,
               name: "systemPrompt",
               label: <Trans>System prompt</Trans>,
+            },
+            {
+              as: "toggle",
+              name: "conversationMode",
+              label: i18n._("Enable Home"),
+              checked: agentHasHome(draft),
+              onChange: (enabled: boolean) =>
+                onChange({ conversationMode: enabled ? "home" : "sessions_only" }),
             },
             { as: "toggle", name: "shared", label: i18n._("Shared") },
           ]}

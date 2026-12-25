@@ -26,7 +26,10 @@ export const agentIconSchema = z.enum([
   "heart",
 ]);
 export const agentColorSchema = z.enum(["blue", "green", "orange", "purple", "cyan", "pink"]);
-export const agentConversationModeSchema = z.enum(["home", "sessions", "sessions_only"]);
+export const agentConversationModeSchema = z.preprocess(
+  (mode) => (mode === "sessions" ? "home" : mode),
+  z.enum(["home", "sessions_only"]),
+);
 export const thinkingLevelSchema = z.enum([
   "off",
   "minimal",

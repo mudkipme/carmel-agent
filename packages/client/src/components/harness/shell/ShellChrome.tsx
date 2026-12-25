@@ -64,12 +64,7 @@ import { useAsyncAction, useElementWidth } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";
 import { sortSessions } from "@/lib/session-groups";
-import {
-  agentHasHome,
-  agentIsSessionFirst,
-  agentLandingPath,
-  sessionPath,
-} from "@/lib/shell-route";
+import { agentHasHome, agentLandingPath, sessionPath } from "@/lib/shell-route";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_WORKSPACE_RATIO,
@@ -220,7 +215,6 @@ export function HarnessSidebar() {
 
   const activeSubNav = view === "chat" ? (homeView ? "home" : "sessions") : view;
   const attentionLabel = i18n._("Needs your attention");
-  const sessionFirst = Boolean(activeAgent && agentIsSessionFirst(activeAgent));
   const hasHome = Boolean(activeAgent && agentHasHome(activeAgent));
   const knowledgeEnabled = Boolean(activeAgent?.permissions.read && knowledge.data?.enabled);
   const activeSummary = activeAgent
@@ -228,7 +222,6 @@ export function HarnessSidebar() {
     : undefined;
 
   const inlineSessions = useMemo(() => {
-    const cap = sessionFirst ? 25 : 12;
     const priorityIds = new Set<string>();
     const priority: SessionMetadata[] = [];
     for (const s of visibleSessions) {
@@ -244,16 +237,9 @@ export function HarnessSidebar() {
     }
     const rest = visibleSessions
       .filter((s) => !priorityIds.has(s.id))
-      .slice(0, Math.max(0, cap - priority.length));
+      .slice(0, Math.max(0, 25 - priority.length));
     return [...priority, ...rest];
-  }, [
-    activeSession?.id,
-    attentionSessionIds,
-    runOverrides,
-    runningSessionIds,
-    sessionFirst,
-    visibleSessions,
-  ]);
+  }, [activeSession?.id, attentionSessionIds, runOverrides, runningSessionIds, visibleSessions]);
 
   const handleCreateAgent = () => {
     void createAgent({
@@ -319,7 +305,7 @@ export function HarnessSidebar() {
     working?: boolean;
   }> = activeAgent
     ? [
-        ...(hasHome && !sessionFirst
+        ...(hasHome
           ? [
               {
                 path: "home",
@@ -336,17 +322,6 @@ export function HarnessSidebar() {
           icon: ListTodoIcon,
           badge: activeSummary?.tasksAttentionCount,
         },
-        ...(hasHome && sessionFirst
-          ? [
-              {
-                path: "home",
-                label: i18n._("Home"),
-                icon: HomeIcon,
-                unread: Boolean(activeSummary?.unread),
-                working: Boolean(activeSummary?.working),
-              },
-            ]
-          : []),
         { path: "schedules", label: i18n._("Schedules"), icon: CalendarClockIcon },
         ...(knowledgeEnabled
           ? [{ path: "knowledge", label: i18n._("Knowledge"), icon: BookOpenIcon }]
@@ -355,52 +330,6 @@ export function HarnessSidebar() {
     : [];
 
   const renderNavLink = (item: (typeof secondaryItems)[number]) => {
-    if (!activeAgent) return null;
-    const Icon = item.icon;
-    const active = activeSubNav === item.path;
-    return (
-      <Button
-        key={item.path}
-        asChild
-        size="sm"
-        variant={active ? "secondary" : "ghost"}
-        className="justify-start"
-      >
-        <Link
-          to={`/agents/${activeAgent.id}/${item.path}`}
-          aria-label={item.label}
-          aria-current={active ? "page" : undefined}
-          onClick={sidebar.closeSidebarOnMobile}
-        >
-          <Icon data-icon="inline-start" />
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.working && (
-            <LoaderCircleIcon
-              aria-label={i18n._("Working")}
-              className="size-3.5 shrink-0 animate-spin text-[var(--color-blue)] motion-reduce:animate-none"
-            />
-          )}
-          {item.badge ? (
-            <Badge
-              aria-hidden="true"
-              variant="secondary"
-              className="h-5 min-w-5 justify-center px-1.5 text-[11px]"
-            >
-              {item.badge}
-            </Badge>
-          ) : null}
-          {item.unread && (
-            <span
-              className="size-2 shrink-0 rounded-full bg-primary"
-              aria-label={i18n._("Unread messages")}
-            />
-          )}
-        </Link>
-      </Button>
-    );
-  };
-
-  const renderCompactNavLink = (item: (typeof secondaryItems)[number]) => {
     if (!activeAgent) return null;
     const Icon = item.icon;
     const active = activeSubNav === item.path;
@@ -631,102 +560,47 @@ export function HarnessSidebar() {
             aria-label={i18n._("Agent work")}
             className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto p-2"
           >
-            {sessionFirst ? (
-              <>
-                <Button
-                  asChild
-                  size="sm"
-                  variant={onNewSessionPage && view === "chat" ? "secondary" : "outline"}
-                  className="mb-1 shrink-0 justify-start"
+            <Button
+              asChild
+              size="sm"
+              variant={onNewSessionPage && view === "chat" ? "secondary" : "outline"}
+              className="mb-1 shrink-0 justify-start"
+            >
+              <Link
+                to={`/agents/${activeAgent.id}/sessions/new`}
+                onClick={sidebar.closeSidebarOnMobile}
+              >
+                <PlusIcon data-icon="inline-start" />
+                <Trans>New session</Trans>
+              </Link>
+            </Button>
+            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
+              {inlineSessions.map(renderSessionRow)}
+              <Button
+                asChild
+                size="sm"
+                variant={view === "sessions" ? "secondary" : "ghost"}
+                className="mt-1 shrink-0 justify-between data-[variant=ghost]:text-muted-foreground"
+              >
+                <Link
+                  to={`/agents/${activeAgent.id}/sessions`}
+                  aria-current={view === "sessions" ? "page" : undefined}
+                  onClick={sidebar.closeSidebarOnMobile}
                 >
-                  <Link
-                    to={`/agents/${activeAgent.id}/sessions/new`}
-                    onClick={sidebar.closeSidebarOnMobile}
-                  >
-                    <PlusIcon data-icon="inline-start" />
-                    <Trans>New session</Trans>
-                  </Link>
-                </Button>
-                <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
-                  {inlineSessions.map(renderSessionRow)}
-                  <Button
-                    asChild
-                    size="sm"
-                    variant={view === "sessions" ? "secondary" : "ghost"}
-                    className="mt-1 shrink-0 justify-between text-muted-foreground"
-                  >
-                    <Link
-                      to={`/agents/${activeAgent.id}/sessions`}
-                      aria-current={view === "sessions" ? "page" : undefined}
-                      onClick={sidebar.closeSidebarOnMobile}
-                    >
-                      <span className="truncate">
-                        {visibleSessions.length > inlineSessions.length ? (
-                          <Trans>All sessions ({visibleSessions.length})</Trans>
-                        ) : (
-                          <Trans>All sessions</Trans>
-                        )}
-                      </span>
-                      <ChevronRightIcon className="size-3.5 shrink-0" />
-                    </Link>
-                  </Button>
-                </div>
-                <div className="mt-auto flex shrink-0 items-center gap-1 border-t pt-2">
-                  {secondaryItems.map(renderCompactNavLink)}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex shrink-0 flex-col gap-0.5">
-                  {secondaryItems.map(renderNavLink)}
-                </div>
-                <div className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 border-t pt-2">
-                  <div className="flex shrink-0 items-center justify-between px-2 pb-1">
-                    <Link
-                      to={`/agents/${activeAgent.id}/sessions`}
-                      aria-label={i18n._("Sessions")}
-                      onClick={sidebar.closeSidebarOnMobile}
-                      className={cn(
-                        "nav-label hover:text-foreground",
-                        view === "sessions" && "text-foreground",
-                      )}
-                    >
-                      <Trans>Sessions</Trans>
-                    </Link>
-                    <IconBtn
-                      icon={PlusIcon}
-                      size="icon-xs"
-                      label={i18n._("New session")}
-                      onClick={() => {
-                        navigate(`/agents/${activeAgent.id}/sessions/new`);
-                        sidebar.closeSidebarOnMobile();
-                      }}
-                    />
-                  </div>
-                  <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
-                    {inlineSessions.map(renderSessionRow)}
-                    {visibleSessions.length > inlineSessions.length && (
-                      <Button
-                        asChild
-                        size="sm"
-                        variant={view === "sessions" ? "secondary" : "ghost"}
-                        className="mt-1 shrink-0 justify-between text-muted-foreground"
-                      >
-                        <Link
-                          to={`/agents/${activeAgent.id}/sessions`}
-                          onClick={sidebar.closeSidebarOnMobile}
-                        >
-                          <span className="truncate">
-                            <Trans>All sessions ({visibleSessions.length})</Trans>
-                          </span>
-                          <ChevronRightIcon className="size-3.5 shrink-0" />
-                        </Link>
-                      </Button>
+                  <span className="truncate">
+                    {visibleSessions.length > inlineSessions.length ? (
+                      <Trans>All sessions ({visibleSessions.length})</Trans>
+                    ) : (
+                      <Trans>All sessions</Trans>
                     )}
-                  </div>
-                </div>
-              </>
-            )}
+                  </span>
+                  <ChevronRightIcon className="size-3.5 shrink-0" />
+                </Link>
+              </Button>
+            </div>
+            <div className="mt-auto flex shrink-0 items-center gap-1 border-t pt-2">
+              {secondaryItems.map(renderNavLink)}
+            </div>
           </nav>
         )}
         <Separator />

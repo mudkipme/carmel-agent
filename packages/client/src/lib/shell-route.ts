@@ -1,4 +1,4 @@
-import type { AgentConfig, AgentConversationMode, SessionMetadata } from "@carmel-agent/shared";
+import type { AgentConfig, SessionMetadata } from "@carmel-agent/shared";
 import { isWorkspaceView } from "./workspace-layout";
 
 export type ContentView =
@@ -31,18 +31,11 @@ export type ShellRoute =
   | { kind: "empty" }
   | { kind: "ready"; agent: AgentConfig; session?: SessionMetadata };
 
-export const agentConversationMode = (
-  agent: Pick<AgentConfig, "conversationMode">,
-): AgentConversationMode => agent.conversationMode ?? "home";
-
 export const agentHasHome = (agent: Pick<AgentConfig, "conversationMode">) =>
-  agentConversationMode(agent) !== "sessions_only";
-
-export const agentIsSessionFirst = (agent: Pick<AgentConfig, "conversationMode">) =>
-  agentConversationMode(agent) !== "home";
+  agent.conversationMode !== "sessions_only";
 
 export const agentDefaultPath = (agent: Pick<AgentConfig, "id" | "conversationMode">) =>
-  agentIsSessionFirst(agent) ? `/agents/${agent.id}/sessions/new` : `/agents/${agent.id}/home`;
+  agentHasHome(agent) ? `/agents/${agent.id}/home` : `/agents/${agent.id}/sessions/new`;
 
 export function agentLandingPath(
   agent: Pick<AgentConfig, "id" | "conversationMode">,
@@ -70,7 +63,7 @@ export function resolveShellRoute(input: ShellRouteInput): ShellRoute {
   const agent = agents.find((a) => a.id === routeAgentId);
   if (!agent) return { kind: "redirect", to: "/" };
   if (input.homeView && !agentHasHome(agent))
-    return { kind: "redirect", to: `/agents/${agent.id}/sessions/new` };
+    return { kind: "redirect", to: agentDefaultPath(agent) };
   if (
     (input.view === "terminal" && !canOpenTerminal(agent, input.userId)) ||
     (input.view === "browser" && !agent.permissions.bash)

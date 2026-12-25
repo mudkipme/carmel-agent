@@ -8,14 +8,9 @@ msgstr ""
 "Language: zh-Hant\n"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Expand agents"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:497
-msgid "Collapse agents"
-msgstr ""
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:176
+msgid "Enable Home"
+msgstr "啟用主頁"
 
 #. js-lingui-explicit-id
 #: src/App.tsx:167
@@ -49,7 +44,7 @@ msgid "Create a model before creating an agent."
 msgstr "請先新增模型，再建立智能體。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:539
+#: src/components/harness/shell/ShellChrome.tsx:471
 #: src/store/harness-store.ts:172
 msgid "New agent"
 msgstr "新增智能體"
@@ -744,7 +739,7 @@ msgstr "{count, plural, other {# 個項目}}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:172
-#: src/components/harness/settings/ProviderSettings.tsx:184
+#: src/components/harness/settings/ProviderSettings.tsx:185
 #: src/hooks/use-file-browser.ts:179
 msgid "Delete {label}?"
 msgstr "刪除 {label}？"
@@ -1178,8 +1173,8 @@ msgstr "知識操作失敗"
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:108
 #: src/components/harness/AgentSettingsPage.tsx:47
-#: src/components/harness/shell/ShellChrome.tsx:118
-#: src/components/harness/shell/ShellChrome.tsx:350
+#: src/components/harness/shell/ShellChrome.tsx:113
+#: src/components/harness/shell/ShellChrome.tsx:327
 msgid "Knowledge"
 msgstr "知識庫"
 
@@ -1216,7 +1211,7 @@ msgstr "搜尋中…"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentKnowledgePage.tsx:176
-#: src/components/harness/shell/ShellChrome.tsx:160
+#: src/components/harness/shell/ShellChrome.tsx:155
 msgid "Search"
 msgstr "搜尋"
 
@@ -1272,8 +1267,8 @@ msgstr "預覽"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:117
-#: src/components/harness/shell/ShellChrome.tsx:348
+#: src/components/harness/shell/ShellChrome.tsx:112
+#: src/components/harness/shell/ShellChrome.tsx:325
 msgid "Schedules"
 msgstr "定時計劃"
 
@@ -1592,7 +1587,7 @@ msgstr "無法刪除智能體"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSettingsPage.tsx:262
-#: src/components/harness/shell/ShellChrome.tsx:948
+#: src/components/harness/shell/ShellChrome.tsx:822
 msgid "Agent settings"
 msgstr "智能體設定"
 
@@ -1799,7 +1794,7 @@ msgstr "關閉側邊欄"
 
 #. js-lingui-explicit-id
 #: src/components/harness/HarnessShell.tsx:462
-#: src/components/harness/shell/ShellChrome.tsx:840
+#: src/components/harness/shell/ShellChrome.tsx:714
 msgid "Unable to open Home"
 msgstr "無法開啟主頁"
 
@@ -1957,7 +1952,7 @@ msgstr "無法建立工作階段"
 
 #. js-lingui-explicit-id
 #: src/components/harness/NewSessionView.tsx:146
-#: src/components/harness/shell/ShellChrome.tsx:607
+#: src/components/harness/shell/ShellChrome.tsx:536
 msgid "New session in {name}"
 msgstr "在 {name} 中開始新對話"
 
@@ -2024,7 +2019,7 @@ msgstr "帳號"
 
 #. js-lingui-explicit-id
 #: src/components/harness/SettingsPage.tsx:96
-#: src/components/harness/shell/ShellChrome.tsx:742
+#: src/components/harness/shell/ShellChrome.tsx:616
 msgid "Settings"
 msgstr "設定"
 
@@ -2134,19 +2129,18 @@ msgid "Delete the brief, discussion, saved results, and all conversations."
 msgstr "刪除任務說明、討論、已儲存的結果和所有對話。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:114
-#: src/components/harness/shell/ShellChrome.tsx:324
-#: src/components/harness/shell/ShellChrome.tsx:341
-#: src/components/harness/shell/ShellChrome.tsx:813
-#: src/components/harness/shell/ShellChrome.tsx:826
+#: src/components/harness/shell/ShellChrome.tsx:109
+#: src/components/harness/shell/ShellChrome.tsx:312
+#: src/components/harness/shell/ShellChrome.tsx:687
+#: src/components/harness/shell/ShellChrome.tsx:700
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Home"
 msgstr "主頁"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:116
-#: src/components/harness/shell/ShellChrome.tsx:333
-#: src/components/harness/shell/ShellChrome.tsx:822
+#: src/components/harness/shell/ShellChrome.tsx:111
+#: src/components/harness/shell/ShellChrome.tsx:321
+#: src/components/harness/shell/ShellChrome.tsx:696
 #: src/components/harness/tasks/TasksOverview.tsx:161
 #: src/components/harness/tasks/TaskView.tsx:333
 msgid "Tasks"
@@ -2451,8 +2445,7 @@ msgstr "排隊中"
 #. js-lingui-explicit-id
 #: src/components/chat/ChatMessages.tsx:95
 #: src/components/chat/ChatMessages.tsx:354
-#: src/components/harness/shell/ShellChrome.tsx:377
-#: src/components/harness/shell/ShellChrome.tsx:591
+#: src/components/harness/shell/ShellChrome.tsx:520
 #: src/components/harness/tasks/issue-state.ts:20
 msgid "Working"
 msgstr "工作中"
@@ -2594,237 +2587,244 @@ msgid "Unable to create link"
 msgstr "無法建立連結"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Files"
 msgstr "檔案"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Browse files"
 msgstr "瀏覽檔案"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:97
+#: src/components/harness/shell/ShellChrome.tsx:92
 msgid "Close files"
 msgstr "關閉檔案"
 
 #. js-lingui-explicit-id
 #: src/components/harness/changes/ChangesView.tsx:38
 #: src/components/harness/changes/ChangesView.tsx:455
-#: src/components/harness/shell/ShellChrome.tsx:99
+#: src/components/harness/shell/ShellChrome.tsx:94
 msgid "Changes"
 msgstr "更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:101
+#: src/components/harness/shell/ShellChrome.tsx:96
 msgid "Uncommitted changes"
 msgstr "未提交的更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:102
+#: src/components/harness/shell/ShellChrome.tsx:97
 msgid "Close changes"
 msgstr "關閉更改"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:105
+#: src/components/harness/shell/ShellChrome.tsx:100
 msgid "Terminal"
 msgstr "終端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:107
+#: src/components/harness/shell/ShellChrome.tsx:102
 msgid "Open terminal"
 msgstr "開啟終端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:108
+#: src/components/harness/shell/ShellChrome.tsx:103
 msgid "Close terminal"
 msgstr "關閉終端"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Browser"
 msgstr "瀏覽器"
 
 #. js-lingui-explicit-id
 #: src/components/chat/AgentRequestCard.tsx:73
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Open browser"
 msgstr "開啟瀏覽器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:105
 msgid "Close browser"
 msgstr "關閉瀏覽器"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:115
-#: src/components/harness/shell/ShellChrome.tsx:687
-#: src/components/harness/shell/ShellChrome.tsx:1305
+#: src/components/harness/shell/ShellChrome.tsx:110
+#: src/components/harness/shell/ShellChrome.tsx:1179
 msgid "Sessions"
 msgstr "工作階段"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Collapse sidebar"
 msgstr "收起側邊欄"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:155
+#: src/components/harness/shell/ShellChrome.tsx:150
 msgid "Show sidebar"
 msgstr "顯示側邊欄"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:220
+#: src/components/harness/shell/ShellChrome.tsx:217
 msgid "Needs your attention"
 msgstr "需要你的處理"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:107
-#: src/components/harness/shell/ShellChrome.tsx:258
+#: src/components/harness/shell/ShellChrome.tsx:246
 msgid "Agent {number}"
 msgstr "智能體 {number}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentEnvironmentSettings.tsx:113
-#: src/components/harness/shell/ShellChrome.tsx:265
+#: src/components/harness/shell/ShellChrome.tsx:253
 msgid "Unable to create agent"
 msgstr "無法建立智能體"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:393
-#: src/components/harness/shell/ShellChrome.tsx:600
-msgid "Unread messages"
-msgstr "未讀訊息"
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Expand agents"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:429
+msgid "Collapse agents"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/components/chat/ChatInput.tsx:634
-#: src/components/harness/shell/ShellChrome.tsx:544
-#: src/components/harness/shell/ShellChrome.tsx:1336
+#: src/components/harness/shell/ShellChrome.tsx:476
+#: src/components/harness/shell/ShellChrome.tsx:1210
 msgid "Agents"
 msgstr "智能體"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:631
+#: src/components/harness/shell/ShellChrome.tsx:529
+msgid "Unread messages"
+msgstr "未讀訊息"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:560
 msgid "Agent work"
 msgstr "智能體工作"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:699
-#: src/components/harness/shell/ShellChrome.tsx:814
-#: src/components/harness/shell/ShellChrome.tsx:915
-msgid "New session"
-msgstr "新增工作階段"
-
-#. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:750
+#: src/components/harness/shell/ShellChrome.tsx:624
 msgid "Resize sidebar"
 msgstr "調整側邊欄寬度"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:854
+#: src/components/harness/shell/ShellChrome.tsx:688
+#: src/components/harness/shell/ShellChrome.tsx:789
+msgid "New session"
+msgstr "新增工作階段"
+
+#. js-lingui-explicit-id
+#: src/components/harness/shell/ShellChrome.tsx:728
 msgid "Switch conversation"
 msgstr "切換對話"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:894
-#: src/components/harness/shell/ShellChrome.tsx:1431
+#: src/components/harness/shell/ShellChrome.tsx:768
+#: src/components/harness/shell/ShellChrome.tsx:1305
 msgid "No agent"
 msgstr "沒有智能體"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1024
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:898
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "Workspace"
 msgstr "工作區"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1035
+#: src/components/harness/shell/ShellChrome.tsx:909
 msgid "Conversation"
 msgstr "對話"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1043
+#: src/components/harness/shell/ShellChrome.tsx:917
 msgid "Resize workspace pane"
 msgstr "調整工作區面板大小"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1049
+#: src/components/harness/shell/ShellChrome.tsx:923
 msgid "{width} pixels"
 msgstr "{width} 像素"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1079
+#: src/components/harness/shell/ShellChrome.tsx:953
 msgid "{view} workspace"
 msgstr "{view}工作區"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1091
+#: src/components/harness/shell/ShellChrome.tsx:965
 msgid "Expand {view}"
 msgstr "展開{view}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1092
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:966
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Show beside chat"
 msgstr "在聊天旁顯示"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1094
+#: src/components/harness/shell/ShellChrome.tsx:968
 msgid "Use full main area"
 msgstr "使用整個主區域"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1100
+#: src/components/harness/shell/ShellChrome.tsx:974
 msgid "Close workspace"
 msgstr "關閉工作區"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1101
+#: src/components/harness/shell/ShellChrome.tsx:975
 msgid "Back to chat"
 msgstr "返回聊天"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1169
+#: src/components/harness/shell/ShellChrome.tsx:1043
 msgid "Search titles and messages"
 msgstr "搜尋標題和訊息"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1191
+#: src/components/harness/shell/ShellChrome.tsx:1065
 msgid "Unable to search"
 msgstr "無法搜尋"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1196
+#: src/components/harness/shell/ShellChrome.tsx:1070
 msgid "No sessions found."
 msgstr "找不到對話。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1273
+#: src/components/harness/shell/ShellChrome.tsx:1147
 msgid "Jump to an agent or session..."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1279
+#: src/components/harness/shell/ShellChrome.tsx:1153
 msgid "Actions"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1374
+#: src/components/harness/shell/ShellChrome.tsx:1248
 msgid "No model"
 msgstr "沒有模型"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1397
+#: src/components/harness/shell/ShellChrome.tsx:1271
 msgid "Unable to import sessions"
 msgstr "無法匯入工作階段"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Importing..."
 msgstr "匯入中…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/shell/ShellChrome.tsx:1441
+#: src/components/harness/shell/ShellChrome.tsx:1315
 msgid "Import"
 msgstr "匯入"
 
@@ -3002,7 +3002,7 @@ msgid "Unable to save model sharing"
 msgstr "無法儲存模型共用設定"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:189
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:181
 #: src/components/harness/settings/ModelSettings.tsx:260
 msgid "Shared"
 msgstr "已共用"
@@ -3025,7 +3025,7 @@ msgstr "模型供應商"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ModelSettings.tsx:308
-#: src/components/harness/settings/ProviderSettings.tsx:303
+#: src/components/harness/settings/ProviderSettings.tsx:304
 msgid "Choose a provider"
 msgstr "選擇供應商"
 
@@ -3055,79 +3055,79 @@ msgid "Search {length} models..."
 msgstr "搜尋 {length} 個模型…"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:87
+#: src/components/harness/settings/ProviderSettings.tsx:88
 msgid "Unable to start OAuth login"
 msgstr "無法啟動 OAuth 登入"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:97
+#: src/components/harness/settings/ProviderSettings.tsx:98
 msgid "Unable to submit OAuth login"
 msgstr "無法提交 OAuth 登入"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:176
+#: src/components/harness/settings/ProviderSettings.tsx:177
 msgid "Unable to save provider"
 msgstr "無法儲存供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:185
+#: src/components/harness/settings/ProviderSettings.tsx:186
 msgid "This also removes {length} model entries. Affected agents and sessions will fall back automatically."
 msgstr "這也會移除 {length} 個模型項目。受影響的智能體和工作階段將自動退回到其他模型。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:189
-#: src/components/harness/settings/ProviderSettings.tsx:262
+#: src/components/harness/settings/ProviderSettings.tsx:190
+#: src/components/harness/settings/ProviderSettings.tsx:263
 msgid "Delete provider"
 msgstr "刪除供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:195
+#: src/components/harness/settings/ProviderSettings.tsx:196
 msgid "Unable to delete provider"
 msgstr "無法刪除供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:228
+#: src/components/harness/settings/ProviderSettings.tsx:229
 msgid "{modelCount, plural, one {# model} other {# models}}"
 msgstr "{modelCount, plural, other {# 個模型}}"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
+#: src/components/harness/settings/ProviderSettings.tsx:283
 msgid "Edit provider"
 msgstr "編輯供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:282
-#: src/components/harness/settings/ProviderSettings.tsx:484
+#: src/components/harness/settings/ProviderSettings.tsx:283
+#: src/components/harness/settings/ProviderSettings.tsx:485
 msgid "Add provider"
 msgstr "新增供應商"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:347
+#: src/components/harness/settings/ProviderSettings.tsx:348
 msgid "Saved · enter a new key to replace it"
 msgstr "已儲存 · 輸入新金鑰以取代"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:349
+#: src/components/harness/settings/ProviderSettings.tsx:350
 msgid "Optional"
 msgstr "選填"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:452
+#: src/components/harness/settings/ProviderSettings.tsx:453
 msgid "Provider default"
 msgstr "供應商預設值"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:481
+#: src/components/harness/settings/ProviderSettings.tsx:482
 msgid "Add and sign in"
 msgstr "新增並登入"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:482
+#: src/components/harness/settings/ProviderSettings.tsx:483
 msgid "Save and sign in"
 msgstr "儲存並登入"
 
 #. js-lingui-explicit-id
-#: src/components/harness/settings/ProviderSettings.tsx:485
+#: src/components/harness/settings/ProviderSettings.tsx:486
 msgid "Save changes"
 msgstr "儲存變更"
 
@@ -3656,33 +3656,18 @@ msgid "Agent color"
 msgstr "智能體顏色"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:178
-msgid "Home first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:179
-msgid "Sessions first"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:180
-msgid "Sessions only"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
 msgid "Danger zone"
 msgstr "危險區域"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:196
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:188
 msgid "Deleting an agent also deletes sessions that belong to it."
 msgstr "刪除智能體也會刪除其所屬工作階段。"
 
 #. js-lingui-explicit-id
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:252
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:254
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:244
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
 msgid "Subfolder"
 msgstr "子資料夾"
 
@@ -4610,7 +4595,7 @@ msgstr "在設定中新增模型以開始聊天。"
 msgid "Add a provider in <0>Providers</0> first."
 msgstr "請先在<0>供應商</0>中新增供應商。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:256
+#: src/components/harness/settings/ProviderSettings.tsx:257
 msgid "Add models"
 msgstr "新增模型"
 
@@ -4618,8 +4603,8 @@ msgstr "新增模型"
 msgid "Add mount"
 msgstr "新增掛載"
 
-#: src/components/harness/settings/ProviderSettings.tsx:213
-#: src/components/harness/settings/ProviderSettings.tsx:272
+#: src/components/harness/settings/ProviderSettings.tsx:214
+#: src/components/harness/settings/ProviderSettings.tsx:273
 msgid "Add provider"
 msgstr "新增供應商"
 
@@ -4641,8 +4626,8 @@ msgstr "新增範本"
 msgid "Admin"
 msgstr "管理員"
 
-#: src/components/harness/shell/ShellChrome.tsx:508
-#: src/components/harness/shell/ShellChrome.tsx:533
+#: src/components/harness/shell/ShellChrome.tsx:440
+#: src/components/harness/shell/ShellChrome.tsx:465
 msgid "Agents"
 msgstr ""
 
@@ -4654,15 +4639,14 @@ msgstr "別名"
 msgid "All changes"
 msgstr "所有更改"
 
-#: src/components/harness/shell/ShellChrome.tsx:667
+#: src/components/harness/shell/ShellChrome.tsx:594
 msgid "All sessions"
-msgstr ""
+msgstr "所有工作階段"
 
 #. placeholder {0}: visibleSessions.length
-#: src/components/harness/shell/ShellChrome.tsx:665
-#: src/components/harness/shell/ShellChrome.tsx:720
+#: src/components/harness/shell/ShellChrome.tsx:592
 msgid "All sessions ({0})"
-msgstr ""
+msgstr "所有工作階段（{0}）"
 
 #: src/components/harness/agent-settings/AgentIntegrationsSettings.tsx:190
 msgid "Allow proactive messages, including scheduled task alerts"
@@ -4680,12 +4664,12 @@ msgstr "有一條即時訊息投遞需要處理。重新傳送前請在“整合
 msgid "Anyone with the link can read the messages and answers, but not the agent's work. Later messages are added only when you update the link."
 msgstr "任何擁有連結的人都可以檢視訊息和回答，但看不到智能體的工作過程。之後的訊息只有在你更新連結後才會加入。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:458
+#: src/components/harness/settings/ProviderSettings.tsx:459
 msgid "API"
 msgstr "API"
 
-#: src/components/harness/settings/ProviderSettings.tsx:334
-#: src/components/harness/settings/ProviderSettings.tsx:343
+#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:344
 msgid "API key"
 msgstr "API 金鑰"
 
@@ -4723,7 +4707,7 @@ msgid "Back to tasks"
 msgstr "返回任務列表"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:62
-#: src/components/harness/settings/ProviderSettings.tsx:448
+#: src/components/harness/settings/ProviderSettings.tsx:449
 msgid "Base URL"
 msgstr "基礎 URL"
 
@@ -4769,8 +4753,8 @@ msgstr "構建嵌入向量"
 #: src/components/harness/agent-settings/AgentMcpSettings.tsx:309
 #: src/components/harness/AgentKnowledgePage.tsx:519
 #: src/components/harness/settings/FieldList.tsx:181
-#: src/components/harness/settings/ProviderSettings.tsx:471
-#: src/components/harness/shell/ShellChrome.tsx:1438
+#: src/components/harness/settings/ProviderSettings.tsx:472
+#: src/components/harness/shell/ShellChrome.tsx:1312
 #: src/components/harness/UnsavedChangesDialog.tsx:92
 #: src/components/PiChat.tsx:682
 msgid "Cancel"
@@ -4784,7 +4768,7 @@ msgstr "取消設定"
 msgid "Cancel task"
 msgstr "取消任務"
 
-#: src/components/harness/settings/ProviderSettings.tsx:461
+#: src/components/harness/settings/ProviderSettings.tsx:462
 msgid "Chat Completions"
 msgstr "Chat Completions"
 
@@ -4804,7 +4788,7 @@ msgstr "清除篩選"
 msgid "Clipboard access is blocked. Select this text and copy it using your device’s copy command."
 msgstr "剪貼簿存取被阻止。請選中此文字並使用裝置的複製命令。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:471
+#: src/components/harness/settings/ProviderSettings.tsx:472
 #: src/components/ui/dialog.tsx:43
 msgid "Close"
 msgstr "關閉"
@@ -4821,7 +4805,7 @@ msgstr "顏色"
 msgid "Command"
 msgstr "命令"
 
-#: src/components/harness/settings/ProviderSettings.tsx:207
+#: src/components/harness/settings/ProviderSettings.tsx:208
 msgid "Connect a model provider, then add its models in Models."
 msgstr "連接模型供應商，然後在「模型」中新增其模型。"
 
@@ -4853,7 +4837,7 @@ msgstr "上下文"
 msgid "Context window"
 msgstr "上下文視窗"
 
-#: src/components/harness/settings/ProviderSettings.tsx:434
+#: src/components/harness/settings/ProviderSettings.tsx:435
 msgid "Continue"
 msgstr "繼續"
 
@@ -4861,10 +4845,6 @@ msgstr "繼續"
 #: src/components/tasks/TaskSubtasks.tsx:206
 msgid "Conversation"
 msgstr "對話"
-
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:170
-msgid "Conversation mode"
-msgstr ""
 
 #: src/components/harness/shell/ShareSessionDialog.tsx:90
 msgid "Copied"
@@ -4946,7 +4926,7 @@ msgstr "拒絕"
 msgid "Deep"
 msgstr "深入"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:246
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
 msgid "Default folder"
 msgstr "預設資料夾"
 
@@ -4968,7 +4948,7 @@ msgstr "預設思考深度"
 msgid "Delete"
 msgstr "刪除"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:203
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:195
 msgid "Delete agent"
 msgstr "刪除智能體"
 
@@ -5016,7 +4996,7 @@ msgstr "關閉提示"
 
 #: src/components/harness/AgentSessionsPage.tsx:179
 #: src/components/harness/settings/ApiKeySettings.tsx:74
-#: src/components/harness/settings/ProviderSettings.tsx:475
+#: src/components/harness/settings/ProviderSettings.tsx:476
 msgid "Done"
 msgstr "完成"
 
@@ -5153,7 +5133,7 @@ msgstr "前往"
 msgid "History"
 msgstr "歷史"
 
-#: src/components/harness/shell/ShellChrome.tsx:868
+#: src/components/harness/shell/ShellChrome.tsx:742
 msgid "Home"
 msgstr "主頁"
 
@@ -5193,11 +5173,11 @@ msgstr ""
 msgid "Import .env"
 msgstr "匯入 .env"
 
-#: src/components/harness/shell/ShellChrome.tsx:1415
+#: src/components/harness/shell/ShellChrome.tsx:1289
 msgid "Import Open WebUI JSON exports into the selected agent."
 msgstr "將 Open WebUI JSON 匯出檔案匯入所選智能體。"
 
-#: src/components/harness/shell/ShellChrome.tsx:1412
+#: src/components/harness/shell/ShellChrome.tsx:1286
 msgid "Import sessions"
 msgstr "匯入工作階段"
 
@@ -5361,7 +5341,7 @@ msgstr "移至主題"
 #: src/components/harness/AgentSchedulesPage.tsx:324
 #: src/components/harness/files/FileManagerView.tsx:299
 #: src/components/harness/settings/ApiKeySettings.tsx:116
-#: src/components/harness/settings/ProviderSettings.tsx:321
+#: src/components/harness/settings/ProviderSettings.tsx:322
 msgid "Name"
 msgstr "名稱"
 
@@ -5370,7 +5350,7 @@ msgstr "名稱"
 msgid "Nested tool calls ({0})"
 msgstr "嵌套工具調用（{0}）"
 
-#: src/components/harness/shell/ShellChrome.tsx:622
+#: src/components/harness/shell/ShellChrome.tsx:551
 msgid "New agent"
 msgstr "新增智能體"
 
@@ -5399,13 +5379,13 @@ msgid "New schedule"
 msgstr "新增定時計劃"
 
 #: src/components/harness/AgentSessionsPage.tsx:193
-#: src/components/harness/shell/ShellChrome.tsx:647
-#: src/components/harness/shell/ShellChrome.tsx:876
+#: src/components/harness/shell/ShellChrome.tsx:574
+#: src/components/harness/shell/ShellChrome.tsx:750
 msgid "New session"
 msgstr "新增工作階段"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1286
+#: src/components/harness/shell/ShellChrome.tsx:1160
 msgid "New session in {0}"
 msgstr ""
 
@@ -5431,7 +5411,7 @@ msgstr "後續行"
 msgid "No activity yet."
 msgstr "暫無活動。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:245
+#: src/components/harness/settings/ProviderSettings.tsx:246
 msgid "No API key"
 msgstr "無 API 金鑰"
 
@@ -5451,7 +5431,7 @@ msgstr "未找到已設定的模型。"
 msgid "No matches"
 msgstr "沒有相符結果"
 
-#: src/components/harness/shell/ShellChrome.tsx:1276
+#: src/components/harness/shell/ShellChrome.tsx:1150
 msgid "No matches found."
 msgstr ""
 
@@ -5471,7 +5451,7 @@ msgstr "未找到模型。"
 msgid "No providers are set up yet. Ask an administrator to add one."
 msgstr "尚未設定供應商。請聯絡管理員新增。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:206
+#: src/components/harness/settings/ProviderSettings.tsx:207
 msgid "No providers yet"
 msgstr "尚無供應商"
 
@@ -5499,8 +5479,8 @@ msgstr "尚無來源"
 msgid "No uncommitted changes."
 msgstr "沒有未提交的更改。"
 
-#: src/components/harness/settings/ProviderSettings.tsx:243
-#: src/components/harness/settings/ProviderSettings.tsx:368
+#: src/components/harness/settings/ProviderSettings.tsx:244
+#: src/components/harness/settings/ProviderSettings.tsx:369
 msgid "Not signed in"
 msgstr "未登入"
 
@@ -5542,7 +5522,7 @@ msgid "One original tool name per line. An empty list exposes no tools."
 msgstr "每行一個原始工具名稱。空列表表示不開放任何工具。"
 
 #. placeholder {0}: activeAgent.name
-#: src/components/harness/shell/ShellChrome.tsx:1296
+#: src/components/harness/shell/ShellChrome.tsx:1170
 msgid "Open {0} Home"
 msgstr ""
 
@@ -5576,7 +5556,7 @@ msgstr "開啟訊息"
 msgid "Open session"
 msgstr "開啟工作階段"
 
-#: src/components/harness/settings/ProviderSettings.tsx:387
+#: src/components/harness/settings/ProviderSettings.tsx:388
 msgid "Open sign-in page"
 msgstr "開啟登入頁面"
 
@@ -5651,7 +5631,7 @@ msgstr "僅供你與此智慧體使用。建立新上下文時會保留這些筆
 msgid "Prompt"
 msgstr "提示詞"
 
-#: src/components/harness/settings/ProviderSettings.tsx:301
+#: src/components/harness/settings/ProviderSettings.tsx:302
 msgid "Provider"
 msgstr "供應商"
 
@@ -5737,7 +5717,7 @@ msgstr "請求修改"
 msgid "Request timeout (seconds)"
 msgstr "請求逾時（秒）"
 
-#: src/components/harness/settings/ProviderSettings.tsx:462
+#: src/components/harness/settings/ProviderSettings.tsx:463
 msgid "Responses"
 msgstr "Responses"
 
@@ -5852,7 +5832,7 @@ msgstr "使用飛書或 Lark 行動應用程式掃碼，並批准建立機器人
 msgid "Scope"
 msgstr "適用範圍"
 
-#: src/components/harness/shell/ShellChrome.tsx:1134
+#: src/components/harness/shell/ShellChrome.tsx:1008
 msgid "Search"
 msgstr "搜尋"
 
@@ -5872,7 +5852,7 @@ msgstr "搜尋模式"
 msgid "Search notice"
 msgstr "搜尋提示"
 
-#: src/components/harness/shell/ShellChrome.tsx:1184
+#: src/components/harness/shell/ShellChrome.tsx:1058
 msgid "Searching…"
 msgstr "正在搜尋…"
 
@@ -5919,10 +5899,6 @@ msgstr "伺服器 ID"
 msgid "Server URL"
 msgstr "伺服器 URL"
 
-#: src/components/harness/shell/ShellChrome.tsx:694
-msgid "Sessions"
-msgstr ""
-
 #: src/components/harness/settings/UserSettings.tsx:123
 msgid "Set"
 msgstr "設定"
@@ -5966,11 +5942,11 @@ msgstr "已與 {0} 共用。此處的變更也會套用到它們。"
 msgid "Show {0} more"
 msgstr "再顯示 {0} 項"
 
-#: src/components/harness/settings/ProviderSettings.tsx:375
+#: src/components/harness/settings/ProviderSettings.tsx:376
 msgid "Sign in again"
 msgstr "重新登入"
 
-#: src/components/harness/settings/ProviderSettings.tsx:335
+#: src/components/harness/settings/ProviderSettings.tsx:336
 msgid "Sign in with account"
 msgstr "使用帳號登入"
 
@@ -5978,7 +5954,7 @@ msgstr "使用帳號登入"
 msgid "Sign out"
 msgstr "登出"
 
-#: src/components/harness/settings/ProviderSettings.tsx:363
+#: src/components/harness/settings/ProviderSettings.tsx:364
 msgid "Signed in"
 msgstr "已登入"
 
@@ -6026,11 +6002,11 @@ msgstr "提交"
 msgid "Subtasks"
 msgstr "子任務"
 
-#: src/components/harness/shell/ShellChrome.tsx:1269
+#: src/components/harness/shell/ShellChrome.tsx:1143
 msgid "Switch agent or session"
 msgstr ""
 
-#: src/components/harness/shell/ShellChrome.tsx:859
+#: src/components/harness/shell/ShellChrome.tsx:733
 msgid "Switch conversation"
 msgstr "切換對話"
 
@@ -6038,12 +6014,12 @@ msgstr "切換對話"
 msgid "System"
 msgstr "跟隨系統"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:187
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:171
 msgid "System prompt"
 msgstr "系統提示詞"
 
 #. placeholder {0}: activeAgent?.name ?? i18n._("No agent")
-#: src/components/harness/shell/ShellChrome.tsx:1430
+#: src/components/harness/shell/ShellChrome.tsx:1304
 msgid "Target: {0} · {modelLabel}"
 msgstr ""
 
@@ -6234,7 +6210,7 @@ msgstr "查看結果"
 msgid "View subtask result"
 msgstr "查看子任務結果"
 
-#: src/components/harness/settings/ProviderSettings.tsx:366
+#: src/components/harness/settings/ProviderSettings.tsx:367
 msgid "Waiting for sign-in…"
 msgstr "正在等待登入…"
 
@@ -6242,7 +6218,7 @@ msgstr "正在等待登入…"
 msgid "Welcome to Carmel Agent"
 msgstr "歡迎使用 Carmel Agent"
 
-#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:238
+#: src/components/harness/agent-settings/AgentGeneralSettings.tsx:230
 msgid "Working folder"
 msgstr "工作資料夾"
 

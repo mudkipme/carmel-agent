@@ -215,7 +215,6 @@ components:
           type: string
           enum:
             - home
-            - sessions
             - sessions_only
           default: home
         defaultModelRefId:
@@ -345,7 +344,6 @@ components:
           type: string
           enum:
             - home
-            - sessions
             - sessions_only
           default: home
         mcpServers:

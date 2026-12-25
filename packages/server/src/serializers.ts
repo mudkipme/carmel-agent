@@ -20,7 +20,7 @@ export const serializeUser = (u: typeof users.$inferSelect): Shared.User => ({
 export const serializeAgentSettings = (a: typeof agents.$inferSelect): Shared.AgentConfig => ({
   ...a,
   color: a.color ?? undefined,
-  conversationMode: a.conversationMode ?? "home",
+  conversationMode: Shared.agentConversationModeSchema.parse(a.conversationMode ?? "home"),
   defaultThinkingLevel: a.defaultThinkingLevel ?? "off",
 });
 

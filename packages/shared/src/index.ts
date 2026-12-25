@@ -88,7 +88,7 @@ export type AgentConfig = Omit<
   generativeUiEnabled?: boolean;
   conversationMode?: AgentConversationMode;
 };
-export type AgentConversationMode = "home" | "sessions" | "sessions_only";
+export type AgentConversationMode = ApiSchemas["AgentConfig"]["conversationMode"];
 export type AgentMcpTestResult = { tools: Array<{ name: string; label: string }> };
 export type Environment = ApiSchemas["Environment"];
 export type EnvironmentSecret = ApiSchemas["EnvironmentSecret"];
