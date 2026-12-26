@@ -11,9 +11,11 @@ import {
   createContainer,
   createStreamDemuxer,
   imageExists,
+  instanceLabel,
   isSandboxConfigured,
   listManagedContainers,
   removeContainer,
+  sandboxUnavailableMessage,
   startContainer,
 } from "../runtime/sandbox/runtime-client.ts";
 import {
@@ -83,7 +85,7 @@ export const knowledgeWorkerSearchSchema = knowledgeWorkerStatusSchema.extend({
 });
 
 const code = readFileSync(new URL("./worker.mjs", import.meta.url), "utf8");
-const label = "carmel.knowledge";
+const label = instanceLabel("carmel.knowledge");
 const workers = new Map<string, { signature: string; client: WorkerClient; lastUsed: number }>();
 let reaper: ReturnType<typeof setInterval> | undefined;
 const MAX_RESPONSE = 512 * 1024;
@@ -92,6 +94,9 @@ const positive = (v: string | undefined, fallback: number) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
+
+const withoutDrive = (path: string) =>
+  process.platform === "win32" ? path.replace(/^[A-Za-z]:/, "") : path;
 
 function hostPath(path: string) {
   const rel = relative(dataDir, path);
@@ -115,7 +120,7 @@ export function knowledgeContainerSpec(plan: KnowledgeWorkerPlan, identity: Sand
       ? [`${hostPath(plan.model.hostPath)}:${plan.model.containerPath}:ro${relabel}`]
       : []),
   ];
-  if (binds.some((b) => b.split(":").length !== 3))
+  if (binds.some((b) => withoutDrive(b).split(":").length !== 3))
     throw new Error("Knowledge mount paths cannot contain colons.");
   return {
     Image:
@@ -187,7 +192,7 @@ async function callWorker(
   signal?: AbortSignal,
 ) {
   if (!isSandboxConfigured())
-    throw new Error("Knowledge runner unavailable. Configure a Podman or Docker socket.");
+    throw new Error(`Knowledge runner unavailable. ${sandboxUnavailableMessage()}`);
   signal?.throwIfAborted();
   const key = plan.scopeKey ?? plan.agentId;
   const signature = sha256(JSON.stringify(plan));

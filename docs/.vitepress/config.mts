@@ -33,6 +33,7 @@ export default defineConfig({
           text: "Getting started",
           items: [
             { text: "Introduction", link: "/guide/introduction" },
+            { text: "Desktop app", link: "/guide/desktop-app" },
             { text: "Quick start", link: "/guide/quick-start" },
             { text: "Core concepts", link: "/guide/concepts" },
           ],

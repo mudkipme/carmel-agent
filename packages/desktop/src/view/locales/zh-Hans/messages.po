@@ -1,0 +1,267 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-26 16:39+0900\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: zh-Hans\n"
+
+#: src/view/AddEnvironment.tsx:151
+msgid "Add"
+msgstr "添加"
+
+#: src/view/AddEnvironment.tsx:151
+msgid "Add anyway"
+msgstr "仍要添加"
+
+#: src/view/AddEnvironment.tsx:18
+#: src/view/EnvironmentRail.tsx:51
+msgid "Add server"
+msgstr "添加服务器"
+
+#: src/view/EnvironmentSettings.tsx:121
+#: src/view/EnvironmentSettings.tsx:204
+#: src/view/EnvironmentStatusPage.tsx:81
+msgid "Cancel"
+msgstr "取消"
+
+#: src/view/RuntimeField.tsx:62
+msgid "Commands, the browser, and Knowledge will not be available."
+msgstr "命令、浏览器和知识库将不可用。"
+
+#: src/view/EnvironmentStatusPage.tsx:60
+msgid "Connect"
+msgstr "连接"
+
+#: src/view/EnvironmentStatusPage.tsx:75
+msgid "Connecting…"
+msgstr "正在连接…"
+
+#: src/view/RuntimeField.tsx:40
+msgid "Container runtime"
+msgstr "容器运行时"
+
+#: src/view/EnvironmentSettings.tsx:207
+msgid "Delete"
+msgstr "删除"
+
+#. placeholder {0}: environment.name
+#: src/view/EnvironmentSettings.tsx:186
+msgid "Delete {0}?"
+msgstr "删除 {0}？"
+
+#: src/view/EnvironmentSettings.tsx:176
+msgid "Delete server"
+msgstr "删除服务器"
+
+#: src/view/EnvironmentSettings.tsx:231
+msgid "Downloading the runner image…"
+msgstr "正在下载运行器镜像…"
+
+#: src/view/App.tsx:26
+msgid "Edit"
+msgstr "编辑"
+
+#: src/view/messages.ts:27
+msgid "Enter a valid server address."
+msgstr "请输入有效的服务器地址。"
+
+#: src/view/EnvironmentSettings.tsx:101
+msgid "Environment variables"
+msgstr "环境变量"
+
+#: src/view/EnvironmentSettings.tsx:267
+msgid "Install"
+msgstr "安装"
+
+#: src/view/AddEnvironment.tsx:90
+msgid "Install and set up"
+msgstr "安装并设置"
+
+#: src/view/messages.ts:31
+msgid "Install Podman with your system's package manager, then try again."
+msgstr "请使用系统的软件包管理器安装 Podman，然后重试。"
+
+#: src/view/AddEnvironment.tsx:45
+#: src/view/AddEnvironment.tsx:63
+msgid "Local"
+msgstr "本地"
+
+#: src/view/AddEnvironment.tsx:74
+#: src/view/AddEnvironment.tsx:141
+#: src/view/EnvironmentSettings.tsx:70
+msgid "Name"
+msgstr "名称"
+
+#: src/view/messages.ts:33
+msgid "No free port was found."
+msgstr "未找到可用端口。"
+
+#: src/view/RuntimeField.tsx:56
+msgid "None"
+msgstr "无"
+
+#: src/view/EnvironmentSettings.tsx:168
+msgid "Open data folder"
+msgstr "打开数据文件夹"
+
+#: src/view/EnvironmentSettings.tsx:233
+msgid "Preparing the container runtime…"
+msgstr "正在准备容器运行时…"
+
+#: src/view/App.tsx:28
+#: src/view/EnvironmentRail.tsx:56
+msgid "Reload"
+msgstr "重新加载"
+
+#: src/view/AddEnvironment.tsx:26
+msgid "Remote server"
+msgstr "远程服务器"
+
+#: src/view/EnvironmentSettings.tsx:176
+#: src/view/EnvironmentSettings.tsx:207
+msgid "Remove"
+msgstr "移除"
+
+#. placeholder {0}: environment.name
+#: src/view/EnvironmentSettings.tsx:188
+msgid "Remove {0}?"
+msgstr "移除 {0}？"
+
+#: src/view/messages.ts:35
+msgid "Requires a Mac with Apple silicon."
+msgstr "需要搭载 Apple 芯片的 Mac。"
+
+#: src/view/messages.ts:37
+msgid "Requires macOS 26 or later."
+msgstr "需要 macOS 26 或更高版本。"
+
+#: src/view/messages.ts:41
+msgid "Restart Windows to finish installing WSL, then try again."
+msgstr "请重启 Windows 以完成 WSL 安装，然后重试。"
+
+#: src/view/messages.ts:21
+msgid "Rootless Docker and Docker with userns-remap are not supported."
+msgstr "不支持 Rootless Docker 和启用 userns-remap 的 Docker。"
+
+#: src/view/EnvironmentSettings.tsx:118
+msgid "Save"
+msgstr "保存"
+
+#: src/view/AddEnvironment.tsx:120
+#: src/view/EnvironmentSettings.tsx:83
+msgid "Server address"
+msgstr "服务器地址"
+
+#: src/view/EnvironmentRail.tsx:61
+#: src/view/EnvironmentSettings.tsx:65
+msgid "Server settings"
+msgstr "服务器设置"
+
+#: src/view/AddEnvironment.tsx:90
+msgid "Set up"
+msgstr "设置"
+
+#: src/view/EnvironmentStatusPage.tsx:49
+msgid "Settings"
+msgstr "设置"
+
+#. placeholder {0}: selected.installs
+#: src/view/RuntimeField.tsx:70
+msgid "Setup asks for administrator approval to install <0>{0}</0>"
+msgstr "设置时会请求管理员授权以安装 <0>{0}</0>"
+
+#: src/view/messages.ts:17
+msgid "Something went wrong."
+msgstr "出错了。"
+
+#: src/view/EnvironmentSettings.tsx:160
+#: src/view/EnvironmentStatusPage.tsx:60
+msgid "Start"
+msgstr "启动"
+
+#: src/view/messages.ts:39
+msgid "Start Carmel Agent as a normal user instead of root."
+msgstr "请以普通用户而非 root 身份启动 Carmel Agent。"
+
+#: src/view/EnvironmentStatusPage.tsx:73
+msgid "Starting the server…"
+msgstr "正在启动服务器…"
+
+#: src/view/EnvironmentSettings.tsx:148
+msgid "Stop"
+msgstr "停止"
+
+#: src/view/EnvironmentStatusPage.tsx:71
+msgid "Stopping…"
+msgstr "正在停止…"
+
+#: src/view/messages.ts:43
+msgid "The container runtime is not installed."
+msgstr "未安装容器运行时。"
+
+#: src/view/messages.ts:45
+msgid "The container runtime is not running. Start it, then try again."
+msgstr "容器运行时未运行。请启动后重试。"
+
+#: src/view/messages.ts:25
+msgid "The downloaded installer could not be verified."
+msgstr "无法验证下载的安装程序。"
+
+#: src/view/EnvironmentSettings.tsx:198
+msgid "The server and its data are not affected."
+msgstr "服务器及其数据不受影响。"
+
+#: src/view/messages.ts:53
+msgid "The server could not be reached."
+msgstr "无法连接到服务器。"
+
+#: src/view/messages.ts:49
+msgid "The server did not become ready in time."
+msgstr "服务器未能及时就绪。"
+
+#: src/view/messages.ts:47
+msgid "The server stopped unexpectedly."
+msgstr "服务器意外停止。"
+
+#: src/view/messages.ts:51
+msgid "This address does not look like Carmel Agent."
+msgstr "此地址似乎不是 Carmel Agent。"
+
+#: src/view/AddEnvironment.tsx:23
+msgid "This computer"
+msgstr "此电脑"
+
+#: src/view/EnvironmentSettings.tsx:193
+msgid "This permanently deletes its conversations, agents, workspaces, and settings from this computer."
+msgstr "这将从此电脑永久删除其对话、智能体、工作区和设置。"
+
+#: src/view/messages.ts:23
+msgid "This server has already been added."
+msgstr "此服务器已添加。"
+
+#: src/view/EnvironmentSettings.tsx:267
+#: src/view/EnvironmentStatusPage.tsx:46
+msgid "Try again"
+msgstr "重试"
+
+#: src/view/EnvironmentSettings.tsx:248
+msgid "Update runner image"
+msgstr "更新运行器镜像"
+
+#: src/view/App.tsx:27
+msgid "View"
+msgstr "视图"
+
+#: src/view/App.tsx:29
+msgid "Window"
+msgstr "窗口"
+
+#: src/view/messages.ts:29
+msgid "Write each variable as NAME=value."
+msgstr "请按 NAME=value 格式填写每个变量。"
+
+#: src/view/messages.ts:19
+msgid "Your user cannot access the Docker socket."
+msgstr "当前用户无法访问 Docker 套接字。"

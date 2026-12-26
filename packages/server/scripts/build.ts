@@ -2,7 +2,7 @@
 // without node_modules. Development and tests run the sources directly.
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 
@@ -14,12 +14,16 @@ const resolve = (specifier: string) => fileURLToPath(import.meta.resolve(specifi
 // own files keep their place, so `../../drizzle/` and the like still resolve;
 // dependencies appear under `dist/node_modules/<package>`.
 function bundledPath(file: string) {
-  const index = file.lastIndexOf("/node_modules/");
-  return index === -1 ? relative(dist, file) : file.slice(index + 1);
+  const index = toPosix(file).lastIndexOf("/node_modules/");
+  return toPosix(index === -1 ? relative(dist, file) : file.slice(index + 1));
+}
+
+function toPosix(file: string) {
+  return file.replaceAll(sep, "/");
 }
 
 function packageRoot(file: string) {
-  return file.match(/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0];
+  return file.match(/^.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+/)?.[0];
 }
 
 const packagesReadingOwnFiles = new Set<string>();
@@ -46,7 +50,7 @@ const { output } = await build({
     {
       name: "preserve-source-urls",
       transform: {
-        filter: { id: /^\/.*\.[cm]?[jt]s$/, code: /import\.meta\.url|\b__dirname\b/ },
+        filter: { id: /^(?:\/|[A-Z]:).*\.[cm]?[jt]s$/i, code: /import\.meta\.url|\b__dirname\b/ },
         handler(code, id) {
           const root = packageRoot(id);
           if (root) packagesReadingOwnFiles.add(root);

@@ -41,6 +41,10 @@ It runs on your machine or your server. Agents contact the model providers, webs
 
 The container socket is only needed for the bash sandbox. Without it, Carmel Agent still runs — chat, files, and network tools all work, and bash commands return a "sandbox unavailable" error.
 
+## Desktop App
+
+The desktop app for Linux, macOS, and Windows runs a local server and connects to remote ones. For bash, the browser, and Knowledge, it sets up Podman, Apple Container, or WSL Containers. Download an installer from [Releases](https://github.com/mudkipme/carmel-agent/releases) and see [Desktop app](docs/guide/desktop-app.md).
+
 ## Quick Start
 
 Download the Compose file. The server uses `ghcr.io/mudkipme/carmel-agent:latest`; agent commands use `ghcr.io/mudkipme/carmel-agent-runner:latest`.
@@ -82,7 +86,7 @@ printf 'CARMEL_USERNS_MODE=host\nCARMEL_RUNTIME_SOCKET=/var/run/docker.sock\nCAR
 
 Keep these variables in your shell or Compose `.env`. The server and runners use your host UID/GID so workspace and home files retain your ownership. See the [upgrade notes](docs/self-hosting/backups-and-upgrades.md#upgrading) for existing installations.
 
-For HTTPS, backups, reverse proxies, release pinning, and building custom images, see [Self-hosting](docs/self-hosting/installation.md). Published images currently target Linux amd64.
+For HTTPS, backups, reverse proxies, release pinning, and building custom images, see [Self-hosting](docs/self-hosting/installation.md). Published images support Linux on amd64 and arm64.
 
 ## First Steps After Login
 
@@ -107,7 +111,7 @@ Select the agent you want the chats to land in, open the import dialog from the 
 
 The full documentation lives in [`docs/`](docs/) and builds into a static site with `pnpm docs:dev` or `pnpm docs:build`.
 
-- **Guide** — [Quick start](docs/guide/quick-start.md), [core concepts](docs/guide/concepts.md), [chat](docs/guide/chat.md), [agents](docs/guide/agents.md), [workspace, terminal, and browser](docs/guide/workspace.md), [Home and memory](docs/guide/home-and-memory.md), [Knowledge](docs/guide/knowledge.md), [Tasks](docs/guide/tasks.md), [Schedules](docs/guide/schedules.md), [collaboration](docs/guide/collaboration.md), [questions and credentials](docs/guide/questions-and-credentials.md), [messaging apps](docs/guide/messaging-apps.md), [skills and templates](docs/guide/skills-and-templates.md), [MCP](docs/guide/mcp.md), and [Codemode](docs/guide/codemode.md).
+- **Guide** — [Desktop app](docs/guide/desktop-app.md), [quick start](docs/guide/quick-start.md), [core concepts](docs/guide/concepts.md), [chat](docs/guide/chat.md), [agents](docs/guide/agents.md), [workspace, terminal, and browser](docs/guide/workspace.md), [Home and memory](docs/guide/home-and-memory.md), [Knowledge](docs/guide/knowledge.md), [Tasks](docs/guide/tasks.md), [Schedules](docs/guide/schedules.md), [collaboration](docs/guide/collaboration.md), [questions and credentials](docs/guide/questions-and-credentials.md), [messaging apps](docs/guide/messaging-apps.md), [skills and templates](docs/guide/skills-and-templates.md), [MCP](docs/guide/mcp.md), and [Codemode](docs/guide/codemode.md).
 - **Self-hosting** — [Installation](docs/self-hosting/installation.md), [production setup](docs/self-hosting/production.md), [users and sign-in](docs/self-hosting/users-and-sign-in.md), [providers and models](docs/self-hosting/providers-and-models.md), [sandbox and runner](docs/self-hosting/sandbox.md), and [backups and upgrades](docs/self-hosting/backups-and-upgrades.md).
 - **Reference** — [Environment variables](docs/reference/environment-variables.md), [built-in tools](docs/reference/tools.md), [OpenAI-compatible API](docs/reference/openai-api.md), [HTTP API](docs/reference/http-api.md), and the [security model](docs/reference/security.md).
 - **Development** — [Contributing](docs/development/index.md), [architecture](docs/development/architecture.md), and [session storage](docs/development/session-storage.md).
@@ -133,9 +137,10 @@ pnpm build        # type-check and build all packages
 pnpm format       # format files with oxfmt
 pnpm format:check # check formatting without writing files
 pnpm lint         # run oxlint
-pnpm test         # run server and client tests
+pnpm test         # run server, client, and desktop tests
 pnpm test:browser # browser regressions (requires agent-browser and its Chromium)
 pnpm check        # check formatting, lint, migrations, tests, and build
+pnpm dev:desktop  # run the desktop app
 pnpm serve        # run the API without watching, serving the built client
 pnpm docs:dev     # preview the documentation site
 ```
@@ -152,6 +157,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development and test guidance, and [S
 
 - `packages/server` — Hono API, SQLite/Drizzle metadata, Pi Durable session storage, auth, agent runtime, sandbox, file APIs.
 - `packages/client` — Vite + React UI for chat, files, settings, sessions, and agent management.
+- `packages/desktop` — Electrobun desktop app that manages local servers and connects to remote ones.
 - `packages/shared` — TypeScript types shared by client and server.
 - `docs` — the documentation site (VitePress).
 - `Dockerfile` — web/API server image.

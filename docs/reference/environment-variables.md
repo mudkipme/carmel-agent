@@ -29,10 +29,11 @@ Development can run without a key, in which case credentials are stored in plain
 
 ## Browser and proxy security
 
-| Variable                 | Default | Description                                                                                                                                    |
-| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CARMEL_ALLOWED_ORIGINS` | —       | Comma-separated extra browser origins allowed to make cookie-authenticated changes, for when the web client is served from a different origin. |
-| `CARMEL_TRUSTED_PROXY`   | —       | Comma-separated IPs of trusted reverse proxies. `X-Forwarded-For` and `X-Forwarded-Host` are honored only from these addresses.                |
+| Variable                 | Default | Description                                                                                                                                                                                               |
+| ------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CARMEL_ALLOWED_ORIGINS` | —       | Comma-separated extra browser origins allowed to make cookie-authenticated changes, for when the web client is served from a different origin.                                                            |
+| `CARMEL_TRUSTED_PROXY`   | —       | Comma-separated IPs of trusted reverse proxies. `X-Forwarded-For` and `X-Forwarded-Host` are honored only from these addresses.                                                                           |
+| `CARMEL_COOKIE_SECURE`   | `true`  | Set to `false` to send cookies without the `Secure` flag when `NODE_ENV=production`. Only for a server reached over plain HTTP on loopback, as the desktop app does; WebKit drops `Secure` cookies there. |
 
 See [Production setup](/self-hosting/production#reverse-proxy).
 
@@ -77,19 +78,20 @@ OIDC is off until `CARMEL_OIDC_ISSUER` is set. See [Users and sign-in](/self-hos
 
 ## Sandbox
 
-| Variable                      | Default                                       | Description                                                                                                                               |
-| ----------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `CARMEL_PODMAN_SOCKET`        | Auto-detected                                 | Path to the container API socket. Works with Podman and Docker. See [socket detection](/self-hosting/sandbox#container-socket-detection). |
-| `CARMEL_HOST_UID`             | Server process UID                            | Non-zero host UID for runner commands and file ownership. Required when the server is containerized; must match the server's UID.         |
-| `CARMEL_HOST_GID`             | Server process GID                            | Non-zero host GID, as above.                                                                                                              |
-| `CARMEL_HOST_DATA_DIR`        | —                                             | Host path backing `CARMEL_AGENT_DATA_DIR`. Required when the server runs in a container.                                                  |
-| `CARMEL_BASH_IMAGE`           | `ghcr.io/mudkipme/carmel-agent-runner:latest` | Runner image. Missing registry images are pulled on first use.                                                                            |
-| `CARMEL_BASH_MEMORY_MB`       | `512`                                         | Memory cap per runner, in MB.                                                                                                             |
-| `CARMEL_BASH_CPUS`            | `1`                                           | CPU limit per runner.                                                                                                                     |
-| `CARMEL_BASH_PIDS_LIMIT`      | `512`                                         | Process limit per runner.                                                                                                                 |
-| `CARMEL_BASH_IDLE_MINUTES`    | `15`                                          | Idle minutes before a runner is removed.                                                                                                  |
-| `CARMEL_BASH_GPU`             | —                                             | Comma-separated CDI device IDs for runners, such as `nvidia.com/gpu=all`.                                                                 |
-| `CARMEL_BASH_SELINUX_RELABEL` | `true`                                        | Relabel runner bind mounts with `:z`. Set `false` to disable.                                                                             |
+| Variable                      | Default                                       | Description                                                                                                                                                                                |
+| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CARMEL_PODMAN_SOCKET`        | Auto-detected                                 | Path to the container API socket. Works with Podman and Docker. See [socket detection](/self-hosting/sandbox#container-socket-detection).                                                  |
+| `CARMEL_HOST_UID`             | Server process UID                            | Non-zero host UID for runner commands and file ownership. Required when the server is containerized; must match the server's UID.                                                          |
+| `CARMEL_HOST_GID`             | Server process GID                            | Non-zero host GID, as above.                                                                                                                                                               |
+| `CARMEL_HOST_DATA_DIR`        | —                                             | Host path backing `CARMEL_AGENT_DATA_DIR`. Required when the server runs in a container.                                                                                                   |
+| `CARMEL_BASH_IMAGE`           | `ghcr.io/mudkipme/carmel-agent-runner:latest` | Runner image. Missing registry images are pulled on first use.                                                                                                                             |
+| `CARMEL_BASH_MEMORY_MB`       | `512`                                         | Memory cap per runner, in MB.                                                                                                                                                              |
+| `CARMEL_BASH_CPUS`            | `1`                                           | CPU limit per runner.                                                                                                                                                                      |
+| `CARMEL_BASH_PIDS_LIMIT`      | `512`                                         | Process limit per runner.                                                                                                                                                                  |
+| `CARMEL_INSTANCE_ID`          | —                                             | Separates the runners of several Carmel Agent servers that share one container runtime. Without it, each server removes the others' runners when it starts. Letters, digits, `_`, and `-`. |
+| `CARMEL_BASH_IDLE_MINUTES`    | `15`                                          | Idle minutes before a runner is removed.                                                                                                                                                   |
+| `CARMEL_BASH_GPU`             | —                                             | Comma-separated CDI device IDs for runners, such as `nvidia.com/gpu=all`.                                                                                                                  |
+| `CARMEL_BASH_SELINUX_RELABEL` | `true`                                        | Relabel runner bind mounts with `:z`. Set `false` to disable.                                                                                                                              |
 
 ## Knowledge
 

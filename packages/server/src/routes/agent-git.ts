@@ -6,7 +6,10 @@ import type { agents } from "../db/schema.ts";
 import { errorMessage, HttpError } from "../errors.ts";
 import { AgentExecutionEnv } from "../runtime/execution-env.ts";
 import { isGitRequestError, readGitFileDiff, readGitStatus } from "../runtime/git-workspace.ts";
-import { isSandboxConfigured } from "../runtime/sandbox/runtime-client.ts";
+import {
+  isSandboxConfigured,
+  sandboxUnavailableMessage,
+} from "../runtime/sandbox/runtime-client.ts";
 
 type ReadVisibleAgent = (userId: string, agentId: string) => typeof agents.$inferSelect | undefined;
 const AREAS: readonly GitChangeArea[] = ["staged", "unstaged", "untracked", "conflicted"];
@@ -66,8 +69,7 @@ async function withGitEnv<T>(
     throw new HttpError("Read permission is disabled for this agent.", 403);
   if (!isSandboxConfigured())
     throw new HttpError(
-      "Changes are read with git inside the agent's sandbox, and no container runtime is reachable. " +
-        "An administrator can start the rootless Podman socket or set CARMEL_PODMAN_SOCKET.",
+      `Changes are read with git inside the agent's sandbox. ${sandboxUnavailableMessage()}`,
       503,
     );
   const env = new AgentExecutionEnv(agent);

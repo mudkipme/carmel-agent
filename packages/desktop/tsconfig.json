@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": { "@/*": ["../client/src/*"] }
+  },
+  // What imports `electrobun` needs the SDK that `electrobun prepare` downloads;
+  // tsconfig.app.json covers those files.
+  "include": ["src", "scripts", "lingui.config.ts"],
+  "exclude": [
+    "src/main/index.ts",
+    "src/view/main.tsx",
+    "src/view/App.tsx",
+    "src/view/HostedPage.tsx",
+    "src/view/EnvironmentRail.tsx",
+    "src/view/electrobun.ts"
+  ]
+}

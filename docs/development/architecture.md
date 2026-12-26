@@ -57,6 +57,23 @@ Chromium's `SingletonLock`, `SingletonCookie`, and `SingletonSocket` links ident
 
 The runner pins agent-browser 0.45.0. After rebuilding `Dockerfile.runner`, restart the server to replace old runners.
 
+## Desktop app
+
+The desktop app shows each server's web client in a native web view with its own storage partition. Those pages are sandboxed: they cannot call the app, and only their requests to open a link in the browser are handled.
+
+A local server is the regular server bundle, running outside a container as a child process with the Node.js, ripgrep, and fd that ship in the app. `src/host/main.ts` is its entry point. The child stops gracefully when its stdin closes, so it ends with the app even after a crash.
+
+Only runners need a container runtime, and the server starts without one. `RunnerRuntime` installs or starts the runtime and pulls the runner image while the server is already in use, then sends the child a line of JSON. The child sets `CARMEL_PODMAN_SOCKET`, which the server reads for each operation.
+
+On Linux, that is the runtime's own socket. Apple Container and WSL Containers have no Docker-compatible API, and the socket of a runtime in a virtual machine is not reachable the same way, so on macOS and Windows the child serves one itself:
+
+- `src/host/runtime-api.ts` implements the part of the Docker API that the server uses, on a private Unix socket or Windows named pipe, with the runtime's CLI. It passes only the options the server is known to use.
+- `src/host/exec.py` runs each command inside a runner. It provides the TTY, resizing, and cleanup that the CLIs do not offer in the same way.
+
+`ContainerCli` holds the differences between the CLIs. `runtime-api.test.ts` runs the server's own runtime client against this API with a fake CLI, so a change to either side shows up there.
+
+`CARMEL_DESKTOP` marks a server started by the app. It points people to the app's settings when there is no sandbox, and keeps a broken runtime from stopping the server at startup.
+
 ## Knowledge workers
 
 The server never imports or executes qmd, SQLite vector extensions, or model inference. The adapter reads a fixed worker entrypoint as text and executes it with Node inside a dedicated runner container. If the runner is unavailable, search fails with an actionable error; there is no host fallback.

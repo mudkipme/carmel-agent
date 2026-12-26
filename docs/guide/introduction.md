@@ -36,6 +36,6 @@ When an agent needs a shell, a terminal, a browser, or a stdio MCP server, the s
 ## Who these docs are for
 
 - **Using Carmel Agent** — the [Guide](/guide/quick-start) covers everyday use: chatting, configuring agents, Home and memory, tasks, knowledge, and integrations.
-- **Running Carmel Agent** — [Self-hosting](/self-hosting/installation) covers installation, HTTPS, sign-in, providers, the sandbox, backups, and upgrades.
+- **Running Carmel Agent** — the [desktop app](/guide/desktop-app) runs a server on your own computer, and [Self-hosting](/self-hosting/installation) covers installation, HTTPS, sign-in, providers, the sandbox, backups, and upgrades.
 - **Looking something up** — the [Reference](/reference/environment-variables) lists environment variables, built-in tools, APIs, and the security model.
 - **Changing Carmel Agent** — [Development](/development/) covers local setup, tests, and internals.

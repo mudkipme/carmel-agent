@@ -97,11 +97,29 @@ function ensureImHomes() {
   }
 }
 
+// The desktop app runs without a container runtime too, so a broken one must not
+// stop the server. The app has already removed old containers itself.
+function optionalOnDesktop(start: () => Promise<void>) {
+  if (process.env.CARMEL_DESKTOP !== "1") return start;
+  return () =>
+    start().catch((error: unknown) => {
+      console.warn("The container runtime is not usable:", errorMessage(error));
+    });
+}
+
 const workers: Worker[] = [
   // Remove sandbox containers and profile owners left by a previous process
   // before accepting new sandbox requests.
-  { name: "sandbox containers", start: reapManagedContainers, close: shutdownContainerManager },
-  { name: "knowledge workers", start: reapKnowledgeWorkers, close: shutdownKnowledgeWorkers },
+  {
+    name: "sandbox containers",
+    start: optionalOnDesktop(reapManagedContainers),
+    close: shutdownContainerManager,
+  },
+  {
+    name: "knowledge workers",
+    start: optionalOnDesktop(reapKnowledgeWorkers),
+    close: shutdownKnowledgeWorkers,
+  },
   // Each open shell holds its container against teardown, so these close first.
   { name: "terminals", close: shutdownTerminals },
   { name: "browsers", close: shutdownBrowsers },

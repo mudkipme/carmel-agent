@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { open, realpath, stat } from "node:fs/promises";
 import { constants } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
 import {
   knowledgeReadSchema,
@@ -26,6 +26,7 @@ import { agents, knowledgeConfigs, knowledgeSources } from "../db/schema.ts";
 import { HttpError, errorMessage } from "../errors.ts";
 import { dataDir } from "../paths.ts";
 import { AgentExecutionEnv } from "../runtime/execution-env.ts";
+import { isInsideRoot } from "../runtime/sandbox/mountpoints.ts";
 import { readVisibleAgent, type AgentRecord } from "../services/agent-access.ts";
 import {
   byId,
@@ -92,10 +93,6 @@ function requireAgent(userId: string, agentId: string, owner = false) {
   return agent;
 }
 const sources = (agentId: string) => findAll(knowledgeSources, srcWhere(agentId));
-const inside = (root: string, path: string) => {
-  const rel = relative(root, path);
-  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith("../");
-};
 
 async function sourceRoot(agent: AgentRecord, path: string) {
   const env = new AgentExecutionEnv(agent);
@@ -110,7 +107,7 @@ async function sourceRoot(agent: AgentRecord, path: string) {
     throw new HttpError("Source directory does not exist.");
   });
   const allowed = await Promise.all(roots.map((p) => realpath(p).catch(() => p)));
-  if (!allowed.some((root) => inside(root, canonical)))
+  if (!allowed.some((root) => isInsideRoot(root, canonical)))
     throw new HttpError("Source is outside the permitted document roots.", 403);
   if (!(await stat(canonical)).isDirectory())
     throw new HttpError("Choose a directory containing Markdown files.");
@@ -257,7 +254,7 @@ async function readCanonical(agent: AgentRecord, sourceId: string, path: string)
   const actual = await realpath(resolve(root, path)).catch(() => {
     throw new HttpError("Document not found.", 404);
   });
-  if (!inside(root, actual)) throw new HttpError("Document is outside its source.", 403);
+  if (!isInsideRoot(root, actual)) throw new HttpError("Document is outside its source.", 403);
   const handle = await open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = await handle.stat();

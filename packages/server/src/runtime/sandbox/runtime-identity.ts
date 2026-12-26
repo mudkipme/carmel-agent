@@ -91,11 +91,14 @@ export function planSandboxIdentity(
   } as const;
 }
 
+/** Windows has no numeric identity to preserve; this is the runner image's own user. */
+const windowsRunnerId = 1000;
+
 export async function resolveSandboxIdentity(): Promise<SandboxIdentity> {
   const host = resolveHostIdentity({
     env: process.env,
-    uid: process.getuid?.(),
-    gid: process.getgid?.(),
+    uid: process.platform === "win32" ? windowsRunnerId : process.getuid?.(),
+    gid: process.platform === "win32" ? windowsRunnerId : process.getgid?.(),
     containerized: Boolean(
       process.env.CARMEL_HOST_DATA_DIR ||
       process.env.CARMEL_CONTAINERIZED === "1" ||

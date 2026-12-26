@@ -365,11 +365,18 @@ test("resolved tools defer shell-covered and rare tools, and codemode keeps only
       return { output: [] };
     },
   };
+  const originalSocket = process.env.CARMEL_PODMAN_SOCKET;
   for (const codemodeEnabled of [false, true]) {
     const execution = createServerExecution(
       makeAgent({ codemodeEnabled, permissions: allPermissions(true) }),
     );
     try {
+      process.env.CARMEL_PODMAN_SOCKET = join(tmpdir(), "carmel-agent-missing-podman.sock");
+      const withoutSandbox = execution.resolveTools([manage]);
+      for (const name of ["grep", "find", "ls"])
+        assert.equal(withoutSandbox.find((tool) => tool.name === name)!.deferred, undefined, name);
+
+      process.env.CARMEL_PODMAN_SOCKET = import.meta.filename;
       const tools = execution.resolveTools([manage]);
       const named = (name: string) => tools.find((tool) => tool.name === name)!;
       for (const name of ["grep", "find", "ls", "list_scheduled_tasks"])
@@ -379,6 +386,7 @@ test("resolved tools defer shell-covered and rare tools, and codemode keeps only
       assert.equal(named("read").callers, undefined);
       assert.deepEqual(named("bash").callers, codemodeEnabled ? ["tools"] : undefined);
     } finally {
+      restoreEnv("CARMEL_PODMAN_SOCKET", originalSocket);
       await execution.cleanup(TEST_CONTEXT);
     }
   }

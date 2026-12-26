@@ -38,12 +38,25 @@ export function resolveRuntimeSocketPath(): string | undefined {
   ].find((p): p is string => Boolean(p && existsSync(p)));
 }
 
+const instanceId = process.env.CARMEL_INSTANCE_ID?.trim();
+/**
+ * Every container carrying a server's label is removed when that server starts,
+ * so servers sharing one runtime need labels of their own.
+ */
+export const instanceLabel = (label: string) => (instanceId ? `${label}.${instanceId}` : label);
+
 export const isSandboxConfigured = () => {
   const p = resolveRuntimeSocketPath();
-  return Boolean(p && existsSync(p));
+  return Boolean(p && (p.startsWith("\\\\.\\pipe\\") || existsSync(p)));
 };
 
 export const sandboxUnavailableMessage = () =>
+  process.env.CARMEL_DESKTOP === "1"
+    ? "The bash sandbox is unavailable: no container runtime is ready. " +
+      "Set one up under Server settings in the Carmel Agent app."
+    : socketUnavailableMessage;
+
+const socketUnavailableMessage =
   "The bash sandbox is unavailable: no reachable Podman (or Docker) socket was found. " +
   "Start the rootless Podman socket (`systemctl --user enable --now podman.socket`) or set " +
   "CARMEL_PODMAN_SOCKET to its path. Bash is disabled until a socket is reachable.";

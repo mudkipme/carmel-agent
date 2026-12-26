@@ -24,6 +24,7 @@ import {
   createContainer,
   execInContainer,
   imageExists,
+  instanceLabel,
   isContainerRunning,
   isSandboxConfigured,
   listManagedContainers,
@@ -46,7 +47,7 @@ export type SandboxJsonLineHandlers = Omit<JsonLineHandlers, "onDispose"> & {
   isCancelled?: () => boolean;
 };
 
-const managedLabel = "carmel.managed";
+const managedLabel = instanceLabel("carmel.managed");
 const environmentLabel = "carmel.environment";
 const positiveNumber = (v: string | undefined, fallback: number, int = false) => {
   const n = int ? Number.parseInt(v ?? "", 10) : Number.parseFloat(v ?? "");
@@ -341,7 +342,7 @@ async function createEnvironmentContainer(
   const normalizedMounts = normalizeMountEntries(env.mounts);
   const knowledgeMounts = knowledge.mounts.map((m) => ({ ...m, source: toHostPath(m.source) }));
   for (const mount of normalizedMounts) {
-    const target = resolve(mount.target);
+    const target = posix.resolve(mount.target);
     if (
       knowledgeMounts.some(
         (s) =>
@@ -408,6 +409,7 @@ async function createEnvironmentContainer(
           String(identity.uid),
           String(identity.gid),
           containerWorkspace,
+          ...(process.platform === "win32" ? ["any-owner"] : []),
         ],
         workingDir: containerWorkspace,
         env: [],
