@@ -154,7 +154,7 @@ When behavior changes, update the page that describes it. Keep user guides focus
 
 GitHub Actions tests pull requests without registry credentials and publishes images only for pushes to `main` and `v*` tags in `mudkipme/carmel-agent`. Publishing authenticates with `GITHUB_TOKEN` and `packages: write`. Branch protection should require the `check`, `browser`, and `containers` jobs. See [Backups and upgrades](/self-hosting/backups-and-upgrades#release-tags) for the tags that are published.
 
-The `Desktop` workflow builds the installers for each system and starts the server bundled in them. For a `v*` tag it attaches them to a draft GitHub release, which you publish by hand.
+The `Desktop` workflow builds the installers for each system and starts the server bundled in them. For a `v*` tag it attaches them to a draft GitHub release, which you publish by hand. For `main` it replaces the installers of the `desktop-main` pre-release and moves its tag to the new commit.
 
 On `main` and `v*` tags, the workflow signs the macOS app with a Developer ID certificate and notarizes it. Pull requests get an ad-hoc signature instead, which needs no secrets. Signing uses these repository secrets, and the build fails if one is missing:
 

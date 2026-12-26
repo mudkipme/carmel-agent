@@ -10,6 +10,8 @@ Installers are attached to each [release](https://github.com/mudkipme/carmel-age
 | macOS, Apple silicon | `macos-arm64-….dmg`                          |
 | Windows, x64         | `win-x64-…-Setup.zip`                        |
 
+To try the latest changes before a release, download the [pre-release](https://github.com/mudkipme/carmel-agent/releases/tag/desktop-main), which is rebuilt as `main` changes.
+
 On Linux, the AppImage runs without installation:
 
 ```sh

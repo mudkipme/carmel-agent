@@ -162,3 +162,30 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+
+  prerelease:
+    needs: build
+    if: >-
+      github.repository == 'mudkipme/carmel-agent' &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Replace the pre-release for main
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Desktop app (main)" --notes ""
+          gh release upload "$TAG" installers/* --clobber
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true --silent
+          gh release edit "$TAG" --prerelease --notes "Built from $GITHUB_SHA on $(date -u +%F). Replaced by each new build of \`main\`."
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: desktop-main
