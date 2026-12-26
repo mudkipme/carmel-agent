@@ -1,10 +1,10 @@
 # Quick start
 
-This page takes you from an empty directory to your first conversation. It uses Compose with rootless Podman, which is the recommended setup. For other runtimes, manual containers, and production hardening, see [Installation](/self-hosting/installation).
+This page takes you from an empty directory to your first conversation. To run Carmel Agent on your own computer without a terminal, use the [desktop app](/guide/desktop-app) instead. It uses Compose with rootless Podman, which is the recommended setup. For other runtimes, manual containers, and production hardening, see [Installation](/self-hosting/installation).
 
 ## Requirements
 
-- A Linux host. Other hosts work if they can run the container images and expose a container socket. Published images currently target Linux amd64.
+- A Linux host. Other hosts work if they can run the container images and expose a container socket. Published images support amd64 and arm64.
 - Rootless Podman (recommended), or rootful Podman or Docker without user namespace remapping. Rootless Docker and Docker with `userns-remap` are not supported.
 - Compose (`podman compose` or `docker compose`).
 - An API key or login for at least one model provider, or a running Ollama instance.

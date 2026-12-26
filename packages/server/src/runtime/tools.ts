@@ -27,6 +27,7 @@ import { browserControl } from "./browser-control.ts";
 import { availableBuiltinSkillNames, builtinSkillTool } from "./builtin-skills.ts";
 import { createKnowledgeTools } from "../knowledge/tools.ts";
 import { redactSessionSecrets } from "./user-request-tools.ts";
+import { isSandboxConfigured } from "./sandbox/runtime-client.ts";
 import { helperReadTools } from "./helpers.ts";
 import { createToolSearchTool } from "@earendil-works/pi-durable/tool-search";
 
@@ -145,7 +146,8 @@ export function createServerExecution(
 
 function exposeTool(tool: ToolRegistration, agent: AgentRecord, codemode: boolean) {
   const deferred =
-    deferredTools.has(tool.name) || (agent.permissions.bash && shellCoveredTools.has(tool.name));
+    deferredTools.has(tool.name) ||
+    (agent.permissions.bash && isSandboxConfigured() && shellCoveredTools.has(tool.name));
   const scriptOnly = codemode && !tool.callers && !helperReadTools.has(tool.name);
   const parameters =
     tool.parameters && typeof tool.parameters === "object" && "$schema" in tool.parameters

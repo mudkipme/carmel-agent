@@ -33,11 +33,12 @@ export CARMEL_BASH_IMAGE=localhost/carmel-agent-runner:latest
 | `pnpm dev`          | Run the API and client together.                                 |
 | `pnpm dev:server`   | Run only the API.                                                |
 | `pnpm dev:client`   | Run only the Vite client.                                        |
+| `pnpm dev:desktop`  | Run the desktop app.                                             |
 | `pnpm build`        | Type-check and build all packages, including this site.          |
 | `pnpm format`       | Format files with oxfmt.                                         |
 | `pnpm format:check` | Check formatting without writing.                                |
 | `pnpm lint`         | Run oxlint.                                                      |
-| `pnpm test`         | Run server and client tests.                                     |
+| `pnpm test`         | Run server, client, and desktop tests.                           |
 | `pnpm test:browser` | Browser regressions (requires `agent-browser` and its Chromium). |
 | `pnpm check`        | Formatting, lint, migrations, tests, and build — what CI runs.   |
 | `pnpm openapi`      | Regenerate the OpenAPI document and typed client table.          |
@@ -51,6 +52,7 @@ export CARMEL_BASH_IMAGE=localhost/carmel-agent-runner:latest
 | ------------------- | ------------------------------------------------------------------------------------------------------- |
 | `packages/server`   | Hono API, SQLite/Drizzle metadata, Pi Durable session storage, auth, agent runtime, sandbox, file APIs. |
 | `packages/client`   | Vite + React UI for chat, files, settings, sessions, and agent management.                              |
+| `packages/desktop`  | Electrobun desktop app: local server management and remote connections.                                 |
 | `packages/shared`   | Types and the OpenAPI contract shared by client and server.                                             |
 | `docs`              | This documentation site (VitePress).                                                                    |
 | `Dockerfile`        | Server image.                                                                                           |
@@ -106,6 +108,22 @@ pnpm --filter @carmel-agent/server test:knowledge-sandbox
 
 Run the identity check as your normal user, against either a rootless Podman socket or a rootful Docker/Podman socket.
 
+## Desktop app
+
+`packages/desktop` is an [Electrobun](https://electrobun.dev) app. `src/main` runs in Bun and manages servers and container runtimes, `src/host` runs a local server in Node.js, `src/view` is the window, and the web client itself is loaded from the server. The window reuses UI components from `packages/client`.
+
+```sh
+pnpm dev:desktop                                  # build and run
+pnpm --filter @carmel-agent/desktop app:build     # installers in packages/desktop/artifacts
+pnpm --filter @carmel-agent/desktop app:check     # start the bundled server once
+```
+
+The first two build the server from your checkout and bundle it with the Node.js, ripgrep, and fd versions pinned in `scripts/bundle-server.ts`. The first run also downloads Electrobun's toolchain to `~/.hutch`. Installers build only for the system they are built on, which on Linux needs WebKitGTK 4.1 and a C compiler. `pnpm check` type-checks and tests the parts that do not import Electrobun; `app:build` checks everything.
+
+To test runner changes, build the image and start the app with `CARMEL_BASH_IMAGE` set to it. Images under `localhost/` are never pulled. A development build keeps its servers apart from the installed app's.
+
+See [Desktop app](/development/architecture#desktop-app) for how it reaches runtimes without a socket.
+
 ## Server image
 
 `pnpm build` bundles the server and its dependencies into `packages/server/dist` with Rolldown (`packages/server/scripts/build.ts`), and `Dockerfile` ships that bundle without `node_modules`. Development, tests, and `pnpm serve` run the TypeScript sources.
@@ -135,3 +153,15 @@ When behavior changes, update the page that describes it. Keep user guides focus
 ## Releases and CI
 
 GitHub Actions tests pull requests without registry credentials and publishes images only for pushes to `main` and `v*` tags in `mudkipme/carmel-agent`. Publishing authenticates with `GITHUB_TOKEN` and `packages: write`. Branch protection should require the `check`, `browser`, and `containers` jobs. See [Backups and upgrades](/self-hosting/backups-and-upgrades#release-tags) for the tags that are published.
+
+The `Desktop` workflow builds the installers for each system and starts the server bundled in them. For a `v*` tag it attaches them to a draft GitHub release, which you publish by hand.
+
+On `main` and `v*` tags, the workflow signs the macOS app with a Developer ID certificate and notarizes it. Pull requests get an ad-hoc signature instead, which needs no secrets. Signing uses these repository secrets, and the build fails if one is missing:
+
+| Secret                       | Value                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | Developer ID Application certificate with its private key, exported as `.p12`, Base64-encoded. |
+| `APPLE_CERTIFICATE_PASSWORD` | Password of the `.p12` file.                                                                   |
+| `APPLE_API_KEY`              | Contents of the `.p8` file of an App Store Connect team key with the Developer role.           |
+| `APPLE_API_KEY_ID`           | ID of that key.                                                                                |
+| `APPLE_API_ISSUER`           | Issuer ID shown above the list of team keys.                                                   |

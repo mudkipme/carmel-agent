@@ -5,7 +5,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { AuthorizationResponseError } from "openid-client";
 import { createRouter, mount } from "../openapi/routes.ts";
 import { BootstrapPayloadSchema, OidcExchangeRequestSchema } from "../openapi/schemas.ts";
-import { createAuthSession } from "../auth.ts";
+import { createAuthSession, secureCookies } from "../auth.ts";
 import { HttpError } from "../errors.ts";
 import { OidcLoginError, readOidcProfile, resolveOidcUser } from "../oidc/accounts.ts";
 import * as oidc from "../oidc/client.ts";
@@ -55,7 +55,7 @@ export function createOidcAuthRoutes() {
       setCookie(c, flowCookieName, flowId, {
         httpOnly: true,
         sameSite: "Lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: secureCookies(),
         path: flowCookiePath,
         maxAge: Math.floor(flowTtlMs / 1000),
       });

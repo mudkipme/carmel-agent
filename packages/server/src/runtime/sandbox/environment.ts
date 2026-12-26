@@ -11,6 +11,14 @@ export const runnerEnvironment = {
   TERM: "xterm-256color",
   LANG: "C.UTF-8",
   AGENT_BROWSER_SESSION: "carmel",
+  // Folders shared from Windows belong to root in the container, which Git would refuse to use.
+  ...(process.platform === "win32"
+    ? {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "safe.directory",
+        GIT_CONFIG_VALUE_0: "*",
+      }
+    : {}),
 };
 
 // Chromium's process locks refer to the previous container's PID/hostname; the
@@ -33,12 +41,12 @@ export const prepareRunnerScript = `
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const [uid, gid, workspace] = process.argv.slice(1);
+const [uid, gid, workspace, ownership] = process.argv.slice(1);
 if (process.getuid() !== Number(uid) || process.getgid() !== Number(gid) || process.getuid() === 0) throw new Error('Sandbox user mapping did not take effect');
 for (const dir of [workspace, '/tmp', process.env.HOME]) {
   fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
 }
-for (const dir of ['/tmp', process.env.HOME]) {
+for (const dir of ownership === 'any-owner' ? [] : ['/tmp', process.env.HOME]) {
   const stat = fs.statSync(dir);
   if (stat.uid !== Number(uid) || stat.gid !== Number(gid)) throw new Error('Incorrect owner of ' + dir + '; check the host UID/GID and existing data ownership');
 }

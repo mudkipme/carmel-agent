@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, open, rename as renameFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, posix, relative, resolve } from "node:path";
 import type { FileChange, FileWatcher, WatchTarget } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import type { agents } from "../db/schema.ts";
@@ -31,7 +31,9 @@ import {
 import {
   buildEnvironmentMounts,
   isInsideRoot,
+  asContainerPath,
   remapContainerPath,
+  remapHostPath,
   type PathMapping,
 } from "./sandbox/mountpoints.ts";
 import { isSandboxConfigured, sandboxUnavailableMessage } from "./sandbox/runtime-client.ts";
@@ -127,7 +129,7 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
   private readonly readRoots: string[];
   private readonly writeRoots: string[];
   private readonly mappings: PathMapping[];
-  private readonly reverseMappings: PathMapping[];
+  private readonly hostMappings: PathMapping[];
   private readonly hostPathPattern: RegExp;
 
   constructor(
@@ -157,18 +159,18 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
     this.readRoots = uniquePaths(allMounts.map((m) => m.hostPath));
     this.writeRoots = uniquePaths(allMounts.filter((m) => !m.readOnly).map((m) => m.hostPath));
     this.mappings = [...allMounts].sort((a, b) => b.containerPath.length - a.containerPath.length);
-    this.reverseMappings = this.mappings
+    this.hostMappings = this.mappings
       .flatMap(({ hostPath, containerPath }) =>
         uniquePaths([hostPath, resolveRealPath(hostPath)]).map((p) => ({
-          containerPath: p,
-          hostPath: containerPath,
+          containerPath,
+          hostPath: p,
         })),
       )
-      .sort((a, b) => b.containerPath.length - a.containerPath.length);
-    const roots = this.reverseMappings.map(({ containerPath }) =>
-      containerPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      .sort((a, b) => b.hostPath.length - a.hostPath.length);
+    const roots = this.hostMappings.map(({ hostPath }) =>
+      hostPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
     );
-    this.hostPathPattern = new RegExp(`(?:${roots.join("|")})(?=/|[\\s'"\\x60,:)]|$)`, "g");
+    this.hostPathPattern = new RegExp(`(?:${roots.join("|")})(?=[/\\\\\\s'"\\x60,:)]|$)`, "g");
 
     const bound = new Map<string, (...args: unknown[]) => unknown>();
     return new Proxy(this, {
@@ -191,7 +193,7 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
   }
 
   toContainerPath(path: string) {
-    return remapContainerPath(path, this.reverseMappings);
+    return remapHostPath(path, this.hostMappings);
   }
 
   toAgentError(error: FileError): FileError;
@@ -199,7 +201,7 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
   toAgentError(error: unknown): Error {
     const message = errorMessage(error).replace(
       this.hostPathPattern,
-      (root) => this.reverseMappings.find((m) => m.containerPath === root)!.hostPath,
+      (root) => this.hostMappings.find((m) => m.hostPath === root)!.containerPath,
     );
     return error instanceof FileError
       ? new FileError(
@@ -218,12 +220,13 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
       throw permDenied("Write", path);
     const normalized = isAbsolute(path) ? resolve(path) : undefined;
     const hostRoot =
-      normalized && this.reverseMappings.find((m) => isInsideRoot(m.containerPath, normalized));
+      normalized && this.hostMappings.find((m) => isInsideRoot(m.hostPath, normalized));
+    const inContainer = asContainerPath(path);
     const containerRoot =
-      normalized && this.mappings.find((m) => isInsideRoot(m.containerPath, normalized));
+      posix.isAbsolute(inContainer) &&
+      this.mappings.find((m) => isInsideRoot(m.containerPath, inContainer, "posix"));
     const isHost =
-      hostRoot &&
-      (!containerRoot || hostRoot.containerPath.length > containerRoot.containerPath.length);
+      hostRoot && (!containerRoot || hostRoot.hostPath.length > containerRoot.containerPath.length);
     const remapped = isHost ? normalized! : remapContainerPath(path, this.mappings);
     const abs = isAbsolute(remapped) ? resolve(remapped) : resolve(this.hostCwd, remapped || ".");
     const roots = workspaceOnly

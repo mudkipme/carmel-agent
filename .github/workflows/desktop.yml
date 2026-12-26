@@ -1,0 +1,164 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "packages/client/**"
+      - "packages/desktop/**"
+      - "packages/server/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "packages/client/**"
+      - "packages/desktop/**"
+      - "packages/server/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      RELEASE_BUILD: >-
+        ${{
+          github.repository == 'mudkipme/carmel-agent' &&
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            runner: ubuntu-24.04
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+          - name: macos-arm64
+            runner: macos-26
+          - name: windows-x64
+            runner: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @carmel-agent/desktop...
+      - name: Use the tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "CARMEL_DESKTOP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Use an ad-hoc macOS signature
+        if: runner.os == 'macOS' && env.RELEASE_BUILD != 'true'
+        run: echo "ELECTROBUN_DEVELOPER_ID=-" >> "$GITHUB_ENV"
+      - name: Set up Developer ID signing and notarization
+        if: runner.os == 'macOS' && env.RELEASE_BUILD == 'true'
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::The $name secret is not set."
+              exit 1
+            fi
+          done
+          umask 077
+          certificate="$RUNNER_TEMP/certificate.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 20)"
+          base64 --decode <<< "$APPLE_CERTIFICATE" > "$certificate"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$certificate"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" |
+            sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -n 1)"
+          if [[ -z "$identity" ]]; then
+            echo "::error::APPLE_CERTIFICATE has no valid Developer ID Application certificate with its private key."
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/notarization.p8"
+          {
+            echo "ELECTROBUN_DEVELOPER_ID=$identity"
+            echo "ELECTROBUN_APPLEAPIKEYPATH=$RUNNER_TEMP/notarization.p8"
+            echo "ELECTROBUN_APPLEAPIKEY=$APPLE_API_KEY_ID"
+            echo "ELECTROBUN_APPLEAPIISSUER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      - run: pnpm --filter @carmel-agent/desktop app:build
+      - name: Check that the bundled server starts and stops
+        run: pnpm --filter @carmel-agent/desktop app:check
+      - name: Check the signed macOS app
+        if: runner.os == 'macOS'
+        run: |
+          mkdir "$RUNNER_TEMP/signed"
+          zstd -dc packages/desktop/artifacts/*.app.tar.zst | tar -xf - -C "$RUNNER_TEMP/signed"
+          app="$(echo "$RUNNER_TEMP"/signed/*.app)"
+          codesign --verify --deep --strict "$app"
+          pnpm --filter @carmel-agent/desktop app:check "$app/Contents/Resources/app/server"
+          if [[ "$RELEASE_BUILD" == true ]]; then
+            spctl --assess --type execute --verbose "$app"
+            for dmg in packages/desktop/artifacts/*.dmg; do
+              xcrun stapler validate "$dmg"
+              spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+            done
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: carmel-agent-desktop-${{ matrix.name }}
+          path: |
+            packages/desktop/artifacts/*.dmg
+            packages/desktop/artifacts/*-Setup.zip
+            packages/desktop/artifacts/*-Setup.tar.gz
+            packages/desktop/artifacts/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: build
+    if: >-
+      github.repository == 'mudkipme/carmel-agent' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Attach installers to a draft release
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" installers/* --clobber
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

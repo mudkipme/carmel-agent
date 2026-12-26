@@ -1,0 +1,267 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-26 16:39+0900\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/view/AddEnvironment.tsx:151
+msgid "Add"
+msgstr "Add"
+
+#: src/view/AddEnvironment.tsx:151
+msgid "Add anyway"
+msgstr "Add anyway"
+
+#: src/view/AddEnvironment.tsx:18
+#: src/view/EnvironmentRail.tsx:51
+msgid "Add server"
+msgstr "Add server"
+
+#: src/view/EnvironmentSettings.tsx:121
+#: src/view/EnvironmentSettings.tsx:204
+#: src/view/EnvironmentStatusPage.tsx:81
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/view/RuntimeField.tsx:62
+msgid "Commands, the browser, and Knowledge will not be available."
+msgstr "Commands, the browser, and Knowledge will not be available."
+
+#: src/view/EnvironmentStatusPage.tsx:60
+msgid "Connect"
+msgstr "Connect"
+
+#: src/view/EnvironmentStatusPage.tsx:75
+msgid "Connecting…"
+msgstr "Connecting…"
+
+#: src/view/RuntimeField.tsx:40
+msgid "Container runtime"
+msgstr "Container runtime"
+
+#: src/view/EnvironmentSettings.tsx:207
+msgid "Delete"
+msgstr "Delete"
+
+#. placeholder {0}: environment.name
+#: src/view/EnvironmentSettings.tsx:186
+msgid "Delete {0}?"
+msgstr "Delete {0}?"
+
+#: src/view/EnvironmentSettings.tsx:176
+msgid "Delete server"
+msgstr "Delete server"
+
+#: src/view/EnvironmentSettings.tsx:231
+msgid "Downloading the runner image…"
+msgstr "Downloading the runner image…"
+
+#: src/view/App.tsx:26
+msgid "Edit"
+msgstr "Edit"
+
+#: src/view/messages.ts:27
+msgid "Enter a valid server address."
+msgstr "Enter a valid server address."
+
+#: src/view/EnvironmentSettings.tsx:101
+msgid "Environment variables"
+msgstr "Environment variables"
+
+#: src/view/EnvironmentSettings.tsx:267
+msgid "Install"
+msgstr "Install"
+
+#: src/view/AddEnvironment.tsx:90
+msgid "Install and set up"
+msgstr "Install and set up"
+
+#: src/view/messages.ts:31
+msgid "Install Podman with your system's package manager, then try again."
+msgstr "Install Podman with your system's package manager, then try again."
+
+#: src/view/AddEnvironment.tsx:45
+#: src/view/AddEnvironment.tsx:63
+msgid "Local"
+msgstr "Local"
+
+#: src/view/AddEnvironment.tsx:74
+#: src/view/AddEnvironment.tsx:141
+#: src/view/EnvironmentSettings.tsx:70
+msgid "Name"
+msgstr "Name"
+
+#: src/view/messages.ts:33
+msgid "No free port was found."
+msgstr "No free port was found."
+
+#: src/view/RuntimeField.tsx:56
+msgid "None"
+msgstr "None"
+
+#: src/view/EnvironmentSettings.tsx:168
+msgid "Open data folder"
+msgstr "Open data folder"
+
+#: src/view/EnvironmentSettings.tsx:233
+msgid "Preparing the container runtime…"
+msgstr "Preparing the container runtime…"
+
+#: src/view/App.tsx:28
+#: src/view/EnvironmentRail.tsx:56
+msgid "Reload"
+msgstr "Reload"
+
+#: src/view/AddEnvironment.tsx:26
+msgid "Remote server"
+msgstr "Remote server"
+
+#: src/view/EnvironmentSettings.tsx:176
+#: src/view/EnvironmentSettings.tsx:207
+msgid "Remove"
+msgstr "Remove"
+
+#. placeholder {0}: environment.name
+#: src/view/EnvironmentSettings.tsx:188
+msgid "Remove {0}?"
+msgstr "Remove {0}?"
+
+#: src/view/messages.ts:35
+msgid "Requires a Mac with Apple silicon."
+msgstr "Requires a Mac with Apple silicon."
+
+#: src/view/messages.ts:37
+msgid "Requires macOS 26 or later."
+msgstr "Requires macOS 26 or later."
+
+#: src/view/messages.ts:41
+msgid "Restart Windows to finish installing WSL, then try again."
+msgstr "Restart Windows to finish installing WSL, then try again."
+
+#: src/view/messages.ts:21
+msgid "Rootless Docker and Docker with userns-remap are not supported."
+msgstr "Rootless Docker and Docker with userns-remap are not supported."
+
+#: src/view/EnvironmentSettings.tsx:118
+msgid "Save"
+msgstr "Save"
+
+#: src/view/AddEnvironment.tsx:120
+#: src/view/EnvironmentSettings.tsx:83
+msgid "Server address"
+msgstr "Server address"
+
+#: src/view/EnvironmentRail.tsx:61
+#: src/view/EnvironmentSettings.tsx:65
+msgid "Server settings"
+msgstr "Server settings"
+
+#: src/view/AddEnvironment.tsx:90
+msgid "Set up"
+msgstr "Set up"
+
+#: src/view/EnvironmentStatusPage.tsx:49
+msgid "Settings"
+msgstr "Settings"
+
+#. placeholder {0}: selected.installs
+#: src/view/RuntimeField.tsx:70
+msgid "Setup asks for administrator approval to install <0>{0}</0>"
+msgstr "Setup asks for administrator approval to install <0>{0}</0>"
+
+#: src/view/messages.ts:17
+msgid "Something went wrong."
+msgstr "Something went wrong."
+
+#: src/view/EnvironmentSettings.tsx:160
+#: src/view/EnvironmentStatusPage.tsx:60
+msgid "Start"
+msgstr "Start"
+
+#: src/view/messages.ts:39
+msgid "Start Carmel Agent as a normal user instead of root."
+msgstr "Start Carmel Agent as a normal user instead of root."
+
+#: src/view/EnvironmentStatusPage.tsx:73
+msgid "Starting the server…"
+msgstr "Starting the server…"
+
+#: src/view/EnvironmentSettings.tsx:148
+msgid "Stop"
+msgstr "Stop"
+
+#: src/view/EnvironmentStatusPage.tsx:71
+msgid "Stopping…"
+msgstr "Stopping…"
+
+#: src/view/messages.ts:43
+msgid "The container runtime is not installed."
+msgstr "The container runtime is not installed."
+
+#: src/view/messages.ts:45
+msgid "The container runtime is not running. Start it, then try again."
+msgstr "The container runtime is not running. Start it, then try again."
+
+#: src/view/messages.ts:25
+msgid "The downloaded installer could not be verified."
+msgstr "The downloaded installer could not be verified."
+
+#: src/view/EnvironmentSettings.tsx:198
+msgid "The server and its data are not affected."
+msgstr "The server and its data are not affected."
+
+#: src/view/messages.ts:53
+msgid "The server could not be reached."
+msgstr "The server could not be reached."
+
+#: src/view/messages.ts:49
+msgid "The server did not become ready in time."
+msgstr "The server did not become ready in time."
+
+#: src/view/messages.ts:47
+msgid "The server stopped unexpectedly."
+msgstr "The server stopped unexpectedly."
+
+#: src/view/messages.ts:51
+msgid "This address does not look like Carmel Agent."
+msgstr "This address does not look like Carmel Agent."
+
+#: src/view/AddEnvironment.tsx:23
+msgid "This computer"
+msgstr "This computer"
+
+#: src/view/EnvironmentSettings.tsx:193
+msgid "This permanently deletes its conversations, agents, workspaces, and settings from this computer."
+msgstr "This permanently deletes its conversations, agents, workspaces, and settings from this computer."
+
+#: src/view/messages.ts:23
+msgid "This server has already been added."
+msgstr "This server has already been added."
+
+#: src/view/EnvironmentSettings.tsx:267
+#: src/view/EnvironmentStatusPage.tsx:46
+msgid "Try again"
+msgstr "Try again"
+
+#: src/view/EnvironmentSettings.tsx:248
+msgid "Update runner image"
+msgstr "Update runner image"
+
+#: src/view/App.tsx:27
+msgid "View"
+msgstr "View"
+
+#: src/view/App.tsx:29
+msgid "Window"
+msgstr "Window"
+
+#: src/view/messages.ts:29
+msgid "Write each variable as NAME=value."
+msgstr "Write each variable as NAME=value."
+
+#: src/view/messages.ts:19
+msgid "Your user cannot access the Docker socket."
+msgstr "Your user cannot access the Docker socket."

@@ -21,3 +21,9 @@ packages/client/src/locales/*/messages.ts
 *.sqlite*
 *.pem
 *.key
+.hutch
+packages/desktop/.cottontail-tmp
+packages/desktop/build
+packages/desktop/dist-server
+packages/desktop/artifacts
+packages/desktop/src/view/locales/*/messages.ts

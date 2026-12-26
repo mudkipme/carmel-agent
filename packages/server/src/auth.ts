@@ -42,6 +42,9 @@ export async function verifyPassword(password: string, storedHash: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+export const secureCookies = () =>
+  process.env.NODE_ENV === "production" && process.env.CARMEL_COOKIE_SECURE !== "false";
+
 export async function createAuthSession(c: Context<{ Variables: AuthVariables }>, userId: string) {
   pruneExpiredAuthSessions();
   const token = randomBytes(32).toString("base64url");
@@ -56,7 +59,7 @@ export async function createAuthSession(c: Context<{ Variables: AuthVariables }>
   setCookie(c, cookieName, token, {
     httpOnly: true,
     sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookies(),
     path: "/",
     maxAge: Math.floor(sessionDurationMs / 1000),
   });

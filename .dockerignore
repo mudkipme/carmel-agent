@@ -29,6 +29,7 @@ node_modules
 **/node_modules
 dist
 **/dist
+packages/desktop
 data
 .cache
 .DS_Store

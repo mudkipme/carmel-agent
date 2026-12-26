@@ -10,7 +10,7 @@ When an agent has the **Run commands** permission, its commands run in a runner 
 - Commands, terminals, browser processes, and MCP servers run as the configured non-root host UID and GID. The server uses the same IDs, so both can edit the mounted files.
 - Containers drop all capabilities, run with `no-new-privileges`, and have memory, CPU, and PID limits.
 - The server's environment, its databases, and the container socket are never mounted into a runner.
-- Runners are labeled `carmel.managed=1` and removed on graceful shutdown and on startup.
+- Runners are labeled `carmel.managed=1` and removed on graceful shutdown and on startup. To run several servers on one container runtime, give each its own `CARMEL_INSTANCE_ID` so they leave each other's runners alone.
 
 Carmel Agent talks to the container runtime over its Docker-compatible REST API on a Unix socket; it never needs the `podman` or `docker` CLI. At startup it checks the effective identity and mount access before running any agent command.
 
