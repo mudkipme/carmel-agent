@@ -255,8 +255,10 @@ export const useHarnessStore = create<HarnessState>()(
         },
         deleteProviderConfig: (id) => reloadBootstrap(() => api.deleteProviderConfig(id)),
         upsertModelRef: async (model) => {
+          const firstLocalModel = clientHost.singleUser && !get().modelRefs.length;
           const saved = await api.upsertModelRef(model.id, toModelRefCommand(model));
-          set((state) => ({ modelRefs: upsertById(state.modelRefs, saved) }));
+          if (firstLocalModel) await reloadBootstrap(() => api.bootstrap());
+          else set((state) => ({ modelRefs: upsertById(state.modelRefs, saved) }));
           return saved;
         },
         deleteModelRef: (id) => reloadBootstrap(() => api.deleteModelRef(id)),

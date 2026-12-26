@@ -2,8 +2,9 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { createRouter, mount } from "../openapi/routes.ts";
 import { BootstrapPayloadSchema, ModelRefSchema, ModelRequestSchema } from "../openapi/schemas.ts";
 import { db } from "../db/index.ts";
-import { modelRefs, providerConfigs } from "../db/schema.ts";
-import { now } from "../db/seed.ts";
+import { agents, modelRefs, providerConfigs } from "../db/schema.ts";
+import { insertLocalAgent, now } from "../db/seed.ts";
+import { isDesktop } from "../desktop.ts";
 import { HttpError } from "../errors.ts";
 import { thinkingLevelOverrides } from "../runtime/model.ts";
 import { serializeModelRef } from "../serializers.ts";
@@ -27,7 +28,15 @@ export function createModelRoutes() {
       const current = byId(modelRefs, modelId);
       if (current && current.ownerUserId !== userId) throw new HttpError("Model not found.", 404);
       if (current) assertNoActiveRun(readActiveRunLeaseForModels([current.id]));
-      if (model.providerConfigId && !byId(providerConfigs, model.providerConfigId))
+      const provider = model.providerConfigId
+        ? byId(providerConfigs, model.providerConfigId)
+        : undefined;
+      const placeholder = access.hasDesktopPlaceholder();
+      if (
+        (model.providerConfigId && !provider) ||
+        (isDesktop() && (!provider || provider.provider !== model.provider)) ||
+        (placeholder && provider?.id === "provider_default")
+      )
         throw new HttpError("Provider config not found.", 404);
 
       const duplicate = findOne(
@@ -63,10 +72,22 @@ export function createModelRoutes() {
         thinkingLevelMap: thinkingLevelOverrides(model),
         updatedAt: ts,
       };
-      db.insert(modelRefs)
-        .values({ ...model, ...fields, id: modelId, createdAt: ts })
-        .onConflictDoUpdate({ target: modelRefs.id, set: fields })
-        .run();
+      db.transaction((tx) => {
+        const firstModel = isDesktop() && !findOne(modelRefs, undefined);
+        tx.insert(modelRefs)
+          .values({ ...model, ...fields, id: modelId, createdAt: ts })
+          .onConflictDoUpdate({ target: modelRefs.id, set: fields })
+          .run();
+        if (placeholder) {
+          if (modelId !== "model_default") {
+            access.reassignModelReferences(new Set(["model_default"]));
+            deleteRows(modelRefs, eq(modelRefs.id, "model_default"));
+          }
+          deleteRows(providerConfigs, eq(providerConfigs.id, "provider_default"));
+        } else if (firstModel && !findOne(agents, undefined)) {
+          insertLocalAgent(tx, userId, modelId, ts);
+        }
+      });
       return serializeModelRef(byId(modelRefs, modelId)!);
     },
   );

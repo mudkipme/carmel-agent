@@ -1,18 +1,45 @@
 import type { AgentThinkingLevel, UserRole } from "@carmel-agent/shared";
 import { clampThinkingLevel } from "@earendil-works/pi-ai";
-import { asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { agentTasks, agents, modelRefs, providerConfigs, sessions, users } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
+import { isDesktop } from "../desktop.ts";
 import { resolveServerModelRef } from "../runtime/model.ts";
 import { serializeModelRef } from "../serializers.ts";
-import { byId, columnValues, findAll, updateRows } from "./db-helpers.ts";
+import { byId, columnValues, findAll, findOne, updateRows } from "./db-helpers.ts";
 
 export type AgentRecord = typeof agents.$inferSelect;
 export type ModelRefRecord = typeof modelRefs.$inferSelect;
 
+// Older desktop databases need these rows for foreign keys until the user adds a model.
+export function hasDesktopPlaceholder() {
+  if (!isDesktop()) return false;
+  const provider = byId(providerConfigs, "provider_default");
+  if (
+    !provider ||
+    provider.apiKey ||
+    provider.oauthCredential ||
+    provider.baseUrl ||
+    provider.updatedAt !== provider.createdAt ||
+    provider.label !== `${provider.provider} default`
+  )
+    return false;
+  const model = byId(modelRefs, "model_default");
+  return (
+    model?.providerConfigId === provider.id &&
+    model.createdAt === provider.createdAt &&
+    model.updatedAt === model.createdAt &&
+    !findOne(modelRefs, ne(modelRefs.id, model.id))
+  );
+}
+
 export const readProviderConfigs = () =>
-  findAll(providerConfigs, undefined, asc(providerConfigs.createdAt));
+  findAll(
+    providerConfigs,
+    hasDesktopPlaceholder() ? ne(providerConfigs.id, "provider_default") : undefined,
+    asc(providerConfigs.createdAt),
+  );
 
 export const readVisibleAgents = (userId: string) =>
   findAll(agents, or(eq(agents.ownerUserId, userId), eq(agents.shared, true)));
@@ -26,16 +53,19 @@ export const readTaskAgent = (user: { id: string; role: UserRole }, agentId: str
   user.role === "admin" ? byId(agents, agentId) : readVisibleAgent(user.id, agentId);
 
 export const readVisibleModelRefs = (userId: string) =>
-  findAll(
-    modelRefs,
-    or(
-      eq(modelRefs.ownerUserId, userId),
-      eq(modelRefs.shared, true),
-      isNull(modelRefs.providerConfigId),
-    ),
-  );
+  hasDesktopPlaceholder()
+    ? []
+    : findAll(
+        modelRefs,
+        or(
+          eq(modelRefs.ownerUserId, userId),
+          eq(modelRefs.shared, true),
+          isNull(modelRefs.providerConfigId),
+        ),
+      );
 
 export function readUsableModelRef(userId: string, modelRefId: string): ModelRefRecord | undefined {
+  if (modelRefId === "model_default" && hasDesktopPlaceholder()) return undefined;
   const modelRef = byId(modelRefs, modelRefId);
   return modelRef &&
     (modelRef.ownerUserId === userId || modelRef.shared || !modelRef.providerConfigId)

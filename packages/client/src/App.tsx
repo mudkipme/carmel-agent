@@ -1,13 +1,17 @@
 import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
 import { SubtaskRedirect } from "@/components/harness/SubtaskRedirect";
 import { useEffect } from "react";
 import {
   createBrowserRouter,
   createHashRouter,
   createRoutesFromElements,
+  Link,
   Navigate,
+  Outlet,
   Route,
   RouterProvider,
+  useMatch,
   useParams,
   useLocation,
 } from "react-router-dom";
@@ -27,6 +31,7 @@ import {
 import { AuthScreen } from "@/components/harness/AuthScreen";
 import { SettingsPage } from "@/components/harness/SettingsPage";
 import { Splash } from "@/components/harness/Splash";
+import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { clientHost } from "@/lib/client-host";
 import { clearResourceCache } from "@/lib/resource-cache";
@@ -188,9 +193,36 @@ export default function App() {
   return <RouterProvider router={router} />;
 }
 
+function WorkspaceRoute() {
+  const { i18n } = useLingui();
+  const settings = useMatch("/settings/*");
+  const hasProvider = useHarnessStore((s) => s.providerConfigs.length > 0);
+  const hasModel = useHarnessStore((s) =>
+    s.modelRefs.some((m) => s.providerConfigs.some((p) => p.id === m.providerConfigId)),
+  );
+  if (!clientHost.singleUser || settings || hasModel) return <Outlet />;
+
+  return (
+    <main className="flex h-[var(--app-height)] flex-col items-center justify-center gap-4 p-6">
+      <p className="text-sm text-muted-foreground">
+        {hasProvider ? (
+          <Trans>Add a model in Settings to start chatting.</Trans>
+        ) : (
+          <Trans>Connect a model provider, then add its models in Models.</Trans>
+        )}
+      </p>
+      <Button asChild>
+        <Link to={hasProvider ? "/settings/models" : "/settings/providers"}>
+          {hasProvider ? i18n._("Add model") : i18n._("Add provider")}
+        </Link>
+      </Button>
+    </main>
+  );
+}
+
 const router = (clientHost.hashRoutes ? createHashRouter : createBrowserRouter)(
   createRoutesFromElements(
-    <>
+    <Route element={<WorkspaceRoute />}>
       <Route element={<HarnessShell />}>
         <Route path="/" handle={{ view: "chat" }} element={null} />
         <Route
@@ -263,7 +295,7 @@ const router = (clientHost.hashRoutes ? createHashRouter : createBrowserRouter)(
       <Route path="/settings" element={<Navigate to="/settings/models" replace />} />
       <Route path="/settings/:section" element={<SettingsPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </>,
+    </Route>,
   ),
 );
 

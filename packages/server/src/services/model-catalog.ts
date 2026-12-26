@@ -8,10 +8,10 @@ import {
 } from "@carmel-agent/shared";
 import type { ModelsRefreshResult, ModelsStore } from "@earendil-works/pi-ai";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
-import { providerConfigs } from "../db/schema.ts";
+import type { providerConfigs } from "../db/schema.ts";
 import { createProviderConfigCredentialStore } from "../runtime/auth-storage.ts";
 import { createCarmelModelRuntime } from "../runtime/model-runtime.ts";
-import { findAll } from "./db-helpers.ts";
+import { readProviderConfigs } from "./agent-access.ts";
 
 type ProviderConfigRecord = typeof providerConfigs.$inferSelect;
 type CatalogReadOptions = {
@@ -76,7 +76,7 @@ export async function readProviderModels(
 export async function refreshConfiguredModelCatalogs(): Promise<Map<string, Error>> {
   const errors = new Map<string, Error>();
   const configByKey = new Map<string, ProviderConfigRecord>();
-  for (const config of findAll(providerConfigs)) {
+  for (const config of readProviderConfigs()) {
     if (isCustomEndpointProvider(config.provider)) continue;
     const key = catalogRefreshKey(config);
     const existing = configByKey.get(key);
