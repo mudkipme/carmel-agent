@@ -72,7 +72,16 @@ export type Result<T = void> = { ok: true; value: T } | { ok: false; error: AppE
 /** Empty when the user closed the sign-in window. */
 export type ProviderSignIn = { code: string; codeVerifier: string } | { error?: string };
 
-export type MenuLabels = { edit: string; view: string; reload: string; window: string };
+export type MenuLabels = {
+  edit: string;
+  view: string;
+  reload: string;
+  window: string;
+  quit: string;
+  confirmQuit: string;
+  cancel: string;
+  close: string;
+};
 
 export type DesktopRequests = {
   getState: { params: undefined; response: AppState };

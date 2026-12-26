@@ -26,6 +26,10 @@ export function App({ initialState }: { initialState: AppState }) {
       view: t`View`,
       reload: t`Reload`,
       window: t`Window`,
+      quit: t`Quit`,
+      confirmQuit: t`Quit Carmel Agent?`,
+      cancel: t`Cancel`,
+      close: t`Close`,
     });
   }, [desktop, t]);
 

@@ -20,11 +20,16 @@ msgstr "Add anyway"
 msgid "Add server"
 msgstr "Add server"
 
+#: src/view/App.tsx:31
 #: src/view/EnvironmentSettings.tsx:148
 #: src/view/EnvironmentSettings.tsx:220
 #: src/view/EnvironmentStatusPage.tsx:81
 msgid "Cancel"
 msgstr "Cancel"
+
+#: src/view/App.tsx:32
+msgid "Close"
+msgstr "Close"
 
 #: src/view/RuntimeField.tsx:62
 msgid "Commands, the browser, and Knowledge will not be available."
@@ -113,6 +118,14 @@ msgstr "Open data folder"
 #: src/view/RunnerNotice.tsx:58
 msgid "Preparing the container runtime…"
 msgstr "Preparing the container runtime…"
+
+#: src/view/App.tsx:29
+msgid "Quit"
+msgstr "Quit"
+
+#: src/view/App.tsx:30
+msgid "Quit Carmel Agent?"
+msgstr "Quit Carmel Agent?"
 
 #: src/view/App.tsx:27
 #: src/view/EnvironmentRail.tsx:56

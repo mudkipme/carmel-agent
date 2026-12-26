@@ -20,11 +20,16 @@ msgstr "そのまま追加"
 msgid "Add server"
 msgstr "サーバーを追加"
 
+#: src/view/App.tsx:31
 #: src/view/EnvironmentSettings.tsx:148
 #: src/view/EnvironmentSettings.tsx:220
 #: src/view/EnvironmentStatusPage.tsx:81
 msgid "Cancel"
 msgstr "キャンセル"
+
+#: src/view/App.tsx:32
+msgid "Close"
+msgstr "閉じる"
 
 #: src/view/RuntimeField.tsx:62
 msgid "Commands, the browser, and Knowledge will not be available."
@@ -113,6 +118,14 @@ msgstr "データフォルダを開く"
 #: src/view/RunnerNotice.tsx:58
 msgid "Preparing the container runtime…"
 msgstr "コンテナランタイムを準備中…"
+
+#: src/view/App.tsx:29
+msgid "Quit"
+msgstr "終了"
+
+#: src/view/App.tsx:30
+msgid "Quit Carmel Agent?"
+msgstr "Carmel Agent を終了しますか？"
 
 #: src/view/App.tsx:27
 #: src/view/EnvironmentRail.tsx:56

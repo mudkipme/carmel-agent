@@ -20,11 +20,16 @@ msgstr "仍要添加"
 msgid "Add server"
 msgstr "添加服务器"
 
+#: src/view/App.tsx:31
 #: src/view/EnvironmentSettings.tsx:148
 #: src/view/EnvironmentSettings.tsx:220
 #: src/view/EnvironmentStatusPage.tsx:81
 msgid "Cancel"
 msgstr "取消"
+
+#: src/view/App.tsx:32
+msgid "Close"
+msgstr "关闭"
 
 #: src/view/RuntimeField.tsx:62
 msgid "Commands, the browser, and Knowledge will not be available."
@@ -113,6 +118,14 @@ msgstr "打开数据文件夹"
 #: src/view/RunnerNotice.tsx:58
 msgid "Preparing the container runtime…"
 msgstr "正在准备容器运行时…"
+
+#: src/view/App.tsx:29
+msgid "Quit"
+msgstr "退出"
+
+#: src/view/App.tsx:30
+msgid "Quit Carmel Agent?"
+msgstr "要退出 Carmel Agent 吗？"
 
 #: src/view/App.tsx:27
 #: src/view/EnvironmentRail.tsx:56

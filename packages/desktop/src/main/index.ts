@@ -77,7 +77,11 @@ function openExternal(link: string) {
   if (url && /^https?:\/\//i.test(url)) Utils.openExternal(url);
 }
 
+const isMac = process.platform === "darwin";
+let quitLabels = { quit: "Quit", confirmQuit: "Quit Carmel Agent?", cancel: "Cancel" };
+
 function setApplicationMenu(labels: MenuLabels) {
+  quitLabels = labels;
   ApplicationMenu.setApplicationMenu([
     {
       label: "Carmel Agent",
@@ -88,7 +92,7 @@ function setApplicationMenu(labels: MenuLabels) {
         { role: "hideOthers" },
         { role: "showAll" },
         { type: "separator" },
-        { role: "quit" },
+        isMac ? { label: labels.quit, action: "quit", accelerator: "q" } : { role: "quit" },
       ],
     },
     {
@@ -112,29 +116,51 @@ function setApplicationMenu(labels: MenuLabels) {
     },
     {
       label: labels.window,
-      submenu: [{ role: "minimize" }, { role: "zoom" }, { role: "close" }],
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        isMac ? { label: labels.close, action: "close", accelerator: "w" } : { role: "close" },
+      ],
     },
   ]);
 }
 
 ApplicationMenu.on("application-menu-clicked", (event) => {
-  if ((event as { data: { action: string } }).data.action === "reload")
-    rpc.send.reloadActive(undefined);
+  const { action } = (event as { data: { action: string } }).data;
+  if (action === "reload") rpc.send.reloadActive(undefined);
+  if (action === "close") window.requestClose();
+  if (action === "quit") Utils.quit();
 });
 
-let cleanedUp = false;
+let quitState: "idle" | "pending" | "ready" = "idle";
 Electrobun.events.on("before-quit", (event) => {
-  if (cleanedUp) return;
+  if (quitState === "ready") return;
   event.response = { allow: false };
-  // Quitting is synchronous, so cancel it and quit again once servers have stopped.
-  void app
-    .shutdown()
-    .catch((error) => console.error("Unable to stop local servers:", error))
-    .finally(() => {
-      cleanedUp = true;
-      Utils.quit();
-    });
+  if (quitState === "pending") return;
+  quitState = "pending";
+  void requestQuit().catch((error) => {
+    quitState = "idle";
+    console.error("Unable to quit:", error);
+  });
 });
+
+async function requestQuit() {
+  if (isMac) {
+    const { response } = await Utils.showMessageBox({
+      type: "question",
+      message: quitLabels.confirmQuit,
+      buttons: [quitLabels.quit, quitLabels.cancel],
+      cancelId: 1,
+    });
+    if (response !== 0) {
+      quitState = "idle";
+      return;
+    }
+  }
+  await app.shutdown().catch((error) => console.error("Unable to stop local servers:", error));
+  quitState = "ready";
+  Utils.quit();
+}
 
 const window = new BrowserWindow({
   title: "Carmel Agent",
@@ -144,6 +170,14 @@ const window = new BrowserWindow({
   navigationRules: JSON.stringify(["^*", "views://main/*"]),
   rpc,
 });
+if (isMac) {
+  Electrobun.events.on(`will-close-${window.id}`, (event) => {
+    if (quitState === "ready") return;
+    event.response = { allow: false };
+    window.hide();
+  });
+  Electrobun.events.on("reopen", () => window.show());
+}
 Electrobun.events.on(`new-window-open-${window.webviewId}`, (event) => {
   const { detail } = (event as { data: { detail: string | { url: string } } }).data;
   openExternal(typeof detail === "string" ? detail : detail.url);
