@@ -11,15 +11,15 @@ export function EnvironmentRail({
   active,
   page,
   onOpen,
-  onPage,
-  onReload,
+  onAdd,
+  onSettings,
 }: {
   environments: EnvironmentView[];
   active: EnvironmentView;
   page: Page;
   onOpen: (id: string) => void;
-  onPage: (page: Page) => void;
-  onReload: () => void;
+  onAdd: () => void;
+  onSettings: () => void;
 }) {
   const { t } = useLingui();
   return (
@@ -48,19 +48,19 @@ export function EnvironmentRail({
           );
         })}
       </div>
-      <RailButton label={t`Add server`} current={page === "add"} onClick={() => onPage("add")}>
+      <RailButton label={t`Add server`} current={page === "add"} onClick={onAdd}>
         <PlusIcon />
       </RailButton>
       <div className="flex-1" />
       {active.status.state === "running" && page === "environment" && (
-        <RailButton label={t`Reload`} onClick={onReload}>
+        <RailButton label={t`Reload`} onClick={() => window.location.reload()}>
           <RotateCwIcon />
         </RailButton>
       )}
       <RailButton
-        label={t`Server settings`}
+        label={active.kind === "local" ? t`Settings` : t`Server settings`}
         current={page === "settings"}
-        onClick={() => onPage("settings")}
+        onClick={onSettings}
       >
         <SettingsIcon />
         {active.status.state === "running" && <StatusDot state={active.runner?.state} />}

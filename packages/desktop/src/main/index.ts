@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { DesktopRPC, MenuLabels, Result } from "../shared/types.ts";
 import { DesktopApp } from "./desktop-app.ts";
 import { toAppError } from "./errors.ts";
+import { signInWithProvider } from "./provider-sign-in.ts";
 import { detectRuntimes } from "./runtimes.ts";
 import { claimSingleInstance } from "./single-instance.ts";
 
@@ -27,6 +28,7 @@ const app = new DesktopApp({
   dataDir: Utils.paths.userData,
   programDir: join(PATHS.RESOURCES_FOLDER, "app", "server"),
   onChange: (state) => rpc.send.stateChanged(state),
+  onApiEvent: (event) => rpc.send.api(event),
 });
 
 const rpc = BrowserView.defineRPC<DesktopRPC>({
@@ -43,9 +45,9 @@ const rpc = BrowserView.defineRPC<DesktopRPC>({
       stop: ({ id }) => void app.stop(id),
       prepareRunner: ({ id, ...options }) => void app.prepareRunner(id, options),
       setMenuLabels: (labels) => void setApplicationMenu(labels),
+      signInWithProvider: ({ id }) => signInWithProvider(app.serverUrl(id), "Carmel Agent"),
       openExternal: ({ url }) => {
-        // Pages choose this URL, and other schemes can start local programs.
-        if (/^https?:\/\//i.test(url)) Utils.openExternal(url);
+        openExternal(url);
         return undefined;
       },
       openDataDir: ({ id }) => {
@@ -54,10 +56,26 @@ const rpc = BrowserView.defineRPC<DesktopRPC>({
         Utils.openPath(dir);
         return undefined;
       },
+      showFile: ({ file }) => {
+        Utils.showItemInFolder(file);
+        return undefined;
+      },
     },
-    messages: {},
+    messages: {
+      api: ({ environmentId, command }) => app.handleApi(environmentId, command),
+      download: ({ id, environmentId, path }) =>
+        void attempt(() => app.download(environmentId, path, Utils.paths.downloads)).then(
+          (result) => rpc.send.downloaded({ id, result }),
+        ),
+    },
   },
 });
+
+function openExternal(link: string) {
+  const url = app.publicUrl(link);
+  // Pages choose this URL, and other schemes can start local programs.
+  if (url && /^https?:\/\//i.test(url)) Utils.openExternal(url);
+}
 
 function setApplicationMenu(labels: MenuLabels) {
   ApplicationMenu.setApplicationMenu([
@@ -122,6 +140,12 @@ const window = new BrowserWindow({
   title: "Carmel Agent",
   url: "views://main/index.html",
   frame: { x: 80, y: 60, width: 1280, height: 860 },
+  // This window can control the app, so no other site may load in it.
+  navigationRules: JSON.stringify(["^*", "views://main/*"]),
   rpc,
+});
+Electrobun.events.on(`new-window-open-${window.webviewId}`, (event) => {
+  const { detail } = (event as { data: { detail: string | { url: string } } }).data;
+  openExternal(typeof detail === "string" ? detail : detail.url);
 });
 app.openActive();

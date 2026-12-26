@@ -25,10 +25,13 @@ import {
   stopIssueQueue,
   drainIssueResults,
 } from "./issues/service.ts";
-import { serve } from "@hono/node-server";
+import { createAdaptorServer } from "@hono/node-server";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createApp } from "./app.ts";
 import { pruneExpiredAuthSessions } from "./auth.ts";
 import { db, initialize, seed, sqlite } from "./db/index.ts";
+import { isDesktop } from "./desktop.ts";
 import { shutdownActiveRuns } from "./runtime/run-stream.ts";
 import {
   reapManagedContainers,
@@ -100,7 +103,7 @@ function ensureImHomes() {
 // The desktop app runs without a container runtime too, so a broken one must not
 // stop the server. The app has already removed old containers itself.
 function optionalOnDesktop(start: () => Promise<void>) {
-  if (process.env.CARMEL_DESKTOP !== "1") return start;
+  if (!isDesktop()) return start;
   return () =>
     start().catch((error: unknown) => {
       console.warn("The container runtime is not usable:", errorMessage(error));
@@ -173,14 +176,19 @@ const app = createApp();
 const port = Number(process.env.PORT ?? 8797);
 const hostname = process.env.HOST ?? "127.0.0.1";
 
-const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
-  console.log(`Carmel agent listening on http://${hostname}:${info.port}`);
-});
+export const { fetch } = app;
+export const server = createAdaptorServer({ fetch }) as Server;
+if (!isDesktop())
+  server.listen(port, hostname, () => {
+    console.log(
+      `Carmel agent listening on http://${hostname}:${(server.address() as AddressInfo).port}`,
+    );
+  });
 
 // The terminal upgrade is handled on the raw HTTP server; see terminal-socket.ts.
-attachTerminalSocket(server as unknown as import("node:http").Server);
-attachBrowserSocket(server as unknown as import("node:http").Server);
-const updateSockets = attachUpdateSocket(server as unknown as import("node:http").Server);
+attachTerminalSocket(server);
+attachBrowserSocket(server);
+const updateSockets = attachUpdateSocket(server);
 
 let shuttingDown = false;
 async function shutdown(signal: string) {

@@ -1,4 +1,5 @@
 import { i18n } from "@lingui/core";
+import { apiRoutes } from "@carmel-agent/shared/api";
 import { clampThinkingLevel } from "@carmel-agent/shared/pi";
 import {
   resolveModelRef,
@@ -8,8 +9,9 @@ import {
 } from "@carmel-agent/shared";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { ApiError, api, readSessionConnection, type BootstrapPayload } from "@/lib/api";
+import { ApiError, api, apiUrl, readSessionConnection, type BootstrapPayload } from "@/lib/api";
 import { oidcErrorMessage, takeOidcErrorCode } from "@/lib/auth-errors";
+import { clientHost } from "@/lib/client-host";
 import { errorMessage } from "@/lib/errors";
 import { createClientId } from "@/lib/id";
 import { clearResourceCache } from "@/lib/resource-cache";
@@ -121,6 +123,25 @@ export const useHarnessStore = create<HarnessState>()(
           authTransition("unauthenticated", i18n._("Login failed"), () =>
             api.login(username, password),
           ),
+        loginWithProvider: async () => {
+          if (!clientHost.signInWithProvider) {
+            window.location.assign(apiUrl(apiRoutes.startOidcLogin.path));
+            // The page is about to go away.
+            return new Promise(() => {});
+          }
+          const status = get().status === "setup" ? "setup" : "unauthenticated";
+          const result = await clientHost.signInWithProvider();
+          if ("code" in result)
+            await authTransition(status, i18n._("Login failed"), () =>
+              api.exchangeOidcCode(result),
+            );
+          else
+            set({
+              error:
+                result.error &&
+                oidcErrorMessage(result.error, get().authOptions?.oidc?.providerName),
+            });
+        },
         logout: async () => {
           clearResourceCache();
           await api.logout();
@@ -289,7 +310,7 @@ export const useHarnessStore = create<HarnessState>()(
       };
     },
     {
-      name: "carmel-harness-ui",
+      name: ["carmel-harness-ui", clientHost.storageScope].filter(Boolean).join(":"),
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         lastAgentId: state.lastAgentId,

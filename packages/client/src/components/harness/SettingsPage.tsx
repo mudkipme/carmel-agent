@@ -18,6 +18,7 @@ import { ModelSettings } from "@/components/harness/settings/ModelSettings";
 import { ProviderSettings } from "@/components/harness/settings/ProviderSettings";
 import { UserSettings } from "@/components/harness/settings/UserSettings";
 import { Button } from "@/components/ui/button";
+import { clientHost } from "@/lib/client-host";
 import { setThemePreference, useThemePreference, type ThemePreference } from "@/lib/theme";
 import { useHarnessStore } from "@/store/harness-store";
 import { SettingsLayout } from "./SettingsLayout";
@@ -63,6 +64,8 @@ function AppearanceSettings() {
   );
 }
 
+/** Of no use on a server with one user that only this app can reach. */
+const sharedServerSections = ["api-keys", "users", "account"];
 const allSections = [
   ["models", /*i18n*/ "Models", DatabaseIcon, false, ModelSettings],
   ["providers", /*i18n*/ "Providers", KeyRoundIcon, true, ProviderSettings],
@@ -79,30 +82,30 @@ export function SettingsPage() {
   const isAdmin = useHarnessStore(
     (s) => s.users.find((u) => u.id === s.activeUserId)?.role === "admin",
   );
-  const sections = allSections.filter(([, , , adminOnly]) => !adminOnly || isAdmin);
-  const current = sections.find(([id]) => id === section) ?? sections[0]!;
-  const Active = current[4];
+  const host = clientHost.settingsSection;
+  const sections = [
+    ...allSections
+      .filter(
+        ([id, , , adminOnly]) =>
+          (!adminOnly || isAdmin) && !(clientHost.singleUser && sharedServerSections.includes(id)),
+      )
+      .map(([id, label, icon, , component]) => ({ id, label: i18n._(label), icon, component })),
+    ...(host ? [{ ...host, label: i18n._(host.label) }] : []),
+  ];
+  const current = sections.find(({ id }) => id === section) ?? sections[0]!;
+  const Active = current.component;
 
   useEffect(() => {
-    if (
-      section &&
-      !allSections.some(([id, , , adminOnly]) => id === section && (!adminOnly || isAdmin))
-    )
-      navigate("/settings/models", { replace: true });
-  }, [navigate, section, isAdmin]);
+    if (section !== current.id) navigate(`/settings/${current.id}`, { replace: true });
+  }, [navigate, section, current.id]);
 
   return (
     <SettingsLayout
       title={i18n._("Settings")}
       backLabel={i18n._("Back to harness")}
       onBack={() => navigate("/")}
-      activeSection={current[0]}
-      sections={sections.map(([id, label, icon]) => ({
-        id,
-        label: i18n._(label),
-        icon,
-        to: `/settings/${id}`,
-      }))}
+      activeSection={current.id}
+      sections={sections.map(({ id, label, icon }) => ({ id, label, icon, to: `/settings/${id}` }))}
     >
       <Active />
     </SettingsLayout>

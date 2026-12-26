@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { confirmAction, promptText } from "@/lib/action-dialogs";
+import { clientHost } from "@/lib/client-host";
 import { showError } from "@/lib/errors";
 import { groupSessions, limitGroups, matchesSessionQuery } from "@/lib/session-groups";
 import { sessionPath } from "@/lib/shell-route";
@@ -271,7 +272,7 @@ export function SessionActions({
                   );
               }),
           },
-          {
+          Boolean(clientHost.webOrigin) && {
             key: "share",
             icon: Share2Icon,
             label: <Trans>Share</Trans>,

@@ -20,8 +20,8 @@ msgstr "そのまま追加"
 msgid "Add server"
 msgstr "サーバーを追加"
 
-#: src/view/EnvironmentSettings.tsx:121
-#: src/view/EnvironmentSettings.tsx:204
+#: src/view/EnvironmentSettings.tsx:148
+#: src/view/EnvironmentSettings.tsx:220
 #: src/view/EnvironmentStatusPage.tsx:81
 msgid "Cancel"
 msgstr "キャンセル"
@@ -42,24 +42,32 @@ msgstr "接続中…"
 msgid "Container runtime"
 msgstr "コンテナランタイム"
 
-#: src/view/EnvironmentSettings.tsx:207
+#: src/view/EnvironmentSettings.tsx:223
 msgid "Delete"
 msgstr "削除"
 
 #. placeholder {0}: environment.name
-#: src/view/EnvironmentSettings.tsx:186
+#: src/view/EnvironmentSettings.tsx:202
 msgid "Delete {0}?"
 msgstr "{0} を削除しますか？"
 
-#: src/view/EnvironmentSettings.tsx:176
+#: src/view/EnvironmentSettings.tsx:192
 msgid "Delete server"
 msgstr "サーバーを削除"
 
-#: src/view/EnvironmentSettings.tsx:231
+#: src/view/RunnerNotice.tsx:40
+msgid "Dismiss"
+msgstr "閉じる"
+
+#: src/view/RunnerNotice.tsx:56
 msgid "Downloading the runner image…"
 msgstr "ランナーイメージをダウンロード中…"
 
-#: src/view/App.tsx:26
+#: src/view/downloads.ts:7
+msgid "Downloading…"
+msgstr "ダウンロード中…"
+
+#: src/view/App.tsx:25
 msgid "Edit"
 msgstr "編集"
 
@@ -67,11 +75,11 @@ msgstr "編集"
 msgid "Enter a valid server address."
 msgstr "有効なサーバーアドレスを入力してください。"
 
-#: src/view/EnvironmentSettings.tsx:101
+#: src/view/EnvironmentSettings.tsx:127
 msgid "Environment variables"
 msgstr "環境変数"
 
-#: src/view/EnvironmentSettings.tsx:267
+#: src/view/EnvironmentSettings.tsx:278
 msgid "Install"
 msgstr "インストール"
 
@@ -90,27 +98,23 @@ msgstr "ローカル"
 
 #: src/view/AddEnvironment.tsx:74
 #: src/view/AddEnvironment.tsx:141
-#: src/view/EnvironmentSettings.tsx:70
+#: src/view/EnvironmentSettings.tsx:96
 msgid "Name"
 msgstr "名前"
-
-#: src/view/messages.ts:33
-msgid "No free port was found."
-msgstr "空いているポートが見つかりませんでした。"
 
 #: src/view/RuntimeField.tsx:56
 msgid "None"
 msgstr "なし"
 
-#: src/view/EnvironmentSettings.tsx:168
+#: src/view/EnvironmentSettings.tsx:185
 msgid "Open data folder"
 msgstr "データフォルダを開く"
 
-#: src/view/EnvironmentSettings.tsx:233
+#: src/view/RunnerNotice.tsx:58
 msgid "Preparing the container runtime…"
 msgstr "コンテナランタイムを準備中…"
 
-#: src/view/App.tsx:28
+#: src/view/App.tsx:27
 #: src/view/EnvironmentRail.tsx:56
 msgid "Reload"
 msgstr "再読み込み"
@@ -119,25 +123,25 @@ msgstr "再読み込み"
 msgid "Remote server"
 msgstr "リモートサーバー"
 
-#: src/view/EnvironmentSettings.tsx:176
-#: src/view/EnvironmentSettings.tsx:207
+#: src/view/EnvironmentSettings.tsx:192
+#: src/view/EnvironmentSettings.tsx:223
 msgid "Remove"
 msgstr "削除"
 
 #. placeholder {0}: environment.name
-#: src/view/EnvironmentSettings.tsx:188
+#: src/view/EnvironmentSettings.tsx:204
 msgid "Remove {0}?"
 msgstr "{0} を一覧から削除しますか？"
 
-#: src/view/messages.ts:35
+#: src/view/messages.ts:33
 msgid "Requires a Mac with Apple silicon."
 msgstr "Apple シリコン搭載の Mac が必要です。"
 
-#: src/view/messages.ts:37
+#: src/view/messages.ts:35
 msgid "Requires macOS 26 or later."
 msgstr "macOS 26 以降が必要です。"
 
-#: src/view/messages.ts:41
+#: src/view/messages.ts:39
 msgid "Restart Windows to finish installing WSL, then try again."
 msgstr "Windows を再起動して WSL のインストールを完了してから、もう一度お試しください。"
 
@@ -145,17 +149,25 @@ msgstr "Windows を再起動して WSL のインストールを完了してか�
 msgid "Rootless Docker and Docker with userns-remap are not supported."
 msgstr "Rootless Docker と userns-remap を使う Docker には対応していません。"
 
-#: src/view/EnvironmentSettings.tsx:118
+#: src/view/EnvironmentSettings.tsx:144
 msgid "Save"
 msgstr "保存"
 
+#: src/view/downloads.ts:15
+msgid "Saved to Downloads."
+msgstr "ダウンロードフォルダに保存しました。"
+
+#: src/view/main.tsx:45
+msgid "Server"
+msgstr "サーバー"
+
 #: src/view/AddEnvironment.tsx:120
-#: src/view/EnvironmentSettings.tsx:83
+#: src/view/EnvironmentSettings.tsx:109
 msgid "Server address"
 msgstr "サーバーアドレス"
 
 #: src/view/EnvironmentRail.tsx:61
-#: src/view/EnvironmentSettings.tsx:65
+#: src/view/EnvironmentSettings.tsx:31
 msgid "Server settings"
 msgstr "サーバー設定"
 
@@ -163,7 +175,9 @@ msgstr "サーバー設定"
 msgid "Set up"
 msgstr "セットアップ"
 
+#: src/view/EnvironmentRail.tsx:61
 #: src/view/EnvironmentStatusPage.tsx:49
+#: src/view/RunnerNotice.tsx:35
 msgid "Settings"
 msgstr "設定"
 
@@ -172,16 +186,20 @@ msgstr "設定"
 msgid "Setup asks for administrator approval to install <0>{0}</0>"
 msgstr "セットアップ時に管理者の承認を求め、次をインストールします: <0>{0}</0>"
 
+#: src/view/downloads.ts:18
+msgid "Show"
+msgstr "表示"
+
 #: src/view/messages.ts:17
 msgid "Something went wrong."
 msgstr "エラーが発生しました。"
 
-#: src/view/EnvironmentSettings.tsx:160
+#: src/view/EnvironmentSettings.tsx:177
 #: src/view/EnvironmentStatusPage.tsx:60
 msgid "Start"
 msgstr "起動"
 
-#: src/view/messages.ts:39
+#: src/view/messages.ts:37
 msgid "Start Carmel Agent as a normal user instead of root."
 msgstr "root ではなく通常のユーザーで Carmel Agent を起動してください。"
 
@@ -189,7 +207,7 @@ msgstr "root ではなく通常のユーザーで Carmel Agent を起動して�
 msgid "Starting the server…"
 msgstr "サーバーを起動中…"
 
-#: src/view/EnvironmentSettings.tsx:148
+#: src/view/EnvironmentSettings.tsx:165
 msgid "Stop"
 msgstr "停止"
 
@@ -197,35 +215,43 @@ msgstr "停止"
 msgid "Stopping…"
 msgstr "停止中…"
 
-#: src/view/messages.ts:43
+#: src/view/RunnerNotice.tsx:32
+msgid "The container runtime could not be set up."
+msgstr "コンテナランタイムをセットアップできませんでした。"
+
+#: src/view/messages.ts:41
 msgid "The container runtime is not installed."
 msgstr "コンテナランタイムがインストールされていません。"
 
-#: src/view/messages.ts:45
+#: src/view/messages.ts:43
 msgid "The container runtime is not running. Start it, then try again."
 msgstr "コンテナランタイムが動作していません。起動してから、もう一度お試しください。"
+
+#: src/view/downloads.ts:13
+msgid "The download failed."
+msgstr "ダウンロードできませんでした。"
 
 #: src/view/messages.ts:25
 msgid "The downloaded installer could not be verified."
 msgstr "ダウンロードしたインストーラーを検証できませんでした。"
 
-#: src/view/EnvironmentSettings.tsx:198
+#: src/view/EnvironmentSettings.tsx:214
 msgid "The server and its data are not affected."
 msgstr "サーバーとそのデータには影響しません。"
 
-#: src/view/messages.ts:53
+#: src/view/messages.ts:51
 msgid "The server could not be reached."
 msgstr "サーバーに接続できませんでした。"
 
-#: src/view/messages.ts:49
+#: src/view/messages.ts:47
 msgid "The server did not become ready in time."
 msgstr "サーバーが時間内に準備できませんでした。"
 
-#: src/view/messages.ts:47
+#: src/view/messages.ts:45
 msgid "The server stopped unexpectedly."
 msgstr "サーバーが予期せず停止しました。"
 
-#: src/view/messages.ts:51
+#: src/view/messages.ts:49
 msgid "This address does not look like Carmel Agent."
 msgstr "このアドレスは Carmel Agent ではないようです。"
 
@@ -233,7 +259,7 @@ msgstr "このアドレスは Carmel Agent ではないようです。"
 msgid "This computer"
 msgstr "このコンピューター"
 
-#: src/view/EnvironmentSettings.tsx:193
+#: src/view/EnvironmentSettings.tsx:209
 msgid "This permanently deletes its conversations, agents, workspaces, and settings from this computer."
 msgstr "会話、エージェント、ワークスペース、設定がこのコンピューターから完全に削除されます。"
 
@@ -241,20 +267,20 @@ msgstr "会話、エージェント、ワークスペース、設定がこのコ
 msgid "This server has already been added."
 msgstr "このサーバーはすでに追加されています。"
 
-#: src/view/EnvironmentSettings.tsx:267
+#: src/view/EnvironmentSettings.tsx:278
 #: src/view/EnvironmentStatusPage.tsx:46
 msgid "Try again"
 msgstr "再試行"
 
-#: src/view/EnvironmentSettings.tsx:248
+#: src/view/EnvironmentSettings.tsx:259
 msgid "Update runner image"
 msgstr "ランナーイメージを更新"
 
-#: src/view/App.tsx:27
+#: src/view/App.tsx:26
 msgid "View"
 msgstr "表示"
 
-#: src/view/App.tsx:29
+#: src/view/App.tsx:28
 msgid "Window"
 msgstr "ウインドウ"
 

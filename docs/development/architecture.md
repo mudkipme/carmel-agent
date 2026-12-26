@@ -59,11 +59,17 @@ The runner pins agent-browser 0.45.0. After rebuilding `Dockerfile.runner`, rest
 
 ## Desktop app
 
-The desktop app shows each server's web client in a native web view with its own storage partition. Those pages are sandboxed: they cannot call the app, and only their requests to open a link in the browser are handled.
+The desktop app compiles the web client into its own window and never loads pages from a server. A local server has no web client at all.
 
-A local server is the regular server bundle, running outside a container as a child process with the Node.js, ripgrep, and fd that ship in the app. `src/host/main.ts` is its entry point. The child stops gracefully when its stdin closes, so it ends with the app even after a crash.
+The app opens no network port. `clientHost.transport` replaces `fetch` and `WebSocket` in the client and sends each request as messages (`api-protocol.ts`) over the app's native bridge to the main process. An `ApiRelay` carries them out: in the main process for a remote server, and next to the server for a local one. Uploads are sent in chunks as the server takes them. Downloads go to a file without passing through the page.
 
-Only runners need a container runtime, and the server starts without one. `RunnerRuntime` installs or starts the runtime and pulls the runner image while the server is already in use, then sends the child a line of JSON. The child sets `CARMEL_PODMAN_SOCKET`, which the server reads for each operation.
+The main process keeps the cookies of remote servers, so the page never sees them. Every server's page has the same address: `clientHost.storageScope` keeps stored data apart, and switching servers reloads the page.
+
+`clientHost` in the client holds what differs outside a browser: the server's public address, whether it has shareable pages, how to sign in with a provider, and whether the server has a single user. Single sign-on uses the server's native-app flow in a separate, sandboxed window without access to the app.
+
+A local server is the regular server bundle, running outside a container as a child process with the Node.js, ripgrep, and fd that ship in the app. `src/host/main.ts` is its entry point. The app and the child exchange lines of JSON over stdin and stdout, and the child passes requests to the server's `fetch` and sockets to its HTTP server in memory. It stops gracefully when its stdin closes, so it ends with the app even after a crash.
+
+Only runners need a container runtime, and the server starts without one. `RunnerRuntime` installs or starts the runtime and pulls the runner image while the server is already in use, then tells the child. The child sets `CARMEL_PODMAN_SOCKET`, which the server reads for each operation.
 
 On Linux, that is the runtime's own socket. Apple Container and WSL Containers have no Docker-compatible API, and the socket of a runtime in a virtual machine is not reachable the same way, so on macOS and Windows the child serves one itself:
 
@@ -72,7 +78,7 @@ On Linux, that is the runtime's own socket. Apple Container and WSL Containers h
 
 `ContainerCli` holds the differences between the CLIs. `runtime-api.test.ts` runs the server's own runtime client against this API with a fake CLI, so a change to either side shows up there.
 
-`CARMEL_DESKTOP` marks a server started by the app. It points people to the app's settings when there is no sandbox, and keeps a broken runtime from stopping the server at startup.
+`CARMEL_DESKTOP` marks a server started by the app. The server then does not listen, and every request comes from its only user, without a sign-in. It also points people to the app's settings when there is no sandbox, and keeps a broken runtime from stopping the server at startup.
 
 ## Knowledge workers
 

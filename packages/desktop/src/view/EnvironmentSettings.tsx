@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { LoaderCircleIcon } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { use, useState, type FormEvent } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,28 +15,57 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppError, EnvironmentView, LocalEnvironment } from "../shared/types.ts";
-import { useDesktop } from "./desktop.ts";
+import { EnvironmentContext, useDesktop } from "./desktop.ts";
 import { useMessages } from "./messages.ts";
+import { RunnerStep } from "./RunnerNotice.tsx";
 import { RuntimeField, useRuntimes } from "./RuntimeField.tsx";
 
-export function EnvironmentSettings({
+export function EnvironmentSettingsPage(props: {
+  environment: EnvironmentView;
+  onDone: () => void;
+}) {
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-md flex-col gap-5 p-6">
+        <h1 className="text-lg font-semibold">
+          <Trans>Server settings</Trans>
+        </h1>
+        <EnvironmentSettings {...props} />
+      </div>
+    </div>
+  );
+}
+
+/** The same settings among the client's own. */
+export function ServerSettingsSection() {
+  const environment = use(EnvironmentContext);
+  return environment && <EnvironmentSettings environment={environment} />;
+}
+
+function EnvironmentSettings({
   environment,
   onDone,
 }: {
   environment: EnvironmentView;
-  onDone: () => void;
+  onDone?: () => void;
 }) {
   const desktop = useDesktop();
   const messages = useMessages();
   const { id, kind, status } = environment;
   const [name, setName] = useState(environment.name);
-  const [url, setUrl] = useState(environment.origin);
+  const [url, setUrl] = useState(environment.kind === "remote" ? environment.url : "");
   const [variables, setVariables] = useState(kind === "local" ? environment.variables : "");
   const [runtime, setRuntime] = useState(kind === "local" ? environment.runtime : undefined);
   const runtimes = useRuntimes();
   const [error, setError] = useState<AppError>();
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+
+  const changed =
+    name !== environment.name ||
+    (environment.kind === "local"
+      ? variables !== environment.variables || runtime !== environment.runtime
+      : url !== environment.url);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -45,8 +74,8 @@ export function EnvironmentSettings({
       name,
       ...(kind === "local" ? { variables, runtime: runtime ?? null } : { url }),
     });
-    if (result.ok) onDone();
-    else setError(result.error);
+    setError(result.ok ? undefined : result.error);
+    if (result.ok) onDone?.();
   }
 
   async function remove() {
@@ -54,16 +83,13 @@ export function EnvironmentSettings({
     const result = await desktop.removeEnvironment({ id });
     setRemoving(false);
     setConfirming(false);
-    if (result.ok) onDone();
-    else setError(result.error);
+    setError(result.ok ? undefined : result.error);
+    if (result.ok) onDone?.();
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <form onSubmit={save} className="mx-auto flex max-w-md flex-col gap-5 p-6">
-        <h1 className="text-lg font-semibold">
-          <Trans>Server settings</Trans>
-        </h1>
+    <>
+      <form onSubmit={save} className="flex flex-col gap-5">
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="name">
@@ -114,60 +140,50 @@ export function EnvironmentSettings({
           )}
           {error && <FieldError>{messages.error(error)}</FieldError>}
           <div className="flex gap-2">
-            <Button type="submit">
+            <Button type="submit" disabled={!changed}>
               <Trans>Save</Trans>
             </Button>
-            <Button variant="outline" type="button" onClick={onDone}>
-              <Trans>Cancel</Trans>
-            </Button>
+            {onDone && (
+              <Button variant="outline" type="button" onClick={onDone}>
+                <Trans>Cancel</Trans>
+              </Button>
+            )}
           </div>
         </FieldGroup>
 
         {kind === "local" && (
-          <section className="flex flex-col gap-3 border-t pt-5">
-            <a
-              href={environment.origin}
-              className="w-fit text-[var(--link)] hover:underline"
-              onClick={(event) => {
-                event.preventDefault();
-                void desktop.openExternal({ url: environment.origin });
-              }}
-            >
-              {environment.origin}
-            </a>
-            <div className="flex flex-wrap gap-2">
-              {status.state === "running" || status.state === "starting" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    void desktop.stop({ id });
-                    onDone();
-                  }}
-                >
-                  <Trans>Stop</Trans>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={status.state === "stopping"}
-                  onClick={() => {
-                    void desktop.start({ id });
-                    onDone();
-                  }}
-                >
-                  <Trans>Start</Trans>
-                </Button>
-              )}
+          <section className="flex flex-wrap gap-2 border-t pt-5">
+            {status.state === "running" || status.state === "starting" ? (
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => void desktop.openDataDir({ id })}
+                onClick={() => {
+                  void desktop.stop({ id });
+                  onDone?.();
+                }}
               >
-                <Trans>Open data folder</Trans>
+                <Trans>Stop</Trans>
               </Button>
-            </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={status.state === "stopping"}
+                onClick={() => {
+                  void desktop.start({ id });
+                  onDone?.();
+                }}
+              >
+                <Trans>Start</Trans>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void desktop.openDataDir({ id })}
+            >
+              <Trans>Open data folder</Trans>
+            </Button>
           </section>
         )}
 
@@ -209,7 +225,7 @@ export function EnvironmentSettings({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 
@@ -226,13 +242,8 @@ function RunnerPanel({
     return (
       <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
         <LoaderCircleIcon className="size-4 shrink-0 animate-spin" />
-        <div className="min-w-0">
-          {runner.step === "image" ? (
-            <Trans>Downloading the runner image…</Trans>
-          ) : (
-            <Trans>Preparing the container runtime…</Trans>
-          )}
-          {runner.detail && <p className="truncate font-mono text-xs">{runner.detail}</p>}
+        <div className="flex min-w-0 flex-col">
+          <RunnerStep runner={runner} />
         </div>
       </div>
     );

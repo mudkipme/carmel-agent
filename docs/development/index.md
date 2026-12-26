@@ -110,7 +110,7 @@ Run the identity check as your normal user, against either a rootless Podman soc
 
 ## Desktop app
 
-`packages/desktop` is an [Electrobun](https://electrobun.dev) app. `src/main` runs in Bun and manages servers and container runtimes, `src/host` runs a local server in Node.js, `src/view` is the window, and the web client itself is loaded from the server. The window reuses UI components from `packages/client`.
+`packages/desktop` is an [Electrobun](https://electrobun.dev) app. `src/main` runs in Bun and manages servers and container runtimes, `src/host` runs a local server in Node.js, and `src/view` is the window, which includes the web client from `packages/client`.
 
 ```sh
 pnpm dev:desktop                                  # build and run

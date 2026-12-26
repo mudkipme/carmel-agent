@@ -35,6 +35,7 @@ export type HarnessState = {
   sessionDetails: Record<string, Session>;
   bootstrap: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
+  loginWithProvider: () => Promise<void>;
   setup: (input: {
     username: string;
     password: string;

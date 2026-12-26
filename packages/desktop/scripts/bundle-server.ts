@@ -1,5 +1,5 @@
 // Collects what a local server needs into `dist-server`, which the app ships:
-// the built server and web client, the program that hosts them, Node.js, and
+// the built server, the program that hosts it, Node.js, and
 // the programs behind the server's search tools.
 import { execFileSync } from "node:child_process";
 import {
@@ -88,7 +88,6 @@ const files = [
   // The bundle reads these two from their source paths.
   "server/src/generative-ui/frame.html",
   "server/src/knowledge/worker.mjs",
-  "client/dist",
 ];
 
 rmSync(target, { recursive: true, force: true });

@@ -7,6 +7,7 @@ import "@xterm/xterm/css/xterm.css";
 import { RotateCcwIcon } from "lucide-react";
 import type { AgentConfig } from "@carmel-agent/shared";
 import { Button } from "@/components/ui/button";
+import { openApiSocket } from "@/lib/api-socket";
 import { useThemePreference } from "@/lib/theme";
 
 /**
@@ -77,13 +78,12 @@ export function TerminalPanel({ agent }: { agent: AgentConfig }) {
     applyTheme();
     fit.fit();
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const query = new URLSearchParams({
       agent: agent.id,
       rows: String(terminal.rows),
       cols: String(terminal.cols),
     });
-    const socket = new WebSocket(`${protocol}//${window.location.host}/api/terminal?${query}`);
+    const socket = openApiSocket(`/api/terminal?${query}`);
     socketRef.current = socket;
     setStatus({ kind: "connecting" });
 

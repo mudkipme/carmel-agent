@@ -32,6 +32,7 @@ import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
+import { ApiImage } from "./ApiImage";
 import { GenerativeUiFrame, GenerativeUiPlaceholder } from "./GenerativeUi";
 import { GenerativeUiContext } from "./generative-ui-context";
 import { WorkspaceFileLinkAgentContext, WorkspaceFilePathContext } from "./workspace-file-links";
@@ -328,7 +329,7 @@ function MarkdownLink({
           {children}
         </Link>
       );
-    const to = new URL(href, window.location.origin);
+    const to = new URL(href, "http://localhost");
     if (/\/(?:issues|tasks)\//.test(to.pathname) && location.pathname.endsWith("/home"))
       to.searchParams.set("from", "home");
     return (
@@ -368,13 +369,11 @@ function MarkdownImage({
     agentId && sourceFile
       ? workspaceFileFromHref(typeof src === "string" ? src : undefined, sourceFile)
       : undefined;
-  return (
-    <img
-      {...props}
-      src={agentId && path ? api.getAgentFileRawUrl(agentId, path) : src}
-      alt={alt ?? ""}
-      className="max-w-full"
-    />
+  const shared = { ...props, alt: alt ?? "", className: "max-w-full" };
+  return agentId && path ? (
+    <ApiImage {...shared} src={api.getAgentFileRawUrl(agentId, path)} />
+  ) : (
+    <img {...shared} src={src} />
   );
 }
 

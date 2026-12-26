@@ -1,7 +1,12 @@
+import { clientHost } from "./client-host.ts";
+
 const memoryDrafts = new Map<string, unknown>();
 
 export const draftStorageKey = (userId: string, ...parts: string[]) =>
-  `carmel-draft:${[userId, ...parts].map(encodeURIComponent).join(":")}`;
+  `carmel-draft:${[clientHost.storageScope, userId, ...parts]
+    .filter((part) => part !== undefined)
+    .map(encodeURIComponent)
+    .join(":")}`;
 
 export function readSessionDraft<T>(
   key: string | undefined,

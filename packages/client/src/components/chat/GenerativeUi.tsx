@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { confirmAction } from "@/lib/action-dialogs";
+import { clientHost } from "@/lib/client-host";
 import { useResolvedTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { GenerativeUiContext } from "./generative-ui-context";
@@ -123,7 +124,7 @@ export function GenerativeUiFrame({ html }: { html: string }) {
         ref={frameRef}
         // A new document is the only way to drop the previous view's scripts.
         key={`${readOnly}:${html}`}
-        src="/api/public/ui-frame"
+        src={clientHost.viewFrameUrl ?? "/api/public/ui-frame"}
         sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
         loading="lazy"

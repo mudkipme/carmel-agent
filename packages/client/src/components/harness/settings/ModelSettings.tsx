@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { errorMessage } from "@/lib/errors";
 import { createClientId } from "@/lib/id";
 import { cn } from "@/lib/utils";
@@ -242,7 +243,7 @@ export function ModelSettings() {
                 }
                 subtitle={`${config?.label ?? (owned ? m.provider : i18n._("Shared provider"))} · ${m.modelId}`}
                 actions={
-                  owned ? (
+                  owned && !clientHost.singleUser ? (
                     <Button
                       type="button"
                       variant={m.shared ? "secondary" : "outline"}

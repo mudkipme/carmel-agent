@@ -11,12 +11,12 @@ export default {
     mainProcess: "bun",
     bun: { entrypoint: "src/main/index.ts" },
     copy: {
-      "dist/index.html": "views/main/index.html",
-      "dist/assets": "views/main/assets",
+      dist: "views/main",
       "dist-server": "server",
     },
     watchIgnore: ["dist/**", "dist-server/**"],
     mac: {
+      bundleMode: "expanded",
       bundleCEF: false,
       icons: "icons/icon.iconset",
       codesign: Boolean(process.env.ELECTROBUN_DEVELOPER_ID),
@@ -26,5 +26,7 @@ export default {
     win: { bundleCEF: false, icon: "icons/icon.ico" },
   },
   scripts: { postBuild: "scripts/post-build.ts" },
+  // The page uses the app's own bridge, so nothing has to listen on another port.
+  runtime: { rpcTransport: "native" },
   release: { generatePatch: false },
 } satisfies ElectrobunConfig;

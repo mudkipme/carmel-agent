@@ -10,15 +10,21 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
+import { createInterface } from "node:readline";
+import type { ApiCommand, ApiEvent } from "../shared/api-protocol.ts";
 import type { LocalEnvironment } from "../shared/types.ts";
 import { DesktopError } from "./errors.ts";
 import { commandEnvironment, lastLines } from "./process.ts";
-import { probeServer } from "./remote-server.ts";
 import { hostUser, type RuntimeConnection } from "./runtime-connection.ts";
 
+const startTimeoutMs = 120_000;
 const stopTimeoutMs = 20_000;
+
+/** A line of JSON from the app to the program that hosts the server. */
+export type HostInput = { runtime: RuntimeConnection } | { api: ApiCommand };
+/** A line of JSON in the other direction. */
+export type HostOutput = { ready: true } | { api: ApiEvent };
 
 type LocalServerOptions = {
   environment: LocalEnvironment;
@@ -26,7 +32,7 @@ type LocalServerOptions = {
   programDir: string;
   /** Holds the secret key, the log, and the server's data. */
   dir: string;
-  onPortChange: (port: number) => void;
+  onApiEvent: (event: ApiEvent) => void;
   onFailure: (error: unknown) => void;
 };
 
@@ -45,9 +51,7 @@ export class LocalServer {
   }
 
   async start(connection: RuntimeConnection | undefined, signal: AbortSignal) {
-    const { environment, programDir, dir, onPortChange, onFailure } = this.options;
-    if (!(await isPortFree(environment.port))) onPortChange(await findFreePort());
-    signal.throwIfAborted();
+    const { programDir, dir, onApiEvent, onFailure } = this.options;
     mkdirSync(dir, { recursive: true });
     const log = openSync(this.logFile, "w", 0o600);
     this.connection = connection && JSON.stringify(connection);
@@ -58,41 +62,53 @@ export class LocalServer {
         join(programDir, "packages", "server", "dist", "index.js"),
         ...(this.connection ? [this.connection] : []),
       ],
-      { cwd: dir, env: this.serverEnvironment(), stdio: ["pipe", log, log], windowsHide: true },
+      { cwd: dir, env: this.serverEnvironment(), stdio: ["pipe", "pipe", log], windowsHide: true },
     );
     closeSync(log);
     this.child = child;
     child.stdin!.on("error", () => {});
-    let healthy = false;
-    let spawnError: string | undefined;
-    child.on("error", (error) => (spawnError = error.message));
-    child.on("exit", () => {
-      if (this.child !== child) return;
-      this.child = undefined;
-      if (healthy) onFailure(new DesktopError("server-stopped", this.recentLog()));
-    });
+    let ready = false;
     try {
-      const deadline = Date.now() + 120_000;
-      while ((await probeServer(localOrigin(environment.port))) !== "carmel") {
-        signal.throwIfAborted();
-        if (spawnError || !this.child)
-          throw new DesktopError("server-stopped", spawnError ?? this.recentLog());
-        if (Date.now() > deadline) throw new DesktopError("server-timeout", this.recentLog());
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-      healthy = true;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new DesktopError("server-timeout", this.recentLog())),
+          startTimeoutMs,
+        );
+        signal.addEventListener("abort", () => reject(signal.reason as Error));
+        child.on("error", (error) => reject(new DesktopError("server-stopped", error.message)));
+        child.on("exit", () => {
+          clearTimeout(timer);
+          if (this.child !== child) return;
+          this.child = undefined;
+          const error = new DesktopError("server-stopped", this.recentLog());
+          if (ready) onFailure(error);
+          else reject(error);
+        });
+        createInterface({ input: child.stdout! }).on("line", (line) => {
+          const message = parseOutput(line);
+          if (!message) return;
+          if ("api" in message) return onApiEvent(message.api);
+          clearTimeout(timer);
+          ready = true;
+          resolve();
+        });
+      });
     } catch (error) {
       await this.stop();
       throw error;
     }
   }
 
+  handle(command: ApiCommand) {
+    this.send({ api: command });
+  }
+
   /** Gives a running server a container runtime. */
   connect(connection: RuntimeConnection) {
-    const message = JSON.stringify(connection);
-    if (this.connection === message) return;
-    this.connection = message;
-    this.child?.stdin!.write(`${message}\n`);
+    const text = JSON.stringify(connection);
+    if (this.connection === text) return;
+    this.connection = text;
+    this.send({ runtime: connection });
   }
 
   async stop() {
@@ -110,6 +126,10 @@ export class LocalServer {
     rmSync(this.options.dir, { recursive: true, force: true });
   }
 
+  private send(message: HostInput) {
+    this.child?.stdin!.write(`${JSON.stringify(message)}\n`);
+  }
+
   private serverEnvironment() {
     const { environment, dir, programDir } = this.options;
     const inherited = Object.entries(commandEnvironment).filter(
@@ -125,12 +145,9 @@ export class LocalServer {
       CARMEL_BASH_CPUS: "2",
       ...Object.fromEntries(parseVariables(environment.variables)),
       NODE_ENV: "production",
-      HOST: "127.0.0.1",
-      PORT: String(environment.port),
       CARMEL_DESKTOP: "1",
       CARMEL_AGENT_DATA_DIR: join(dir, "data"),
       CARMEL_SECRET_KEY: readSecretKey(dir),
-      CARMEL_COOKIE_SECURE: "false",
       CARMEL_INSTANCE_ID: environment.id,
       CARMEL_BASH_IMAGE: runnerImage(environment),
       // Without a path, the server would look for a runtime by itself.
@@ -151,8 +168,6 @@ export class LocalServer {
     }
   }
 }
-
-export const localOrigin = (port: number) => `http://127.0.0.1:${port}`;
 
 export const runnerImage = ({ variables }: LocalEnvironment) =>
   parseVariables(variables).get("CARMEL_BASH_IMAGE") ||
@@ -179,21 +194,13 @@ function readSecretKey(dir: string) {
   return readFileSync(file, "utf8").trim();
 }
 
-function listen(port: number): Promise<number | undefined> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.once("error", () => resolve(undefined));
-    server.listen(port, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => resolve(typeof address === "object" ? address?.port : undefined));
-    });
-  });
-}
-
-const isPortFree = async (port: number) => (await listen(port)) !== undefined;
-
-export async function findFreePort() {
-  const port = await listen(0);
-  if (!port) throw new DesktopError("port-unavailable");
-  return port;
+/** Programs that the server starts can share its output, so other lines may appear. */
+function parseOutput(line: string) {
+  if (!line.startsWith("{")) return undefined;
+  try {
+    const message = JSON.parse(line) as HostOutput;
+    return "ready" in message || "api" in message ? message : undefined;
+  } catch {
+    return undefined;
+  }
 }

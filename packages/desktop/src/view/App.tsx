@@ -1,27 +1,26 @@
 import { useLingui } from "@lingui/react/macro";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import ClientApp from "@/App";
+import { ActionDialogs } from "@/components/harness/ActionDialogs";
+import { Toaster } from "@/components/ui/sonner";
+import { clientHost } from "@/lib/client-host";
 import type { AppState } from "../shared/types.ts";
 import { AddEnvironment } from "./AddEnvironment.tsx";
-import { useDesktop } from "./desktop.ts";
+import { EnvironmentContext, useDesktop } from "./desktop.ts";
 import { EnvironmentRail } from "./EnvironmentRail.tsx";
-import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
+import { EnvironmentSettingsPage } from "./EnvironmentSettings.tsx";
 import { EnvironmentStatusPage } from "./EnvironmentStatusPage.tsx";
-import { HostedPage, type HostedPageHandle } from "./HostedPage.tsx";
+import { RunnerNotice } from "./RunnerNotice.tsx";
 
 export type Page = "environment" | "settings" | "add";
 
-export function App() {
+export function App({ initialState }: { initialState: AppState }) {
   const desktop = useDesktop();
   const { t } = useLingui();
-  const [state, setState] = useState<AppState>();
+  const [state, setState] = useState(initialState);
   const [page, setPage] = useState<Page>("environment");
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const activePage = useRef<HostedPageHandle>(null);
 
   useEffect(() => {
-    desktop.onStateChanged(setState);
-    desktop.onReload(() => activePage.current?.reload());
-    void desktop.getState(undefined).then(setState);
     void desktop.setMenuLabels({
       edit: t`Edit`,
       view: t`View`,
@@ -30,15 +29,30 @@ export function App() {
     });
   }, [desktop, t]);
 
-  const active = state?.environments.find(({ id }) => id === state.activeId);
-  const activeId = active?.id;
-  // Pages load when first opened and then stay loaded, so switching is instant.
   useEffect(() => {
-    if (activeId) setOpened((current) => new Set(current).add(activeId));
-  }, [activeId]);
+    const unsubscribe = desktop.onStateChanged(setState);
+    void desktop.getState(undefined).then(setState);
+    return unsubscribe;
+  }, [desktop]);
 
-  if (!state) return null;
+  // The client keeps the state of one server, so another one needs a new page.
+  const server = serverKey(state);
+  useEffect(() => {
+    if (server === serverKey(initialState)) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    window.location.reload();
+  }, [initialState, server]);
+  const active = findActive({ ...state, activeId: initialState.activeId });
+
   const shownPage = active ? page : "add";
+  // The client's own settings include those of a local server while it runs.
+  const openSettings = (section: string) => {
+    const opened =
+      active?.kind === "local" &&
+      active.status.state === "running" &&
+      clientHost.openSettings?.(section);
+    setPage(opened ? "environment" : "settings");
+  };
 
   return (
     <div className="flex h-screen bg-background text-sm text-foreground">
@@ -49,38 +63,44 @@ export function App() {
           page={shownPage}
           onOpen={(id) => {
             setPage("environment");
-            if (id !== activeId) void desktop.activate({ id });
+            if (id !== active.id) void desktop.activate({ id });
           }}
-          onPage={setPage}
-          onReload={() => activePage.current?.reload()}
+          onAdd={() => setPage("add")}
+          onSettings={() => openSettings("models")}
         />
       )}
-      <main className="relative min-w-0 flex-1">
-        {state.environments
-          .filter(({ id, status }) => status.state === "running" && opened.has(id))
-          .map((environment) => {
-            const visible = shownPage === "environment" && environment.id === activeId;
-            return (
-              <HostedPage
-                key={`${environment.id} ${environment.origin}`}
-                ref={visible ? activePage : undefined}
-                environment={environment}
-                visible={visible}
-              />
-            );
-          })}
+      <main className="flex min-w-0 flex-1 flex-col">
+        {active?.status.state === "running" && (
+          <div className={shownPage === "environment" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            {active.runner && (
+              <RunnerNotice runner={active.runner} onSettings={() => openSettings("server")} />
+            )}
+            {/* Containment keeps the client's fixed elements off the rail. */}
+            <div className="min-h-0 flex-1 overflow-y-auto contain-layout [--app-height:100%]">
+              <EnvironmentContext value={active}>
+                <ClientApp />
+              </EnvironmentContext>
+            </div>
+            <ActionDialogs />
+            <Toaster />
+          </div>
+        )}
         {shownPage === "environment" && active && active.status.state !== "running" && (
           <EnvironmentStatusPage environment={active} onSettings={() => setPage("settings")} />
         )}
         {shownPage === "settings" && active && (
-          <EnvironmentSettings
-            key={active.id}
-            environment={active}
-            onDone={() => setPage("environment")}
-          />
+          <EnvironmentSettingsPage environment={active} onDone={() => setPage("environment")} />
         )}
         {shownPage === "add" && <AddEnvironment onAdded={() => setPage("environment")} />}
       </main>
     </div>
   );
 }
+
+const findActive = ({ environments, activeId }: AppState) =>
+  environments.find(({ id }) => id === activeId);
+
+const serverKey = (state: AppState) => {
+  const active = findActive(state);
+  return active?.kind === "remote" ? `${active.id} ${active.url}` : active?.id;
+};

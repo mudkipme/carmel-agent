@@ -18,6 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { agentColor, agentColorOptions, agentIconOptions } from "@/lib/agent-appearance";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { thinkingLevelLabel } from "@/lib/labels";
 import { agentHasHome } from "@/lib/shell-route";
 import { useHarnessStore } from "@/store/harness-store";
@@ -178,7 +179,11 @@ export function AgentGeneralSettings({
               onChange: (enabled: boolean) =>
                 onChange({ conversationMode: enabled ? "home" : "sessions_only" }),
             },
-            { as: "toggle", name: "shared", label: i18n._("Shared") },
+            !clientHost.singleUser && {
+              as: "toggle",
+              name: "shared",
+              label: i18n._("Shared"),
+            },
           ]}
         />
       </section>

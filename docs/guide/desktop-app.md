@@ -1,6 +1,6 @@
 # Desktop app
 
-The desktop app runs Carmel Agent in its own window on Linux, macOS, and Windows. It can run a server on your computer, connect to servers you already have, and switch between them from the bar on the left. Used only with remote servers, it runs nothing else on your computer.
+The desktop app runs Carmel Agent in its own window on Linux, macOS, and Windows. It can run a server on your computer, connect to servers you already have, and switch between them from the bar on the left. The app brings its own interface and uses only a server's API, so a remote server needs no web client. Used only with remote servers, it runs nothing else on your computer.
 
 Installers are attached to each [release](https://github.com/mudkipme/carmel-agent/releases):
 
@@ -12,7 +12,7 @@ Installers are attached to each [release](https://github.com/mudkipme/carmel-age
 
 To try the latest changes before a release, download the [pre-release](https://github.com/mudkipme/carmel-agent/releases/tag/desktop-main), which is rebuilt as `main` changes.
 
-On Linux, the AppImage runs without installation:
+On macOS, drag the app from the disk image to **Applications**. On Linux, the AppImage runs without installation:
 
 ```sh
 chmod +x linux-x64-CarmelAgent.AppImage
@@ -29,15 +29,15 @@ The Windows installer is not signed yet, so SmartScreen asks for confirmation. T
 
 ## Run a server on this computer
 
-Choose **This computer**, then **Set up**. The server is part of the app and starts within seconds. When it is ready, create your administrator account and [add a provider](/guide/quick-start#_5-add-a-provider-and-a-model).
+Choose **This computer**, then **Set up**. The server is part of the app and starts within seconds. It has one user, so there is no account to create or sign in to. When it is ready, [add a provider](/guide/quick-start#_5-add-a-provider-and-a-model).
 
-The server listens only on `127.0.0.1`, and local servers stop when you close the app. Schedules and messaging apps work only while it is open. For a server that is always on or that other devices can reach, [install it with Compose](/self-hosting/installation) and connect to it as a remote server.
+Only the app can use this server: it opens no network port, not even on `127.0.0.1`, so there are no API keys and conversations cannot be [shared by link](/guide/chat#sharing-a-conversation). It stops when you close the app, and schedules and messaging apps work only while it is open. For a server that is always on or that other devices can reach, [install it with Compose](/self-hosting/installation) and connect to it as a remote server.
 
 ### Container runtime
 
 Commands, Git, the terminal, the browser, stdio MCP servers, and Knowledge run in containers, away from your own files. They need a container runtime. Without one, everything else works, including chat and the agent's file tools.
 
-The app suggests a runtime, offers to install the default one if it is missing, and downloads the runner image in the background while you use the server. The image takes several gigabytes. Choose **None** to skip this; you can pick a runtime later in **Server settings**.
+The app suggests a runtime, offers to install the default one if it is missing, and downloads the runner image in the background while you use the server. The image takes several gigabytes. Choose **None** to skip this; you can pick a runtime later under **Settings → Server**.
 
 | System  | Default runtime                                                                                | Installed for you with                                    | Also works with                      |
 | ------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ |
@@ -47,11 +47,11 @@ The app suggests a runtime, offers to install the default one if it is missing, 
 
 Installing a runtime asks for your administrator password. On image-based Linux systems, such as Fedora Atomic desktops, install Podman yourself if it is missing.
 
-A red dot on the settings button means the runtime could not be used. **Server settings** shows why and lets you try again.
+A bar at the top shows the progress. If the runtime cannot be used, its settings show why and let you try again.
 
 ### Settings
 
-**Server settings**, at the bottom left, renames, stops, or deletes a server and changes its container runtime. **Environment variables** accepts one `NAME=value` per line from the [environment variable reference](/reference/environment-variables); saving restarts a running server.
+**Settings**, at the bottom left, has a **Server** section that renames, stops, or deletes the server and changes its container runtime. **Environment variables** accepts one `NAME=value` per line from the [environment variable reference](/reference/environment-variables); saving restarts a running server.
 
 Installing a new version of the app updates the server. **Update runner image** downloads the latest runner; to stay on one version, set `CARMEL_BASH_IMAGE`:
 
@@ -77,6 +77,8 @@ These systems run containers in a virtual machine, so a local server differs fro
 
 ## Connect to a remote server
 
-Choose **Remote server** and enter its address, such as `https://agent.example.com`. Each server keeps its own sign-in. Links that open a new window use your default browser.
+Choose **Remote server** and enter its address, such as `https://agent.example.com`. Each server keeps its own sign-in, and single sign-on opens in a separate window. Links open in your default browser, and downloads are saved to your **Downloads** folder.
 
-Use HTTPS for servers on other machines; signing in over plain HTTP does not work.
+Use HTTPS for servers on other machines. Plain HTTP also works, but anyone on the network can read your password and conversations.
+
+The app and the server should be the same version, or features that only one of them knows may not work. A server behind a proxy that asks for its own browser sign-in cannot be used, because the app cannot reach its API.

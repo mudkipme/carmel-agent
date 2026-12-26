@@ -4,6 +4,7 @@ import type { AgentConfig, AgentFileEntry } from "@carmel-agent/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmAction, promptText } from "@/lib/action-dialogs";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { errorMessage, showError } from "@/lib/errors";
 
 export type FileSortKey = "name" | "size" | "updatedAt";
@@ -26,8 +27,10 @@ const reportFailures = (title: string, failed: { path: string; error: string }[]
 
 export function downloadAgentFiles(agentId: string, paths: string[]) {
   if (!paths.length) return;
+  const url = api.getAgentFileDownloadUrl(agentId, paths);
+  if (clientHost.transport) return clientHost.transport.download(url);
   const link = Object.assign(document.createElement("a"), {
-    href: api.getAgentFileDownloadUrl(agentId, paths),
+    href: url,
     rel: "noopener",
   });
   document.body.append(link);

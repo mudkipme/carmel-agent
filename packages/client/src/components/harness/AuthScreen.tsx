@@ -54,7 +54,7 @@ export function AuthScreen({ mode }: { mode: "login" | "setup" }) {
 
   return (
     <main
-      className={`flex min-h-screen items-center justify-center p-4 ${isSetup ? "bg-muted/40" : "bg-muted"}`}
+      className={`flex min-h-[var(--app-height)] items-center justify-center p-4 ${isSetup ? "bg-muted/40" : "bg-muted"}`}
     >
       <Card className="w-full max-w-sm">
         <CardHeader>

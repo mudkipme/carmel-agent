@@ -86,6 +86,14 @@ test("first-run setup claims the seeded placeholder as admin and then blocks re-
   assert.equal(again.status, 403);
 });
 
+test("a server in the desktop app has one user, who is always signed in", async (t) => {
+  const app = buildApp();
+  assert.equal((await app.request("/api/me")).status, 401);
+  process.env.CARMEL_DESKTOP = "1";
+  t.after(() => delete process.env.CARMEL_DESKTOP);
+  assert.deepEqual(await (await app.request("/api/me")).json(), { id: "user_self", role: "admin" });
+});
+
 test("admin can list and create users; non-admins are forbidden", async () => {
   const app = buildApp();
   const adminCookie = cookieOf(

@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isDesktop } from "../../desktop.ts";
 
 const apiVersion = "v1.41";
 const defaultMaxJsonLineBytes = 16 * 1024 * 1024;
@@ -51,7 +52,7 @@ export const isSandboxConfigured = () => {
 };
 
 export const sandboxUnavailableMessage = () =>
-  process.env.CARMEL_DESKTOP === "1"
+  isDesktop()
     ? "The bash sandbox is unavailable: no container runtime is ready. " +
       "Set one up under Server settings in the Carmel Agent app."
     : socketUnavailableMessage;

@@ -8,6 +8,7 @@ import {
   type BrowserServerMessage,
   type BrowserTab,
 } from "@carmel-agent/shared";
+import { openApiSocket } from "@/lib/api-socket";
 
 type ClipReq = {
   resolve: (text: string) => void;
@@ -102,9 +103,7 @@ export function useAgentBrowser(agentId: string) {
       if (disposed) return;
       patch({ connected: false, hasControl: false, frame: undefined });
       pendingAck.current = undefined;
-      const ws = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/browser?agent=${encodeURIComponent(agentId)}`,
-      );
+      const ws = openApiSocket(`/api/browser?agent=${encodeURIComponent(agentId)}`);
       socket.current = ws;
       ws.onmessage = (event) => {
         if (disposed || socket.current !== ws) return;

@@ -5,6 +5,7 @@ import {
   type UpdateClientMessage,
   type UpdateServerMessage,
 } from "@carmel-agent/shared";
+import { openApiSocket } from "./api-socket.ts";
 
 export type RunEventStream =
   | { status: 200; events: ReadableStream<AgentRunEventEnvelope> }
@@ -30,13 +31,7 @@ export class UpdateConnection {
   private invalidationObservers = new Set<(topics: readonly StateTopic[]) => void>();
   private readers = new Map<string, RunReader>();
 
-  constructor(
-    private readonly createSocket = () => {
-      const url = new URL("/api/updates", window.location.href);
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      return new WebSocket(url);
-    },
-  ) {}
+  constructor(private readonly createSocket = () => openApiSocket("/api/updates")) {}
 
   subscribe(topics: readonly StateTopic[], listener: () => void) {
     this.listeners.set(listener, topics);

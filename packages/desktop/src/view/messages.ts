@@ -29,8 +29,6 @@ export function useMessages() {
           return t`Write each variable as NAME=value.`;
         case "no-package-manager":
           return t`Install Podman with your system's package manager, then try again.`;
-        case "port-unavailable":
-          return t`No free port was found.`;
         case "requires-apple-silicon":
           return t`Requires a Mac with Apple silicon.`;
         case "requires-macos-26":

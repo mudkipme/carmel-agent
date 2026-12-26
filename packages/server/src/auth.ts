@@ -1,11 +1,19 @@
-import { and, eq, gt, isNotNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, lte } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { authSessions, userIdentities, users } from "./db/schema.ts";
 import { id, now } from "./db/seed.ts";
-import { byId, deleteRows, findOne, insertRow } from "./services/db-helpers.ts";
+import { isDesktop } from "./desktop.ts";
+import {
+  byId,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "./services/db-helpers.ts";
 
 const scrypt = promisify(scryptCallback);
 const cookieName = "carmel_session";
@@ -42,9 +50,6 @@ export async function verifyPassword(password: string, storedHash: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-export const secureCookies = () =>
-  process.env.NODE_ENV === "production" && process.env.CARMEL_COOKIE_SECURE !== "false";
-
 export async function createAuthSession(c: Context<{ Variables: AuthVariables }>, userId: string) {
   pruneExpiredAuthSessions();
   const token = randomBytes(32).toString("base64url");
@@ -59,7 +64,7 @@ export async function createAuthSession(c: Context<{ Variables: AuthVariables }>
   setCookie(c, cookieName, token, {
     httpOnly: true,
     sameSite: "Lax",
-    secure: secureCookies(),
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: Math.floor(sessionDurationMs / 1000),
   });
@@ -74,7 +79,16 @@ export function clearAuthSession(c: Context) {
 export const pruneExpiredAuthSessions = (timestamp = now()) =>
   deleteRows(authSessions, lte(authSessions.expiresAt, timestamp));
 
+function desktopUser() {
+  const all = findAll(users, undefined, asc(users.createdAt));
+  const user = all.find(({ role }) => role === "admin") ?? all[0]!;
+  if (user.role === "admin") return user;
+  updateRows(users, { role: "admin", updatedAt: now() }, eq(users.id, user.id));
+  return { ...user, role: "admin" as const };
+}
+
 export function readAuthenticatedSession(token: string | undefined) {
+  if (isDesktop()) return { user: desktopUser(), expiresAt: Infinity };
   if (!token) return undefined;
   const session = findOne(
     authSessions,
@@ -109,7 +123,7 @@ export function readSessionCookie(header: string | undefined) {
 export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = async (c, next) => {
   if (PUBLIC_PATHS.has(c.req.path) || c.req.path.startsWith("/api/public/")) return next();
   const token = getCookie(c, cookieName);
-  const user = token ? readAuthenticatedUser(token) : undefined;
+  const user = readAuthenticatedUser(token);
   if (!user) {
     if (token) deleteCookie(c, cookieName, { path: "/" });
     return c.json({ error: "Authentication required." }, 401);

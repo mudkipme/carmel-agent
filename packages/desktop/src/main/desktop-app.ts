@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import type { ApiCommand, ApiEvent } from "../shared/api-protocol.ts";
 import type {
   AppState,
   Environment,
@@ -8,15 +9,19 @@ import type {
   RunnerStatus,
   RuntimeId,
 } from "../shared/types.ts";
+import { CookieStore } from "./cookie-store.ts";
+import { Download } from "./download.ts";
 import { EnvironmentStore } from "./environment-store.ts";
 import { DesktopError, toAppError } from "./errors.ts";
-import { findFreePort, LocalServer, localOrigin, parseVariables } from "./local-server.ts";
+import { LocalServer, parseVariables } from "./local-server.ts";
+import { RemoteConnection } from "./remote-connection.ts";
 import { parseServerUrl, probeServer } from "./remote-server.ts";
 import { RunnerRuntime } from "./runner-runtime.ts";
 
 type Session = {
   status: EnvironmentStatus;
   server?: LocalServer;
+  remote?: RemoteConnection;
   /** Settles when the current start or stop does. */
   operation?: Promise<void>;
   cancel?: AbortController;
@@ -29,16 +34,20 @@ type DesktopAppOptions = {
   dataDir: string;
   programDir: string;
   onChange: (state: AppState) => void;
+  onApiEvent: (event: ApiEvent) => void;
 };
 
 export class DesktopApp {
   private readonly options: DesktopAppOptions;
   private readonly store: EnvironmentStore;
   private readonly sessions = new Map<string, Session>();
+  private readonly cookies: CookieStore;
+  private readonly downloads = new Map<string, { environmentId: string; download: Download }>();
 
   constructor(options: DesktopAppOptions) {
     this.options = options;
     this.store = new EnvironmentStore(join(options.dataDir, "environments.json"));
+    this.cookies = new CookieStore(join(options.dataDir, "cookies.json"));
   }
 
   get state(): AppState {
@@ -46,24 +55,71 @@ export class DesktopApp {
       activeId: this.store.activeId,
       environments: this.store.environments.map((environment) => ({
         ...environment,
-        origin: originOf(environment),
         status: this.session(environment.id).status,
         runner: this.session(environment.id).runner?.status,
       })),
     };
   }
 
+  /** Where a link from the page opens outside the app. A local server has no pages of its own. */
+  publicUrl(link: string) {
+    if (!link.startsWith("views:")) return link;
+    const environment = this.find(this.store.activeId ?? "");
+    return environment.kind === "remote"
+      ? environment.url + new URL(link).hash.replace(/^#?\/?/, "/")
+      : undefined;
+  }
+
+  serverUrl(id: string) {
+    const environment = this.find(id);
+    if (environment.kind !== "remote") throw new Error("A local server has no address.");
+    return environment.url;
+  }
+
+  handleApi(id: string, command: ApiCommand) {
+    if (command.type === "reset") {
+      for (const { server, remote } of this.sessions.values()) (server ?? remote)?.handle(command);
+      return;
+    }
+    const session = this.sessions.get(id);
+    const connection =
+      session?.status.state === "running" ? (session.server ?? session.remote) : undefined;
+    if (connection) connection.handle(command);
+    else if (command.type === "request")
+      this.receive({ type: "error", id: command.id, message: "The server is not running." });
+    else if (command.type === "open")
+      this.receive({ type: "closed", id: command.id, code: 1006, reason: "" });
+  }
+
+  /** Saves a file from a server's API in a folder. */
+  async download(environmentId: string, path: string, dir: string) {
+    const download = new Download(dir);
+    this.downloads.set(download.id, { environmentId, download });
+    this.handleApi(environmentId, {
+      type: "request",
+      id: download.id,
+      method: "GET",
+      path,
+      headers: {},
+    });
+    try {
+      return await download.finished;
+    } finally {
+      this.downloads.delete(download.id);
+      this.handleApi(environmentId, { type: "abort", id: download.id });
+    }
+  }
+
   openActive() {
     if (this.store.activeId) this.activate(this.store.activeId);
   }
 
-  async addLocal({ name, runtime }: { name: string; runtime?: RuntimeId }) {
+  addLocal({ name, runtime }: { name: string; runtime?: RuntimeId }) {
     const environment: LocalEnvironment = {
       id: newId(),
       kind: "local",
       name: name.trim(),
       runtime,
-      port: await findFreePort(),
       variables: "",
     };
     this.store.add(environment);
@@ -107,7 +163,10 @@ export class DesktopApp {
       const origin = url === undefined ? current.url : parseServerUrl(url);
       if (origin !== current.url) this.assertNewOrigin(origin);
       this.store.replace({ ...current, name: renamed, url: origin });
-      if (origin !== current.url) this.start(id);
+      if (origin !== current.url) {
+        this.cookies.remove(id);
+        this.start(id);
+      }
     } else {
       const next: LocalEnvironment = {
         ...current,
@@ -133,6 +192,7 @@ export class DesktopApp {
     if (environment.kind === "local") this.createServer(environment).deleteData();
     this.sessions.delete(id);
     this.store.remove(id);
+    this.cookies.remove(id);
     this.emit();
     this.openActive();
   }
@@ -157,17 +217,22 @@ export class DesktopApp {
     this.setStatus(id, { state: "starting" });
     session.operation = (async () => {
       try {
+        await this.disconnect(session);
         if (environment.kind === "remote") {
           if ((await probeServer(environment.url)) === "unreachable")
             throw new DesktopError("unreachable", environment.url);
-        } else {
-          await this.stopServer(session);
-          await this.startServer(environment, session, cancel.signal);
-        }
+          cancel.signal.throwIfAborted();
+          session.remote = new RemoteConnection({
+            id,
+            origin: environment.url,
+            cookies: this.cookies,
+            onApiEvent: this.receive,
+          });
+        } else await this.startServer(environment, session, cancel.signal);
         this.setStatus(id, { state: "running" });
         if (session.runner?.status.state === "preparing") this.prepareRunner(id, { install });
       } catch (error) {
-        await this.stopServer(session);
+        await this.disconnect(session);
         this.setStatus(
           id,
           cancel.signal.aborted
@@ -179,23 +244,20 @@ export class DesktopApp {
   }
 
   async stop(id: string) {
-    const environment = this.find(id);
     const session = this.session(id);
     session.stoppedByUser = true;
     session.cancel?.abort();
     await session.operation;
-    if (environment.kind === "local") {
-      this.setStatus(id, { state: "stopping" });
-      session.operation = (async () => {
-        try {
-          await this.stopServer(session);
-          this.setStatus(id, { state: "stopped" });
-        } catch (error) {
-          this.setStatus(id, { state: "failed", error: toAppError(error) });
-        }
-      })();
-      await session.operation;
-    } else this.setStatus(id, { state: "stopped" });
+    this.setStatus(id, { state: "stopping" });
+    session.operation = (async () => {
+      try {
+        await this.disconnect(session);
+        this.setStatus(id, { state: "stopped" });
+      } catch (error) {
+        this.setStatus(id, { state: "failed", error: toAppError(error) });
+      }
+    })();
+    await session.operation;
   }
 
   /** Makes the container runtime available to a running server, in the background. */
@@ -231,6 +293,12 @@ export class DesktopApp {
     return join(this.options.dataDir, "environments", id);
   }
 
+  private readonly receive = (event: ApiEvent) => {
+    const download = this.downloads.get(event.id);
+    if (download) download.download.receive(event);
+    else this.options.onApiEvent(event);
+  };
+
   private async startServer(environment: LocalEnvironment, session: Session, signal: AbortSignal) {
     const runtime = environment.runtime && new RunnerRuntime(environment.runtime, environment);
     const connection = await runtime?.connectIfReady().catch(() => undefined);
@@ -244,10 +312,12 @@ export class DesktopApp {
     await session.server.start(connection, signal);
   }
 
-  private async stopServer(session: Session) {
-    const { server, runner } = session;
+  private async disconnect(session: Session) {
+    const { server, remote, runner } = session;
     session.server = undefined;
+    session.remote = undefined;
     session.runner = undefined;
+    remote?.close();
     await server?.stop();
     await runner?.runtime.removeRunners().catch((error: unknown) => {
       console.warn("Unable to remove a server's containers:", error);
@@ -260,12 +330,9 @@ export class DesktopApp {
       environment,
       programDir: this.options.programDir,
       dir: this.environmentDir(id),
-      onPortChange: (port) => {
-        environment.port = port;
-        this.store.replace({ ...(this.find(id) as LocalEnvironment), port });
-      },
+      onApiEvent: this.receive,
       onFailure: (error) => {
-        void this.stopServer(this.session(id));
+        void this.disconnect(this.session(id));
         this.setStatus(id, { state: "failed", error: toAppError(error) });
       },
     });
@@ -285,11 +352,15 @@ export class DesktopApp {
 
   private setStatus(id: string, status: EnvironmentStatus) {
     this.session(id).status = status;
+    if (status.state !== "running")
+      for (const { environmentId, download } of this.downloads.values())
+        if (environmentId === id)
+          download.receive({ type: "error", id: download.id, message: "The server stopped." });
     this.emit();
   }
 
   private assertNewOrigin(origin: string) {
-    if (this.store.environments.some((e) => originOf(e) === origin))
+    if (this.store.environments.some((e) => e.kind === "remote" && e.url === origin))
       throw new DesktopError("duplicate-server", origin);
   }
 
@@ -299,6 +370,3 @@ export class DesktopApp {
 }
 
 const newId = () => randomBytes(5).toString("hex");
-
-const originOf = (environment: Environment) =>
-  environment.kind === "remote" ? environment.url : localOrigin(environment.port);

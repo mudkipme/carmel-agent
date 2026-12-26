@@ -1,14 +1,14 @@
+import type { ApiCommand, ApiEvent } from "./api-protocol.ts";
+
 export const runtimeIds = ["podman", "docker", "apple-container", "wslc"] as const;
 export type RuntimeId = (typeof runtimeIds)[number];
 
-export type RemoteEnvironment = { id: string; kind: "remote"; name: string; url: string };
-export type LocalEnvironment = {
-  id: string;
+type EnvironmentBase = { id: string; name: string };
+export type RemoteEnvironment = EnvironmentBase & { kind: "remote"; url: string };
+export type LocalEnvironment = EnvironmentBase & {
   kind: "local";
-  name: string;
   /** Runs commands, the browser, and Knowledge. The server itself works without one. */
   runtime?: RuntimeId;
-  port: number;
   /** Extra `NAME=value` lines for the server, as the user typed them. */
   variables: string;
 };
@@ -23,7 +23,6 @@ export type ErrorCode =
   | "invalid-url"
   | "invalid-variables"
   | "no-package-manager"
-  | "port-unavailable"
   | "requires-apple-silicon"
   | "requires-macos-26"
   | "requires-non-root"
@@ -62,7 +61,6 @@ export type RuntimeStatus = {
 };
 
 export type EnvironmentView = Environment & {
-  origin: string;
   status: EnvironmentStatus;
   runner?: RunnerStatus;
 };
@@ -70,6 +68,9 @@ export type EnvironmentView = Environment & {
 export type AppState = { environments: EnvironmentView[]; activeId?: string };
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: AppError };
+
+/** Empty when the user closed the sign-in window. */
+export type ProviderSignIn = { code: string; codeVerifier: string } | { error?: string };
 
 export type MenuLabels = { edit: string; view: string; reload: string; window: string };
 
@@ -99,15 +100,28 @@ export type DesktopRequests = {
     params: { id: string; install?: boolean; update?: boolean };
     response: undefined;
   };
+  signInWithProvider: { params: { id: string }; response: ProviderSignIn };
   setMenuLabels: { params: MenuLabels; response: undefined };
   openExternal: { params: { url: string }; response: undefined };
   openDataDir: { params: { id: string }; response: undefined };
+  showFile: { params: { file: string }; response: undefined };
 };
 
 export type DesktopRPC = {
-  bun: { requests: DesktopRequests; messages: Record<never, never> };
+  bun: {
+    requests: DesktopRequests;
+    messages: {
+      api: { environmentId: string; command: ApiCommand };
+      download: { id: string; environmentId: string; path: string };
+    };
+  };
   webview: {
     requests: Record<never, never>;
-    messages: { stateChanged: AppState; reloadActive: undefined };
+    messages: {
+      stateChanged: AppState;
+      reloadActive: undefined;
+      api: ApiEvent;
+      downloaded: { id: string; result: Result<string> };
+    };
   };
 };

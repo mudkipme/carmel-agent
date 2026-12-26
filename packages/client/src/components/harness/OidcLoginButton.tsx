@@ -3,7 +3,7 @@ import { i18n } from "@lingui/core";
 import { KeyRoundIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { startOidcLogin } from "@/lib/auth-errors";
+import { useHarnessStore } from "@/store/harness-store";
 
 export function OidcLoginButton({
   providerName,
@@ -15,8 +15,9 @@ export function OidcLoginButton({
   variant?: "default" | "outline";
 }) {
   useLingui();
-  // The page is about to navigate away; disabling guards against a second
-  // click starting a second flow that would orphan the first.
+  const loginWithProvider = useHarnessStore((s) => s.loginWithProvider);
+  // Disabling guards against a second click starting a second flow that would
+  // orphan the first.
   const [redirecting, setRedirecting] = useState(false);
   return (
     <Button
@@ -25,7 +26,7 @@ export function OidcLoginButton({
       disabled={redirecting}
       onClick={() => {
         setRedirecting(true);
-        startOidcLogin();
+        void loginWithProvider().finally(() => setRedirecting(false));
       }}
     >
       <KeyRoundIcon data-icon="inline-start" />

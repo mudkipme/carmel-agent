@@ -29,11 +29,10 @@ Development can run without a key, in which case credentials are stored in plain
 
 ## Browser and proxy security
 
-| Variable                 | Default | Description                                                                                                                                                                                               |
-| ------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CARMEL_ALLOWED_ORIGINS` | —       | Comma-separated extra browser origins allowed to make cookie-authenticated changes, for when the web client is served from a different origin.                                                            |
-| `CARMEL_TRUSTED_PROXY`   | —       | Comma-separated IPs of trusted reverse proxies. `X-Forwarded-For` and `X-Forwarded-Host` are honored only from these addresses.                                                                           |
-| `CARMEL_COOKIE_SECURE`   | `true`  | Set to `false` to send cookies without the `Secure` flag when `NODE_ENV=production`. Only for a server reached over plain HTTP on loopback, as the desktop app does; WebKit drops `Secure` cookies there. |
+| Variable                 | Default | Description                                                                                                                                    |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CARMEL_ALLOWED_ORIGINS` | —       | Comma-separated extra browser origins allowed to make cookie-authenticated changes, for when the web client is served from a different origin. |
+| `CARMEL_TRUSTED_PROXY`   | —       | Comma-separated IPs of trusted reverse proxies. `X-Forwarded-For` and `X-Forwarded-Host` are honored only from these addresses.                |
 
 See [Production setup](/self-hosting/production#reverse-proxy).
 

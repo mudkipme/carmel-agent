@@ -3,6 +3,7 @@ import { SubtaskRedirect } from "@/components/harness/SubtaskRedirect";
 import { useEffect } from "react";
 import {
   createBrowserRouter,
+  createHashRouter,
   createRoutesFromElements,
   Navigate,
   Route,
@@ -27,6 +28,7 @@ import { AuthScreen } from "@/components/harness/AuthScreen";
 import { SettingsPage } from "@/components/harness/SettingsPage";
 import { Splash } from "@/components/harness/Splash";
 import { api, ApiError } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { clearResourceCache } from "@/lib/resource-cache";
 import { createResourceLoader } from "@/lib/resource-loader";
 import { agentLandingPath } from "@/lib/shell-route";
@@ -186,7 +188,7 @@ export default function App() {
   return <RouterProvider router={router} />;
 }
 
-const router = createBrowserRouter(
+const router = (clientHost.hashRoutes ? createHashRouter : createBrowserRouter)(
   createRoutesFromElements(
     <>
       <Route element={<HarnessShell />}>
@@ -264,3 +266,9 @@ const router = createBrowserRouter(
     </>,
   ),
 );
+
+clientHost.openSettings = (section) => {
+  if (useHarnessStore.getState().status !== "ready") return false;
+  void router.navigate(`/settings/${section}`);
+  return true;
+};

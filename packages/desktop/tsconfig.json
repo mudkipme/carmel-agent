@@ -21,9 +21,11 @@
   "include": ["src", "scripts", "lingui.config.ts"],
   "exclude": [
     "src/main/index.ts",
+    "src/main/desktop-app.ts",
+    "src/main/remote-connection.ts",
+    "src/main/provider-sign-in.ts",
     "src/view/main.tsx",
     "src/view/App.tsx",
-    "src/view/HostedPage.tsx",
     "src/view/EnvironmentRail.tsx",
     "src/view/electrobun.ts"
   ]

@@ -70,6 +70,7 @@ import { Separator } from "@/components/ui/separator";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useCopy } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { showError } from "@/lib/errors";
 import { agentFilesPath } from "@/lib/file-links";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
@@ -710,8 +711,8 @@ function MessageActions(p: { message: AgentMessage; entryId?: string; streaming?
   const linkCopy = useCopy();
   const copyVal = resolveCarmelLinks(getMessageText(message), "");
   const permalink =
-    entryId && typeof window !== "undefined"
-      ? `${window.location.origin}${pathname}?entry=${encodeURIComponent(entryId)}`
+    entryId && clientHost.webOrigin
+      ? `${clientHost.webOrigin}${pathname}?entry=${encodeURIComponent(entryId)}`
       : undefined;
   const isUser = isUserMessage(message);
   const copy = (c: ReturnType<typeof useCopy>, val: string, err: string) => () =>

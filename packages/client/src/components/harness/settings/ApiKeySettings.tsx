@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/harness/form-primitives";
 import { Button } from "@/components/ui/button";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { confirmRun, useRefreshAction } from "./actions";
 import { FieldList, FormActions, ResourceListRow, ResourceListSection } from "./FieldList";
 
@@ -61,7 +62,7 @@ export function ApiKeySettings() {
             <span className="text-muted-foreground">
               <Trans>Base URL</Trans>
             </span>
-            {copyRow(`${window.location.origin}/api/v1`)}
+            {copyRow(`${clientHost.serverOrigin}/api/v1`)}
           </div>
           {created ? (
             <div className="grid gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">

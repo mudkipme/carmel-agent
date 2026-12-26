@@ -42,8 +42,3 @@ export function oidcErrorMessage(code: string, providerName = i18n._("single sig
   };
   return messages[code as OidcLoginErrorCode] ?? messages.failed;
 }
-
-/** A full-page navigation: the provider's sign-in page is not ours to fetch. */
-export function startOidcLogin() {
-  window.location.assign("/api/auth/oidc/login");
-}

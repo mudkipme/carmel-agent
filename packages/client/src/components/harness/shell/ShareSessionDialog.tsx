@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { clientHost } from "@/lib/client-host";
 import { showError } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/utils";
 
@@ -57,7 +58,7 @@ export function ShareSessionDialog({
       setBusy(false);
     }
   };
-  const url = share ? `${window.location.origin}/share/${share.token}` : "";
+  const url = share ? `${clientHost.webOrigin}/share/${share.token}` : "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

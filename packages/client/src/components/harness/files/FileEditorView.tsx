@@ -25,6 +25,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentConfig } from "@carmel-agent/shared";
 import { ArrowLeftIcon, DownloadIcon, RotateCcwIcon, SaveIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiImage } from "@/components/chat/ApiImage";
 import { MarkdownContent } from "@/components/chat/MarkdownContent";
 import { IconBtn } from "@/components/chat/ui-kit";
 import {
@@ -310,7 +311,7 @@ function ImagePreview({ agentId, filePath }: { agentId: string; filePath: string
     </div>
   ) : (
     <div className="flex h-full items-center justify-center overflow-auto bg-muted/30 p-6">
-      <img
+      <ApiImage
         src={url}
         alt={filePath}
         className="max-h-full max-w-full rounded-md border bg-background object-contain shadow-sm"

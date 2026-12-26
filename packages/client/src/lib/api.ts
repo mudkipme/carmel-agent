@@ -9,6 +9,7 @@ import type {
   SessionConnection,
   UserMessageEditOptions,
 } from "@carmel-agent/shared";
+import { clientHost, type ApiTransport } from "./client-host.ts";
 import { updateConnection } from "./update-connection.ts";
 
 export type EditSessionMessageOptions = UserMessageEditOptions & {
@@ -34,6 +35,7 @@ export class ApiError extends Error {
 export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (!headers.has("content-type")) headers.set("content-type", "application/json");
+  if (clientHost.transport) return clientHost.transport.fetch(url, { ...init, headers });
   return fetch(url, { ...init, credentials: "include", headers });
 }
 
@@ -149,18 +151,44 @@ const by2Field =
   (v1: string, v2: string, value: Body<O>[F]) =>
     rawCall(op, { path: { [k1]: v1, [k2]: v2 }, body: { [field]: value }, ...extra }) as Res<O>;
 
+async function uploadThroughTransport(
+  transport: ApiTransport,
+  url: string,
+  path: string,
+  file: Blob,
+  { signal, onProgress }: UploadOptions,
+) {
+  const response = await transport
+    .fetch(url, {
+      method: apiRoutes.uploadAgentFile.method,
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+      signal,
+      onUploadProgress: onProgress,
+    })
+    .catch(() => {
+      throw new ApiError(
+        signal?.aborted ? i18n._("Upload cancelled") : i18n._("Unable to upload {path}", { path }),
+        0,
+      );
+    });
+  if (!response.ok)
+    throw await apiError(response, i18n._("Upload failed: {status}", { status: response.status }));
+  return (await response.json()) as AgentFileEntry;
+}
+
 function uploadAgentFile(agentId: string, path: string, file: Blob, options: UploadOptions = {}) {
+  const url = apiUrl(
+    apiRoutes.uploadAgentFile.path,
+    { id: agentId },
+    { path, overwrite: options.overwrite || undefined },
+  );
+  if (clientHost.transport)
+    return uploadThroughTransport(clientHost.transport, url, path, file, options);
   return new Promise<AgentFileEntry>((resolve, reject) => {
     if (options.signal?.aborted) return reject(new ApiError(i18n._("Upload cancelled"), 0));
     const xhr = new XMLHttpRequest();
-    xhr.open(
-      apiRoutes.uploadAgentFile.method,
-      apiUrl(
-        apiRoutes.uploadAgentFile.path,
-        { id: agentId },
-        { path, overwrite: options.overwrite || undefined },
-      ),
-    );
+    xhr.open(apiRoutes.uploadAgentFile.method, url);
     xhr.withCredentials = true;
     xhr.setRequestHeader("content-type", "application/octet-stream");
     xhr.upload.addEventListener("progress", (e) => {
@@ -217,6 +245,7 @@ export const api = {
   login: (username: string, password: string) => call("login", { body: { username, password } }),
   logout: op0("logout"),
   setupStatus: op0("getAuthStatus"),
+  exchangeOidcCode: opBody("exchangeOidcCode"),
   setup: opBody("setup"),
   listUsers: op0("listUsers"),
   createUser: opBody("createUser"),
