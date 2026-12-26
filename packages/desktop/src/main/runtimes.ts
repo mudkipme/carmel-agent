@@ -121,7 +121,8 @@ const appleContainer: Runtime = {
     const version = container && (await versionOf(container));
     if (!container || !version || !isAtLeast(version, "1.0.0"))
       return { state: "missing", version, installs: `Apple Container ${appleContainerRelease}` };
-    const running = (await run(container, ["system", "status"])).code === 0;
+    // Homebrew's CLI can report an unregistered launchd service even when the API works.
+    const running = (await run(container, ["list", "--quiet"])).code === 0;
     return { state: running ? "ready" : "stopped", version };
   },
   async install(report) {
