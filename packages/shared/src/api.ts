@@ -213,6 +213,10 @@ export interface ApiSchemas {
   };
   ApiKeyCreateRequest: {
     name: string;
+    access?: {
+      scopes: Array<"models:use" | "agents:read" | "knowledge:read" | "sessions:read" | "agents:run" | "tasks:read" | "tasks:write">;
+      agentIds: Array<string>;
+    };
   };
   ApiKeyCreated: {
     id: string;
@@ -220,6 +224,10 @@ export interface ApiSchemas {
     prefix: string;
     lastUsedAt?: number;
     createdAt: number;
+    access?: {
+      scopes: Array<"models:use" | "agents:read" | "knowledge:read" | "sessions:read" | "agents:run" | "tasks:read" | "tasks:write">;
+      agentIds: Array<string>;
+    };
     key: string;
   };
   ApiKey: {
@@ -228,6 +236,10 @@ export interface ApiSchemas {
     prefix: string;
     lastUsedAt?: number;
     createdAt: number;
+    access?: {
+      scopes: Array<"models:use" | "agents:read" | "knowledge:read" | "sessions:read" | "agents:run" | "tasks:read" | "tasks:write">;
+      agentIds: Array<string>;
+    };
   };
   User: {
     id: string;
@@ -1251,6 +1263,10 @@ export interface ApiInputSchemas {
   };
   ApiKeyCreateRequest: {
     name: string;
+    access?: {
+      scopes: Array<"models:use" | "agents:read" | "knowledge:read" | "sessions:read" | "agents:run" | "tasks:read" | "tasks:write">;
+      agentIds: Array<string>;
+    };
   };
   CreateUserRequest: {
     username: string;
@@ -1502,6 +1518,123 @@ export interface ApiOperations {
     query: never;
     body: never;
     response: ApiSchemas["BootstrapPayload"];
+  };
+  integrationAgents: {
+    path: never;
+    query: never;
+    body: never;
+    response: {
+      scopes: Array<string>;
+      agents: Array<{
+        id: string;
+        name: string;
+      }>;
+    };
+  };
+  integrationSessions: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: Array<{
+      id: string;
+      title: string;
+      updatedAt: number;
+      busy: boolean;
+    }>;
+  };
+  integrationRun: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: {
+      sessionId?: string;
+      text: string;
+      timezone?: string;
+    };
+    response: {
+      sessionId: string;
+      runId: string;
+    };
+  };
+  integrationAbort: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
+  };
+  integrationSession: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: {
+      messages: Array<{
+        role: "user" | "assistant";
+        text: string;
+      }>;
+      busy: boolean;
+      waiting: boolean;
+      partial?: string;
+      error?: string;
+    };
+  };
+  integrationEvents: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: Blob;
+  };
+  integrationSearch: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: ApiInputSchemas["KnowledgeSearchRequest"];
+    response: ApiSchemas["KnowledgeSearchResult"];
+  };
+  integrationRead: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: ApiInputSchemas["KnowledgeReadRequest"];
+    response: ApiSchemas["KnowledgeDocument"];
+  };
+  integrationTasks: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: Array<ApiSchemas["Issue"]>;
+  };
+  integrationCreateTask: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: ApiInputSchemas["IssueCreateRequest"];
+    response: ApiSchemas["IssueDetail"];
+  };
+  integrationUpdateTask: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: ApiInputSchemas["IssueNoteRequest"];
+    response: ApiSchemas["IssueDetail"];
   };
   startOidcLogin: {
     path: never;
@@ -2983,6 +3116,17 @@ export interface ApiOperations {
 export const apiRoutes = {
   health: { method: "GET", path: "/api/health" },
   getBootstrap: { method: "GET", path: "/api/bootstrap" },
+  integrationAgents: { method: "GET", path: "/api/integrations/agents" },
+  integrationSessions: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions" },
+  integrationRun: { method: "POST", path: "/api/integrations/agents/{agentId}/runs" },
+  integrationAbort: { method: "POST", path: "/api/integrations/agents/{agentId}/sessions/{id}/abort" },
+  integrationSession: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions/{id}" },
+  integrationEvents: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions/{id}/events" },
+  integrationSearch: { method: "POST", path: "/api/integrations/agents/{agentId}/knowledge/search" },
+  integrationRead: { method: "POST", path: "/api/integrations/agents/{agentId}/knowledge/read" },
+  integrationTasks: { method: "GET", path: "/api/integrations/agents/{agentId}/tasks" },
+  integrationCreateTask: { method: "POST", path: "/api/integrations/agents/{agentId}/tasks" },
+  integrationUpdateTask: { method: "POST", path: "/api/integrations/agents/{agentId}/tasks/{id}/updates" },
   startOidcLogin: { method: "GET", path: "/api/auth/oidc/login" },
   completeOidcLogin: { method: "GET", path: "/api/auth/oidc/callback" },
   exchangeOidcCode: { method: "POST", path: "/api/auth/oidc/exchange" },

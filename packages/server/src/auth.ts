@@ -1,4 +1,6 @@
 import { and, asc, eq, gt, isNotNull, lte } from "drizzle-orm";
+import type { ApiKeyAccess } from "@carmel-agent/shared";
+import { authenticateApiKey } from "./services/api-keys.ts";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
@@ -31,7 +33,7 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/oidc/exchange",
 ]);
 
-export type AuthVariables = { user: typeof users.$inferSelect };
+export type AuthVariables = { user: typeof users.$inferSelect; keyAccess?: ApiKeyAccess };
 
 export const hasLoginCapableUser = () =>
   Boolean(findOne(users, isNotNull(users.passwordHash)) ?? findOne(userIdentities, undefined));
@@ -121,6 +123,17 @@ export function readSessionCookie(header: string | undefined) {
 }
 
 export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = async (c, next) => {
+  if (c.req.path.startsWith("/api/integrations/")) {
+    const token = c.req
+      .header("authorization")
+      ?.match(/^Bearer\s+(.+)$/i)?.[1]
+      ?.trim();
+    const auth = authenticateApiKey(token);
+    if (!auth) return c.json({ error: "Invalid API key." }, 401);
+    c.set("user", auth.user);
+    c.set("keyAccess", auth.access);
+    return next();
+  }
   if (PUBLIC_PATHS.has(c.req.path) || c.req.path.startsWith("/api/public/")) return next();
   const token = getCookie(c, cookieName);
   const user = readAuthenticatedUser(token);

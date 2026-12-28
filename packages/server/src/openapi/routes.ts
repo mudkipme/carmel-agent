@@ -150,7 +150,12 @@ type ValidCtx<E extends Env, T extends string, B extends ZodType | undefined> = 
 type RouteTarget = `${Uppercase<Method>} /${string} ${string}`;
 type MountDefaults =
   | readonly number[]
-  | { errors?: readonly number[]; middleware?: RouteConfig["middleware"]; okDesc?: string };
+  | {
+      security?: Array<Record<string, string[]>>;
+      errors?: readonly number[];
+      middleware?: RouteConfig["middleware"];
+      okDesc?: string;
+    };
 
 export function mount<E extends Env = { Variables: AuthVariables }>(
   route: OpenAPIHono<E>,

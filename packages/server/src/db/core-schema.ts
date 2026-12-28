@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type {
+  ApiKeyAccess,
   AgentColor,
   AgentConversationMode,
   AgentIcon,
@@ -96,6 +97,7 @@ export const apiKeys = sqliteTable(
       .references(() => users.id),
     name: text("name").notNull(),
     prefix: text("prefix").notNull(),
+    access: text("access", { mode: "json" }).$type<ApiKeyAccess>(),
     keyHash: text("key_hash").notNull().unique(),
     lastUsedAt: integer("last_used_at"),
     createdAt: integer("created_at").notNull(),

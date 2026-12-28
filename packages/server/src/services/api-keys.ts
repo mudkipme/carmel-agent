@@ -1,4 +1,6 @@
-import type { ApiKey, ApiKeyCreated } from "@carmel-agent/shared";
+import { HttpError } from "../errors.ts";
+import { readVisibleAgent } from "./agent-access.ts";
+import type { ApiKey, ApiKeyAccess, ApiKeyCreated } from "@carmel-agent/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { apiKeys, users } from "../db/schema.ts";
@@ -12,6 +14,7 @@ const serializeApiKey = (r: ApiKeyRecord): ApiKey => ({
   id: r.id,
   name: r.name,
   prefix: r.prefix,
+  access: r.access ?? undefined,
   lastUsedAt: r.lastUsedAt ?? undefined,
   createdAt: r.createdAt,
 });
@@ -19,7 +22,13 @@ const serializeApiKey = (r: ApiKeyRecord): ApiKey => ({
 export const readApiKeys = (userId: string): ApiKey[] =>
   findAll(apiKeys, eq(apiKeys.userId, userId), asc(apiKeys.createdAt)).map(serializeApiKey);
 
-export function createApiKey(userId: string, name: string): ApiKeyCreated {
+export function createApiKey(userId: string, name: string, access?: ApiKeyAccess): ApiKeyCreated {
+  if (access) {
+    if (access.scopes.some((s) => s !== "models:use") && !access.agentIds.length)
+      throw new HttpError("Select at least one agent.", 400);
+    if (access.agentIds.some((id) => !readVisibleAgent(userId, id)))
+      throw new HttpError("Agent unavailable.", 400);
+  }
   const key = `${KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
   const record: ApiKeyRecord = {
     id: id("api_key"),
@@ -27,6 +36,7 @@ export function createApiKey(userId: string, name: string): ApiKeyCreated {
     name: name.trim(),
     prefix: key.slice(0, KEY_PREFIX.length + 6),
     keyHash: hashApiKey(key),
+    access: access ?? null,
     lastUsedAt: null,
     createdAt: now(),
   };
@@ -45,5 +55,6 @@ export function authenticateApiKey(key: string | undefined) {
   const ts = now();
   if (!record.lastUsedAt || ts - record.lastUsedAt >= 60_000)
     updateRows(apiKeys, { lastUsedAt: ts }, eq(apiKeys.id, record.id));
-  return user;
+  const access: ApiKeyAccess = record.access ?? { scopes: ["models:use"], agentIds: [] };
+  return { user, access };
 }

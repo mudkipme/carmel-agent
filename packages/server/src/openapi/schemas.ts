@@ -95,7 +95,10 @@ export const AgentTaskSchema = obj("AgentTask", {
 });
 export const AgentTaskCreateRequestSchema = id("AgentTaskCreateRequest", S.agentTaskCreateSchema);
 export const AgentTaskPatchRequestSchema = id("AgentTaskPatchRequest", S.agentTaskPatchSchema);
-export const ApiKeySchema = strict("ApiKey", p("id name prefix lastUsedAt:n? createdAt:n"));
+export const ApiKeySchema = strict("ApiKey", {
+  ...p("id name prefix lastUsedAt:n? createdAt:n"),
+  access: S.apiKeyAccessSchema.optional(),
+});
 export const ApiKeyCreateRequestSchema = id("ApiKeyCreateRequest", S.apiKeyCreateSchema);
 export const ApiKeyCreatedSchema = id("ApiKeyCreated", ApiKeySchema.extend({ key: str }));
 export const UserSchema = obj("User", {

@@ -255,7 +255,7 @@ export const api = {
   updateAccount: (currentPassword: string, email: string, newPassword?: string) =>
     call("updateAccount", { body: { currentPassword, email, newPassword } }),
   listApiKeys: op0("listApiKeys"),
-  createApiKey: (name: string) => call("createApiKey", { body: { name } }),
+  createApiKey: opBody("createApiKey"),
   deleteApiKey: by1("deleteApiKey", "id"),
   upsertUser: by1Body("updateUserProfile", "id"),
   upsertModelRef: by1Body("upsertModel", "id"),

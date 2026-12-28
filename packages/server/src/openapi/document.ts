@@ -19,6 +19,7 @@ const tags = [
   "Tasks",
   "Issues",
   "Knowledge",
+  "Integrations",
 ];
 
 const isSchema = (v: unknown): v is ZodType => typeof v === "object" && v !== null && "_zod" in v;
@@ -51,6 +52,12 @@ export function createApiDocument() {
       schema,
     })),
     ...app.openAPIRegistry.definitions,
+    {
+      type: "component",
+      componentType: "securitySchemes",
+      name: "carmelKey",
+      component: { type: "http", scheme: "bearer" },
+    },
     {
       type: "component",
       componentType: "securitySchemes",

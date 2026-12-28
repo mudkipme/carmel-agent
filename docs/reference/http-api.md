@@ -12,7 +12,39 @@ Every HTTP route is declared with its request and response schemas, and the full
 
 ## Authentication
 
-The `/api` routes authenticate with the session cookie set at sign-in, for password and single sign-on logins alike. Requests that change data must come from the server's own origin or one listed in `CARMEL_ALLOWED_ORIGINS`. Repeated failed logins for the same username and source are rate limited.
+The web client routes authenticate with the session cookie set at sign-in, for password and single sign-on logins alike. Requests that change data must come from the server's own origin or one listed in `CARMEL_ALLOWED_ORIGINS`. Repeated failed logins for the same username and source are rate limited.
+
+## Integration keys
+
+Create a dedicated key in **Settings → API Keys**. Pick the scopes and agents
+the client needs. Existing keys and requests that omit `access` retain only
+`models:use`. Select that scope for the [OpenAI-compatible API](/reference/openai-api).
+The integration endpoints require `Authorization: Bearer carmel-…`. They check both
+the key's agent list and its owner's current access. Revoking the key prevents new requests.
+
+| Scope            | Routes relative to `/api/integrations`                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `agents:read`    | `GET /agents` returns allowed agents and scopes.                                                                                       |
+| `sessions:read`  | `GET /agents/{agentId}/sessions`, `GET /agents/{agentId}/sessions/{id}` and `GET /agents/{agentId}/sessions/{id}/events`               |
+| `agents:run`     | `POST /agents/{agentId}/runs` and `POST /agents/{agentId}/sessions/{id}/abort`                                                         |
+| `knowledge:read` | `POST /agents/{agentId}/knowledge/search` and `POST /agents/{agentId}/knowledge/read`                                                  |
+| `tasks:read`     | `GET /agents/{agentId}/tasks` lists the key owner's tasks.                                                                             |
+| `tasks:write`    | `POST /agents/{agentId}/tasks` creates a task. Queuing work and `POST /agents/{agentId}/tasks/{id}/updates` also require `agents:run`. |
+
+Chat access covers the owner's existing ordinary chats with each selected agent.
+Home, archived, scheduled and task sessions are excluded. A run uses the agent's
+tools, workspace, secrets and permissions. Grant run access only to trusted apps.
+
+Send JSON such as `{"text":"Summarize the current project","timezone":"Asia/Tokyo"}`
+to the runs endpoint. The response includes `sessionId` and `runId`. Include the
+session ID in the next request to continue. New chats use the agent's default model.
+
+The events endpoint streams JSON in SSE data frames. Start with `view`, a snapshot
+of recent text messages and run status. Replace the draft with each `partial` string,
+append each committed `message` and clear the draft. A final `view` replaces local
+state. Close the stream when `busy` is false. Reconnecting returns a fresh snapshot.
+When `waiting` is true, open the session in Carmel to respond. Tool output and
+thinking blocks are omitted.
 
 ## WebSockets
 

@@ -8,6 +8,45 @@ msgstr ""
 "Language: zh-Hans\n"
 
 #. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:34
+msgid "Use models directly"
+msgstr "直接调用模型"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:35
+msgid "List selected agents"
+msgstr "列出所选智能体"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:36
+msgid "Run agents with their tools and stop runs"
+msgstr "运行智能体及其工具，停止运行"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:37
+msgid "Read my chats and live replies"
+msgstr "读取我的对话和实时回复"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:38
+msgid "Search and read Knowledge"
+msgstr "搜索和读取知识库"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:39
+msgid "Read my tasks"
+msgstr "读取我的任务"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:40
+msgid "Create and update tasks"
+msgstr "创建和更新任务"
+
+#: src/components/harness/settings/ApiKeySettings.tsx:78
+msgid "Choose which actions and data an integration can access."
+msgstr "选择集成可以使用的操作和访问的数据。"
+
+#. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:176
 msgid "Enable Home"
 msgstr "启用主页"
@@ -6152,10 +6191,6 @@ msgstr "使用当前会话模型"
 #: src/components/chat/UserRequestCards.tsx:92
 msgid "Use saved credential"
 msgstr "使用已保存的凭证"
-
-#: src/components/harness/settings/ApiKeySettings.tsx:54
-msgid "Use your models from an OpenAI-compatible client. Tool calls return to that client to run."
-msgstr "通过兼容 OpenAI 的客户端使用你的模型。工具调用会返回该客户端执行。"
 
 #: src/components/harness/settings/UserSettings.tsx:33
 msgid "User"

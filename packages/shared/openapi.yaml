@@ -22,8 +22,12 @@ tags:
   - name: Tasks
   - name: Issues
   - name: Knowledge
+  - name: Integrations
 components:
   securitySchemes:
+    carmelKey:
+      type: http
+      scheme: bearer
     carmelSession:
       type: apiKey
       in: cookie
@@ -842,6 +846,31 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        access:
+          type: object
+          properties:
+            scopes:
+              type: array
+              items:
+                type: string
+                enum:
+                  - models:use
+                  - agents:read
+                  - knowledge:read
+                  - sessions:read
+                  - agents:run
+                  - tasks:read
+                  - tasks:write
+              minItems: 1
+            agentIds:
+              type: array
+              items:
+                type: string
+                minLength: 1
+          required:
+            - scopes
+            - agentIds
+          additionalProperties: false
       required:
         - name
       additionalProperties: false
@@ -858,6 +887,31 @@ components:
           type: number
         createdAt:
           type: number
+        access:
+          type: object
+          properties:
+            scopes:
+              type: array
+              items:
+                type: string
+                enum:
+                  - models:use
+                  - agents:read
+                  - knowledge:read
+                  - sessions:read
+                  - agents:run
+                  - tasks:read
+                  - tasks:write
+              minItems: 1
+            agentIds:
+              type: array
+              items:
+                type: string
+                minLength: 1
+          required:
+            - scopes
+            - agentIds
+          additionalProperties: false
         key:
           type: string
       required:
@@ -880,6 +934,31 @@ components:
           type: number
         createdAt:
           type: number
+        access:
+          type: object
+          properties:
+            scopes:
+              type: array
+              items:
+                type: string
+                enum:
+                  - models:use
+                  - agents:read
+                  - knowledge:read
+                  - sessions:read
+                  - agents:run
+                  - tasks:read
+                  - tasks:write
+              minItems: 1
+            agentIds:
+              type: array
+              items:
+                type: string
+                minLength: 1
+          required:
+            - scopes
+            - agentIds
+          additionalProperties: false
       required:
         - id
         - name
@@ -4160,6 +4239,754 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/integrations/agents:
+    get:
+      operationId: integrationAgents
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      responses:
+        "200":
+          description: integrationAgents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scopes:
+                    type: array
+                    items:
+                      type: string
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                      required:
+                        - id
+                        - name
+                required:
+                  - scopes
+                  - agents
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/sessions:
+    get:
+      operationId: integrationSessions
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: integrationSessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    title:
+                      type: string
+                    updatedAt:
+                      type: number
+                    busy:
+                      type: boolean
+                  required:
+                    - id
+                    - title
+                    - updatedAt
+                    - busy
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/runs:
+    post:
+      operationId: integrationRun
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sessionId:
+                  type: string
+                  minLength: 1
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 30000
+                timezone:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              required:
+                - text
+              additionalProperties: false
+      responses:
+        "200":
+          description: integrationRun
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                  runId:
+                    type: string
+                required:
+                  - sessionId
+                  - runId
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/sessions/{id}/abort:
+    post:
+      operationId: integrationAbort
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/sessions/{id}:
+    get:
+      operationId: integrationSession
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: integrationSession
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        role:
+                          type: string
+                          enum:
+                            - user
+                            - assistant
+                        text:
+                          type: string
+                      required:
+                        - role
+                        - text
+                  busy:
+                    type: boolean
+                  waiting:
+                    type: boolean
+                  partial:
+                    type: string
+                  error:
+                    type: string
+                required:
+                  - messages
+                  - busy
+                  - waiting
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/sessions/{id}/events:
+    get:
+      operationId: integrationEvents
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Session snapshot, partial text, committed messages and final snapshot
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/knowledge/search:
+    post:
+      operationId: integrationSearch
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeSearchRequest"
+      responses:
+        "200":
+          description: integrationSearch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeSearchResult"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/knowledge/read:
+    post:
+      operationId: integrationRead
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeReadRequest"
+      responses:
+        "200":
+          description: integrationRead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocument"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/tasks:
+    get:
+      operationId: integrationTasks
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: integrationTasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Issue"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: integrationCreateTask
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueCreateRequest"
+      responses:
+        "201":
+          description: integrationCreateTask
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDetail"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/tasks/{id}/updates:
+    post:
+      operationId: integrationUpdateTask
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueNoteRequest"
+      responses:
+        "200":
+          description: integrationUpdateTask
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDetail"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/oidc/login:
     get:
       operationId: startOidcLogin
@@ -4652,7 +5479,7 @@ paths:
       operationId: listApiKeys
       tags:
         - Users
-      description: Keys for the OpenAI-compatible /v1 API. Never includes the key itself.
+      description: Keys for model access and scoped agent integrations. Never includes the key itself.
       responses:
         "200":
           description: API keys

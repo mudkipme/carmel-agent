@@ -15,7 +15,8 @@ export function createApiKeyRoutes() {
   on(
     "GET /api-keys listApiKeys",
     {
-      description: "Keys for the OpenAI-compatible /v1 API. Never includes the key itself.",
+      description:
+        "Keys for model access and scoped agent integrations. Never includes the key itself.",
       ok: [z.array(ApiKeySchema), "API keys"],
     },
     (c) => readApiKeys(c.get("user").id),
@@ -29,7 +30,10 @@ export function createApiKeyRoutes() {
       ok: [ApiKeyCreatedSchema, "Created key"],
       errors: [400],
     },
-    (c) => createApiKey(c.get("user").id, c.req.valid("json").name),
+    (c) => {
+      const { name, access } = c.req.valid("json");
+      return createApiKey(c.get("user").id, name, access);
+    },
   );
   on("DELETE /api-keys/{id} deleteApiKey", { ok: true, errors: [404] }, (c) => {
     if (!deleteApiKey(c.get("user").id, c.req.param("id")))

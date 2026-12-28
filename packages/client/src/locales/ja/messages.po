@@ -8,6 +8,45 @@ msgstr ""
 "Language: ja\n"
 
 #. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:34
+msgid "Use models directly"
+msgstr "モデルを直接利用"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:35
+msgid "List selected agents"
+msgstr "選択したエージェントを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:36
+msgid "Run agents with their tools and stop runs"
+msgstr "ツールを含むエージェントの実行と停止"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:37
+msgid "Read my chats and live replies"
+msgstr "自分の会話とリアルタイムの返信を読み取る"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:38
+msgid "Search and read Knowledge"
+msgstr "ナレッジを検索して読む"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:39
+msgid "Read my tasks"
+msgstr "自分のタスクを読み取る"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:40
+msgid "Create and update tasks"
+msgstr "タスクの作成と更新"
+
+#: src/components/harness/settings/ApiKeySettings.tsx:78
+msgid "Choose which actions and data an integration can access."
+msgstr "連携先に許可する操作とデータを選択します。"
+
+#. js-lingui-explicit-id
 #: src/components/harness/agent-settings/AgentGeneralSettings.tsx:176
 msgid "Enable Home"
 msgstr "ホームを有効にする"
@@ -6152,10 +6191,6 @@ msgstr "現在のセッションのモデルを使用"
 #: src/components/chat/UserRequestCards.tsx:92
 msgid "Use saved credential"
 msgstr "保存済みの認証情報を使用"
-
-#: src/components/harness/settings/ApiKeySettings.tsx:54
-msgid "Use your models from an OpenAI-compatible client. Tool calls return to that client to run."
-msgstr "OpenAI 互換クライアントからモデルを利用します。ツール呼び出しはそのクライアント側へ返されて実行されます。"
 
 #: src/components/harness/settings/UserSettings.tsx:33
 msgid "User"

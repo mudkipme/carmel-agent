@@ -6,7 +6,7 @@ This endpoint gives direct model access. It does not run Carmel Agent agents, th
 
 ## Create a key
 
-Open **Settings → API Keys**, give the key a name, and create it. Copy it right away — it is shown only once. Keys are stored hashed. Revoking a key, or deleting its user, takes effect immediately.
+Open **Settings → API Keys**, give the key a name, keep **Use models directly** selected and create it. For access to agents and Knowledge, see [Integration keys](/reference/http-api#integration-keys). Copy it right away — it is shown only once. Keys are stored hashed. Revoking a key, or deleting its user, takes effect immediately.
 
 ## Connect a client
 

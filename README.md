@@ -30,7 +30,7 @@ It runs on your machine or your server. Agents contact the model providers, webs
 - **Subtasks and collaboration.** Tasks can delegate read-only analysis or web research, and agents can consult or delegate to permitted peers. See [Agent collaboration](docs/guide/collaboration.md).
 - **Conversation control.** Fork, edit, truncate, pin, attach images, reference files, folders, conversations, or agents with `@`, and search across sessions.
 - **Multi-user with SSO.** Admins manage accounts and provider credentials; everyone gets private sessions, can share agents and model entries, and can sign in through Pocket ID or any OpenID Connect provider.
-- **Your providers and API.** Anthropic, OpenAI, other Pi providers, OpenAI-compatible endpoints, and Ollama; create API keys for the OpenAI-compatible `/api/v1` endpoint. See [the API details](docs/reference/openai-api.md).
+- **Your providers and API.** Anthropic, OpenAI, other Pi providers, OpenAI-compatible endpoints, and Ollama; create API keys for the OpenAI-compatible `/api/v1` endpoint or [scoped agent integrations](docs/reference/http-api.md#integration-keys). See [the API details](docs/reference/openai-api.md).
 - **Bring your history.** Import Open WebUI JSON chat exports into an agent.
 
 ## Requirements

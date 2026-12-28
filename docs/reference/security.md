@@ -21,7 +21,7 @@ Every account is an **administrator** or a **user** (see [Users and sign-in](/se
 - The first-run setup endpoint refuses to run once any account has a password or a linked SSO identity, so it cannot be reused to create administrators.
 - Browser sessions use cookies, marked secure in production. Mutating requests are checked against the server's origin and `CARMEL_ALLOWED_ORIGINS`. The server sets secure response headers.
 - Repeated failed logins for the same username and source are rate limited. Forwarded client IPs are only trusted from `CARMEL_TRUSTED_PROXY`.
-- API keys for the OpenAI-compatible endpoint are stored hashed, shown once, and revoked immediately.
+- API keys are stored hashed and shown once. Revocation blocks subsequent requests. [Integration keys](/reference/http-api#integration-keys) can authorize chat history, Knowledge, tasks and tool execution on selected agents.
 
 ### Single sign-on
 

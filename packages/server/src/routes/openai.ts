@@ -23,10 +23,12 @@ export function createOpenAIRoutes() {
       .header("authorization")
       ?.match(/^Bearer\s+(.+)$/i)?.[1]
       ?.trim();
-    const user = authenticateApiKey(key);
-    if (!user)
+    const auth = authenticateApiKey(key);
+    if (!auth)
       return errJson(c, "Invalid API key.", 401, "invalid_request_error", "invalid_api_key");
-    c.set("user", user);
+    if (!auth.access.scopes.includes("models:use"))
+      return errJson(c, "Key has no model access.", 403);
+    c.set("user", auth.user);
     await next();
   });
 

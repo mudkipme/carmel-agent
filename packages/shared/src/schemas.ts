@@ -98,7 +98,25 @@ export const agentSecretWriteSchema = strict({
     message: "Secret values cannot contain NUL bytes.",
   } as never),
 });
-export const apiKeyCreateSchema = strict({ name: str.trim().min(1).max(100) });
+export const apiKeyScopeSchema = z.enum([
+  "models:use",
+  "agents:read",
+  "knowledge:read",
+  "sessions:read",
+  "agents:run",
+  "tasks:read",
+  "tasks:write",
+]);
+export type ApiKeyScope = z.infer<typeof apiKeyScopeSchema>;
+export const apiKeyAccessSchema = strict({
+  scopes: z.array(apiKeyScopeSchema).min(1),
+  agentIds: z.array(str.min(1)),
+});
+export type ApiKeyAccess = z.infer<typeof apiKeyAccessSchema>;
+export const apiKeyCreateSchema = strict({
+  name: str.trim().min(1).max(100),
+  access: apiKeyAccessSchema.optional(),
+});
 export const agentPermissionsSchema = z.object({
   read: bool,
   write: bool,

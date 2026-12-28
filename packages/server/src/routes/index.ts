@@ -1,3 +1,4 @@
+import { createIntegrationRoutes } from "./integrations.ts";
 import { createCollaborationRoutes } from "../collaborations/routes.ts";
 import { createHomeMemoryRoutes } from "../home-memory/index.ts";
 import { createImIntegrationRoutes } from "../im/routes.ts";
@@ -25,6 +26,7 @@ export function createApiRoutes() {
   const api = createRouter();
   for (const [path, sub] of [
     ["/", createSystemRoutes()],
+    ["/integrations", createIntegrationRoutes()],
     ["/auth", createAuthRoutes()],
     ["/", createPublicShareRoutes()],
     ["/", createUserRoutes()],

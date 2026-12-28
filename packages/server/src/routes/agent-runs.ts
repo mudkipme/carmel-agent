@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { PromptInput } from "@carmel-agent/shared";
+import type { AgentRunRequest, PromptInput } from "@carmel-agent/shared";
 import * as S from "../openapi/schemas.ts";
 import {
   activeRunConflict,
@@ -140,43 +140,7 @@ export function createAgentRunRoutes() {
         const run = await homeEvents.dispatchHome(event.sessionId);
         return c.json({ eventId: event.id, runId: run?.runId }, 202);
       }
-      assertCanStartRun(userId, session.id, !!body.promptInput);
-
-      const model = await resolveRunModel(
-        userId,
-        body.modelRefId ?? session.modelRefId,
-        body.thinkingLevel ?? session.thinkingLevel,
-      );
-      if (!model.ok)
-        throw new HttpError(
-          model.reason === "not_found" ? "Model not found." : NO_PROVIDER_AUTH_MESSAGE,
-          model.reason === "not_found" ? 404 : 400,
-        );
-      const { promptInput, resolvedReferences } = await preparePrompt(
-        userId,
-        agent,
-        session.id,
-        body.promptInput,
-      );
-
-      const currentSession = requireOwnedSession(userId, session.id, agent.id);
-      assertCanStartRun(userId, currentSession.id, !!body.promptInput);
-      if (currentSession.revision !== session.revision)
-        throw new HttpError(
-          "Session changed while preparing the agent run. Retry the request.",
-          409,
-        );
-
-      const run = runtime.admitAgentRun({
-        agent,
-        session: currentSession,
-        ...model.value,
-        promptInput,
-        resolvedReferences,
-        timezone: body.timezone,
-      });
-      if (sessionHome(currentSession.id))
-        updateRows(agentHomes, { paused: false }, eq(agentHomes.sessionId, currentSession.id));
+      const run = await startSessionRun(userId, agent, session, body);
       c.header("x-agent-run-id", run.runId);
       return { runId: run.runId };
     },
@@ -341,4 +305,47 @@ async function preparePrompt(
     if (err instanceof HttpError) throw err;
     throw new HttpError(errorMessage(err), 400);
   }
+}
+
+export async function startSessionRun(
+  userId: string,
+  agent: typeof agents.$inferSelect,
+  session: typeof sessions.$inferSelect,
+  body: AgentRunRequest,
+) {
+  assertCanStartRun(userId, session.id, !!body.promptInput);
+
+  const model = await resolveRunModel(
+    userId,
+    body.modelRefId ?? session.modelRefId,
+    body.thinkingLevel ?? session.thinkingLevel,
+  );
+  if (!model.ok)
+    throw new HttpError(
+      model.reason === "not_found" ? "Model not found." : NO_PROVIDER_AUTH_MESSAGE,
+      model.reason === "not_found" ? 404 : 400,
+    );
+  const { promptInput, resolvedReferences } = await preparePrompt(
+    userId,
+    agent,
+    session.id,
+    body.promptInput,
+  );
+
+  const currentSession = requireOwnedSession(userId, session.id, agent.id);
+  assertCanStartRun(userId, currentSession.id, !!body.promptInput);
+  if (currentSession.revision !== session.revision)
+    throw new HttpError("Session changed while preparing the agent run. Retry the request.", 409);
+
+  const run = runtime.admitAgentRun({
+    agent,
+    session: currentSession,
+    ...model.value,
+    promptInput,
+    resolvedReferences,
+    timezone: body.timezone,
+  });
+  if (sessionHome(currentSession.id))
+    updateRows(agentHomes, { paused: false }, eq(agentHomes.sessionId, currentSession.id));
+  return run;
 }
