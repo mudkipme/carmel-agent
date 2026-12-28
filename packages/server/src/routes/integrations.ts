@@ -1,11 +1,12 @@
 import type { ApiKeyScope } from "@carmel-agent/shared";
-import { timezoneSchema } from "@carmel-agent/shared";
+import { agentConversationModeSchema, timezoneSchema } from "@carmel-agent/shared";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { AuthVariables } from "../auth.ts";
-import { sessions } from "../db/schema.ts";
+import { homeEvents, sessions } from "../db/schema.ts";
 import { HttpError } from "../errors.ts";
 import * as issues from "../issues/service.ts";
 import * as knowledge from "../knowledge/service.ts";
@@ -13,8 +14,15 @@ import { createRouter, mount } from "../openapi/routes.ts";
 import * as S from "../openapi/schemas.ts";
 import { admitAgentRun } from "../runtime/agent-runtime.ts";
 import * as runs from "../runtime/run-stream.ts";
-import { readVisibleAgent, readVisibleAgents } from "../services/agent-access.ts";
-import { sessionHome } from "../services/agent-homes.ts";
+import {
+  readVisibleAgent,
+  readVisibleAgents,
+  readVisibleModelRefs,
+  resolveConfiguredModel,
+  readUsableModelRef,
+} from "../services/agent-access.ts";
+import { admitHomeInput, dispatchHome, queuedHomeInputs } from "../services/home-events.ts";
+import { readHome, sessionHome } from "../services/agent-homes.ts";
 import { readSessionMetadataForUser } from "../services/bootstrap.ts";
 import { byId } from "../services/db-helpers.ts";
 import { NO_PROVIDER_AUTH_MESSAGE } from "../services/model-context.ts";
@@ -54,7 +62,17 @@ function conversation(c: Ctx, scope: ApiKeyScope, sessionId: string) {
   return { userId, agent, session };
 }
 
-function visibleMessage(m: AgentMessage) {
+function homeTarget(c: Ctx, scope: "sessions:read" | "agents:run") {
+  const { userId, agent } = target(c, scope);
+  if (agent.conversationMode === "sessions_only")
+    throw new HttpError("Home is disabled for this agent.", 404);
+  return { userId, agent, home: readHome(userId, agent.id) };
+}
+
+function visibleMessage(
+  m: AgentMessage,
+): { role: "user" | "assistant" | "notice"; text: string }[] {
+  if (m.role === "homeNotice") return [{ role: "notice", text: m.text }];
   if (m.role !== "user" && m.role !== "assistant") return [];
   const text =
     typeof m.content === "string"
@@ -71,12 +89,63 @@ async function snapshot(userId: string, sessionId: string) {
     active: data.activeRun,
     view: {
       messages: data.session.messages.flatMap(visibleMessage),
+      modelRefId: data.session.modelRefId,
+      thinkingLevel: data.session.thinkingLevel,
+      queued: sessionHome(sessionId) ? queuedHomeInputs(sessionId) : undefined,
       busy: !!data.activeRun,
       waiting: !!data.userRequests?.some((r) => r.status === "pending"),
       partial: live ? visibleMessage(live)[0]?.text : undefined,
       error: data.runProgress?.errorMessage,
     },
   };
+}
+
+const eventResponse = {
+  responses: {
+    200: {
+      description: "Session snapshot, partial text, committed messages and final snapshot",
+      content: { "text/event-stream": { schema: { type: "string" as const } } },
+    },
+  },
+};
+async function streamConversation(c: Ctx, userId: string, sessionId: string) {
+  const { active, view } = await snapshot(userId, sessionId);
+  c.header("X-Accel-Buffering", "no");
+  return streamSSE(c, async (s) => {
+    const send = (data: unknown) => s.writeSSE({ data: JSON.stringify(data) });
+    await send({ view });
+    if (!active) return;
+    const sub = runs.agentRunSubscription(userId, active.runId, active.eventCursor);
+    let error: string | undefined;
+    if (sub.status === 200) {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = sub.subscribe({
+          enqueue({ event }) {
+            if (event.type === "live_update") {
+              const live = runs.sessionRunSnapshot(userId, sessionId).runProgress?.live?.generation
+                ?.message;
+              if (live) void send({ partial: visibleMessage(live)[0]?.text ?? "" });
+            } else if (event.type === "message_end") {
+              const message = visibleMessage(event.message)[0];
+              if (message) void send({ message });
+            } else if (event.type === "turn_end" && event.errorMessage) error = event.errorMessage;
+            else if (event.type === "run_finished" && event.result.outcome === "failed")
+              error = event.result.detail ?? "Run failed.";
+            return !s.aborted;
+          },
+          close: resolve,
+        });
+        s.onAbort(() => {
+          unsubscribe();
+          resolve();
+        });
+      });
+    }
+    if (!s.aborted) {
+      const final = await snapshot(userId, sessionId);
+      await send({ view: { ...final.view, error: error ?? final.view.error } });
+    }
+  });
 }
 
 export function createIntegrationRoutes() {
@@ -86,16 +155,64 @@ export function createIntegrationRoutes() {
     errors: [400, 401, 403, 404, 409, 503],
   });
   const str = z.string();
+  const messageFields = {
+    text: str.trim().min(1).max(30000),
+    timezone: timezoneSchema.optional(),
+    modelRefId: str.min(1).optional(),
+    thinkingLevel: S.ThinkingLevelSchema.optional(),
+  };
   on(
     "GET /agents integrationAgents",
-    { ok: z.object({ scopes: z.array(str), agents: z.array(z.object({ id: str, name: str })) }) },
+    {
+      ok: z.object({
+        scopes: z.array(str),
+        agents: z.array(
+          z.object({ id: str, name: str, conversationMode: z.enum(["home", "sessions_only"]) }),
+        ),
+      }),
+    },
     (c) => {
       const { scopes, agentIds } = requireScope(c, "agents:read");
       return {
         scopes,
         agents: readVisibleAgents(c.get("user").id)
           .filter((a) => agentIds.includes(a.id))
-          .map(({ id, name }) => ({ id, name })),
+          .map(({ id, name, conversationMode }) => ({
+            id,
+            name,
+            conversationMode: agentConversationModeSchema.parse(conversationMode),
+          })),
+      };
+    },
+  );
+  on(
+    "GET /agents/{agentId}/chat-options integrationChatOptions",
+    {
+      ok: z.object({
+        defaultModelRefId: str,
+        models: z.array(
+          z.object({
+            id: str,
+            label: str,
+            thinkingLevels: z.array(S.ThinkingLevelSchema),
+            defaultThinkingLevel: S.ThinkingLevelSchema,
+          }),
+        ),
+      }),
+    },
+    (c) => {
+      const { userId, agent } = target(c, "agents:read");
+      return {
+        defaultModelRefId: agent.defaultModelRefId,
+        models: readVisibleModelRefs(userId).map((ref) => {
+          const model = resolveConfiguredModel(ref);
+          return {
+            id: ref.id,
+            label: ref.label,
+            thinkingLevels: getSupportedThinkingLevels(model),
+            defaultThinkingLevel: clampThinkingLevel(model, agent.defaultThinkingLevel),
+          };
+        }),
       };
     },
   );
@@ -119,23 +236,29 @@ export function createIntegrationRoutes() {
     {
       body: z.strictObject({
         sessionId: str.min(1).optional(),
-        text: str.trim().min(1).max(30000),
-        timezone: timezoneSchema.optional(),
+        ...messageFields,
       }),
       ok: z.object({ sessionId: str, runId: str }),
     },
     async (c) => {
-      const { sessionId, text, timezone } = c.req.valid("json");
+      const { sessionId, text, timezone, modelRefId, thinkingLevel } = c.req.valid("json");
       const promptInput = { text };
       if (sessionId) {
         const { userId, agent, session } = conversation(c, "agents:run", sessionId);
-        const run = await startSessionRun(userId, agent, session, { promptInput, timezone });
+        const run = await startSessionRun(userId, agent, session, {
+          promptInput,
+          timezone,
+          modelRefId,
+          thinkingLevel,
+        });
         return { sessionId, runId: run.runId };
       }
       const { userId, agent } = target(c, "agents:run");
       const prepared = await prepareSessionRun({
         userId,
         agent,
+        modelRefId,
+        thinkingLevel,
         session: { title: text.split("\n")[0]!.slice(0, 80) },
       });
       if (!prepared.ok)
@@ -156,7 +279,9 @@ export function createIntegrationRoutes() {
     "GET /agents/{agentId}/sessions/{id} integrationSession",
     {
       ok: z.object({
-        messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: str })),
+        messages: z.array(z.object({ role: z.enum(["user", "assistant", "notice"]), text: str })),
+        modelRefId: str,
+        thinkingLevel: S.ThinkingLevelSchema,
         busy: z.boolean(),
         waiting: z.boolean(),
         partial: str.optional(),
@@ -168,58 +293,51 @@ export function createIntegrationRoutes() {
       return (await snapshot(userId, session.id)).view;
     },
   );
+  on("GET /agents/{agentId}/sessions/{id}/events integrationEvents", eventResponse, (c) => {
+    const { userId, session } = conversation(c, "sessions:read", c.req.param("id"));
+    return streamConversation(c, userId, session.id);
+  });
+  on("GET /agents/{agentId}/home/events integrationHomeEvents", eventResponse, (c) => {
+    const { userId, home } = homeTarget(c, "sessions:read");
+    if (home) return streamConversation(c, userId, home.sessionId);
+    return streamSSE(c, async (s) => {
+      await s.writeSSE({
+        data: JSON.stringify({ view: { messages: [], busy: false, waiting: false } }),
+      });
+    });
+  });
   on(
-    "GET /agents/{agentId}/sessions/{id}/events integrationEvents",
+    "POST /agents/{agentId}/home/messages integrationHomeMessage",
     {
-      responses: {
-        200: {
-          description: "Session snapshot, partial text, committed messages and final snapshot",
-          content: { "text/event-stream": { schema: { type: "string" } } },
-        },
-      },
+      body: z.strictObject({ ...messageFields, requestId: str.min(1).max(200) }),
+      status: 202,
+      ok: z.object({ eventId: str }),
     },
     async (c) => {
-      const { userId, session } = conversation(c, "sessions:read", c.req.param("id"));
-      const { active, view } = await snapshot(userId, session.id);
-      c.header("X-Accel-Buffering", "no");
-      return streamSSE(c, async (s) => {
-        const send = (data: unknown) => s.writeSSE({ data: JSON.stringify(data) });
-        await send({ view });
-        if (!active) return;
-        const sub = runs.agentRunSubscription(userId, active.runId, active.eventCursor);
-        let error: string | undefined;
-        if (sub.status === 200) {
-          await new Promise<void>((resolve) => {
-            const unsubscribe = sub.subscribe({
-              enqueue({ event }) {
-                if (event.type === "live_update") {
-                  const live = runs.sessionRunSnapshot(userId, session.id).runProgress?.live
-                    ?.generation?.message;
-                  if (live) void send({ partial: visibleMessage(live)[0]?.text ?? "" });
-                } else if (event.type === "message_end") {
-                  const message = visibleMessage(event.message)[0];
-                  if (message) void send({ message });
-                } else if (event.type === "turn_end" && event.errorMessage)
-                  error = event.errorMessage;
-                else if (event.type === "run_finished" && event.result.outcome === "failed")
-                  error = event.result.detail ?? "Run failed.";
-                return !s.aborted;
-              },
-              close: resolve,
-            });
-            s.onAbort(() => {
-              unsubscribe();
-              resolve();
-            });
-          });
-        }
-        if (!s.aborted) {
-          const final = await snapshot(userId, session.id);
-          await send({ view: { ...final.view, error: error ?? final.view.error } });
-        }
+      const { userId, agent } = homeTarget(c, "agents:run");
+      const { text, requestId, modelRefId, thinkingLevel, timezone } = c.req.valid("json");
+      if (modelRefId && !readUsableModelRef(userId, modelRefId))
+        throw new HttpError("Model not found.", 404);
+      const event = admitHomeInput(userId, agent.id, {
+        sourceKey: "integration:" + requestId,
+        origin: "web",
+        prompt: { text },
+        modelRefId,
+        thinkingLevel,
+        timezone,
       });
+      await dispatchHome(event.sessionId);
+      const result = byId(homeEvents, event.id);
+      if (result?.status === "failed")
+        throw new HttpError(result.error || "Home could not start the reply.", 400);
+      return { eventId: event.id };
     },
   );
+  on("POST /agents/{agentId}/home/abort integrationAbortHome", { ok: true }, (c) => {
+    const { userId, home } = homeTarget(c, "agents:run");
+    const run = home && runs.getActiveAgentRunForSession(userId, home.sessionId);
+    if (run) runs.abortAgentRun(userId, run.runId);
+  });
   on(
     "POST /agents/{agentId}/knowledge/search integrationSearch",
     { body: S.KnowledgeSearchRequestSchema, ok: S.KnowledgeSearchResultSchema },

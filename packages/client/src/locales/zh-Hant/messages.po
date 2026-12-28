@@ -14,18 +14,18 @@ msgstr "直接呼叫模型"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:35
-msgid "List selected agents"
-msgstr "列出所選代理程式"
+msgid "List selected agents and available chat models"
+msgstr "列出所選智能體和可用的對話模型"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:36
-msgid "Run agents with their tools and stop runs"
-msgstr "執行代理程式及其工具、停止執行"
+msgid "Run agents with their tools and stop replies in chats and Home"
+msgstr "在一般對話和 Home 執行智能體及其工具、停止回覆"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:37
-msgid "Read my chats and live replies"
-msgstr "讀取我的對話和即時回覆"
+msgid "Read my chats, Home and live replies"
+msgstr "讀取一般對話、Home 和即時回覆"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:38

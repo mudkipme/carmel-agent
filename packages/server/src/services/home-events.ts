@@ -378,6 +378,7 @@ async function launchHomeEventRun(home: typeof AH.$inferSelect, event: HomeEvent
     agent,
     session,
     ...model.value,
+    persistThinkingLevel: event.kind === "input" && event.thinkingLevel != null,
     promptInput: buildDispatchPrompt(event, sessionId),
     timezone: event.timezone ?? undefined,
     promptDelivery: {

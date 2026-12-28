@@ -22,22 +22,33 @@ the client needs. Existing keys and requests that omit `access` retain only
 The integration endpoints require `Authorization: Bearer carmel-…`. They check both
 the key's agent list and its owner's current access. Revoking the key prevents new requests.
 
-| Scope            | Routes relative to `/api/integrations`                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `agents:read`    | `GET /agents` returns allowed agents and scopes.                                                                                       |
-| `sessions:read`  | `GET /agents/{agentId}/sessions`, `GET /agents/{agentId}/sessions/{id}` and `GET /agents/{agentId}/sessions/{id}/events`               |
-| `agents:run`     | `POST /agents/{agentId}/runs` and `POST /agents/{agentId}/sessions/{id}/abort`                                                         |
-| `knowledge:read` | `POST /agents/{agentId}/knowledge/search` and `POST /agents/{agentId}/knowledge/read`                                                  |
-| `tasks:read`     | `GET /agents/{agentId}/tasks` lists the key owner's tasks.                                                                             |
-| `tasks:write`    | `POST /agents/{agentId}/tasks` creates a task. Queuing work and `POST /agents/{agentId}/tasks/{id}/updates` also require `agents:run`. |
+| Scope            | Routes relative to `/api/integrations`                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agents:read`    | `GET /agents` returns allowed agents, conversation modes and scopes. `GET /agents/{agentId}/chat-options` lists visible models and effort defaults.           |
+| `sessions:read`  | `GET /agents/{agentId}/sessions`, `GET /agents/{agentId}/sessions/{id}`, `GET /agents/{agentId}/sessions/{id}/events` and `GET /agents/{agentId}/home/events` |
+| `agents:run`     | `POST /agents/{agentId}/runs`, `POST /agents/{agentId}/sessions/{id}/abort`, `POST /agents/{agentId}/home/messages` and `POST /agents/{agentId}/home/abort`   |
+| `knowledge:read` | `POST /agents/{agentId}/knowledge/search` and `POST /agents/{agentId}/knowledge/read`                                                                         |
+| `tasks:read`     | `GET /agents/{agentId}/tasks` lists the key owner's tasks.                                                                                                    |
+| `tasks:write`    | `POST /agents/{agentId}/tasks` creates a task. Queuing work and `POST /agents/{agentId}/tasks/{id}/updates` also require `agents:run`.                        |
 
-Chat access covers the owner's existing ordinary chats with each selected agent.
-Home, archived, scheduled and task sessions are excluded. A run uses the agent's
+Chat access includes the owner's Home conversation, including messages from connected
+channels, for each selected agent with Home enabled. The sessions list contains
+ordinary chats only. Archived, scheduled and task sessions are excluded. A run uses the agent's
 tools, workspace, secrets and permissions. Grant run access only to trusted apps.
 
 Send JSON such as `{"text":"Summarize the current project","timezone":"Asia/Tokyo"}`
 to the runs endpoint. The response includes `sessionId` and `runId`. Include the
-session ID in the next request to continue. New chats use the agent's default model.
+session ID in the next request to continue. Omit `modelRefId` and `thinkingLevel` to use
+the current conversation settings or the agent defaults for a new conversation.
+The chat options response supplies `defaultModelRefId` and each model's
+`thinkingLevels` and `defaultThinkingLevel`. Explicit selections are saved on the conversation when the run finishes.
+
+For agents with `conversationMode: "home"`, send the same fields without
+`sessionId` to `home/messages` with a unique `requestId` for each message.
+The response contains the queued Home event ID. Reading `home/events` leaves a
+missing Home empty until the first message. Home snapshots include the number
+of queued inputs. Reconnect while inputs remain queued. `home/abort` stops
+the active reply and preserves queued messages.
 
 The events endpoint streams JSON in SSE data frames. Start with `view`, a snapshot
 of recent text messages and run status. Replace the draft with each `partial` string,

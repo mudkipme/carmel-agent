@@ -73,17 +73,18 @@ export function readUsableModelRef(userId: string, modelRefId: string): ModelRef
     : undefined;
 }
 
+export function resolveConfiguredModel(modelRef: ModelRefRecord) {
+  const providerConfig = modelRef.providerConfigId
+    ? byId(providerConfigs, modelRef.providerConfigId)
+    : undefined;
+  return resolveServerModelRef(serializeModelRef(modelRef), providerConfig);
+}
+
 export function resolveSupportedThinkingLevel(
   modelRef: ModelRefRecord,
   thinkingLevel: AgentThinkingLevel,
 ) {
-  const providerConfig = modelRef.providerConfigId
-    ? byId(providerConfigs, modelRef.providerConfigId)
-    : undefined;
-  return clampThinkingLevel(
-    resolveServerModelRef(serializeModelRef(modelRef), providerConfig),
-    thinkingLevel,
-  ) as AgentThinkingLevel;
+  return clampThinkingLevel(resolveConfiguredModel(modelRef), thinkingLevel) as AgentThinkingLevel;
 }
 
 export function reassignModelReferences(deletedModelIds: Set<string>) {

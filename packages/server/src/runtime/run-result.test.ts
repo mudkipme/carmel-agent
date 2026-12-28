@@ -16,10 +16,15 @@ import {
   users,
 } from "../db/schema.ts";
 import { ensureHome, readHome } from "../services/agent-homes.ts";
-import { dispatchHome, drainHomeEvents, stopHome } from "../services/home-events.ts";
+import {
+  admitHomeInput,
+  dispatchHome,
+  drainHomeEvents,
+  stopHome,
+} from "../services/home-events.ts";
 import { Hono } from "hono";
 import type { AuthVariables } from "../auth.ts";
-import { createAgentRunRoutes } from "../routes/agent-runs.ts";
+import { createAgentRunRoutes, startSessionRun } from "../routes/agent-runs.ts";
 import {
   createCollaboration,
   dispatchCollaborations,
@@ -95,6 +100,35 @@ after(() => provider.close());
 test("a run that gets its reply succeeds", async () => {
   const run = await startRun("reply");
   assert.deepEqual(await finished(run), { outcome: "succeeded" });
+});
+
+test("a selected effort is retained by its conversation without changing the agent default", async () => {
+  const initial = await startRun("reply");
+  await finished(initial);
+  const session = db.select().from(sessions).where(eq(sessions.id, initial.sessionId)).get()!;
+  const agent = db.select().from(agents).where(eq(agents.id, session.agentId)).get()!;
+  db.update(modelRefs).set({ reasoning: true }).where(eq(modelRefs.id, session.modelRefId)).run();
+  const run = await startSessionRun(initial.userId, agent, session, {
+    promptInput: { text: "Follow up" },
+    thinkingLevel: "high",
+  });
+  assert.equal((await finished(run)).outcome, "succeeded");
+  assert.equal((await loadSession(session.id))?.thinkingLevel, "high");
+  const event = admitHomeInput(initial.userId, agent.id, {
+    sourceKey: "integration:test",
+    origin: "web",
+    prompt: { text: "Home" },
+    thinkingLevel: "low",
+  });
+  const homeRun = await dispatchHome(event.sessionId);
+  assert.ok(homeRun);
+  assert.equal((await finished(homeRun)).outcome, "succeeded");
+  await drainHomeEvents();
+  assert.equal((await loadSession(event.sessionId))?.thinkingLevel, "low");
+  assert.equal(
+    db.select().from(agents).where(eq(agents.id, agent.id)).get()?.defaultThinkingLevel,
+    "off",
+  );
 });
 
 test("retrying a stopped Home re-enables pushed collaboration replies and preserves the user request", async () => {
