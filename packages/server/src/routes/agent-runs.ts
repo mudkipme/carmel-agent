@@ -341,6 +341,7 @@ export async function startSessionRun(
     agent,
     session: currentSession,
     ...model.value,
+    persistThinkingLevel: body.thinkingLevel !== undefined,
     promptInput,
     resolvedReferences,
     timezone: body.timezone,

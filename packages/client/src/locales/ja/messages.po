@@ -8,6 +8,21 @@ msgstr ""
 "Language: ja\n"
 
 #. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:35
+msgid "List selected agents and available chat models"
+msgstr "選択したエージェントと利用可能なチャットモデルを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:36
+msgid "Run agents with their tools and stop replies in chats and Home"
+msgstr "チャットと Home でエージェントとツールを実行し、応答を停止"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:37
+msgid "Read my chats, Home and live replies"
+msgstr "チャット、Home、リアルタイムの応答を読み取る"
+
+#. js-lingui-explicit-id
 #: src/App.tsx:174
 #: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
@@ -2897,21 +2912,6 @@ msgstr "メールアドレスを変更するには現在のパスワードを確
 #: src/components/harness/settings/ApiKeySettings.tsx:34
 msgid "Use models directly"
 msgstr "モデルを直接利用"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:35
-msgid "List selected agents"
-msgstr "選択したエージェントを一覧表示"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:36
-msgid "Run agents with their tools and stop runs"
-msgstr "ツールを含むエージェントの実行と停止"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:37
-msgid "Read my chats and live replies"
-msgstr "自分の会話とリアルタイムの返信を読み取る"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:38

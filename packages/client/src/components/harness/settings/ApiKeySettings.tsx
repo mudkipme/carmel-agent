@@ -32,9 +32,9 @@ export function ApiKeySettings() {
   const needsAgents = scopes.some((s) => s !== "models:use");
   const labels: Record<ApiKeyScope, string> = {
     "models:use": i18n._("Use models directly"),
-    "agents:read": i18n._("List selected agents"),
-    "agents:run": i18n._("Run agents with their tools and stop runs"),
-    "sessions:read": i18n._("Read my chats and live replies"),
+    "agents:read": i18n._("List selected agents and available chat models"),
+    "agents:run": i18n._("Run agents with their tools and stop replies in chats and Home"),
+    "sessions:read": i18n._("Read my chats, Home and live replies"),
     "knowledge:read": i18n._("Search and read Knowledge"),
     "tasks:read": i18n._("Read my tasks"),
     "tasks:write": i18n._("Create and update tasks"),

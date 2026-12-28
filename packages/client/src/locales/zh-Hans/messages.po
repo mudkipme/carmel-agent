@@ -8,6 +8,21 @@ msgstr ""
 "Language: zh-Hans\n"
 
 #. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:35
+msgid "List selected agents and available chat models"
+msgstr "列出所选智能体和可用的对话模型"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:36
+msgid "Run agents with their tools and stop replies in chats and Home"
+msgstr "在普通对话和 Home 中运行智能体及其工具、停止回复"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:37
+msgid "Read my chats, Home and live replies"
+msgstr "读取普通对话、Home 和实时回复"
+
+#. js-lingui-explicit-id
 #: src/App.tsx:174
 #: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
@@ -2897,21 +2912,6 @@ msgstr "请确认当前密码以修改邮箱。如需保留原密码，请将新
 #: src/components/harness/settings/ApiKeySettings.tsx:34
 msgid "Use models directly"
 msgstr "直接调用模型"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:35
-msgid "List selected agents"
-msgstr "列出所选智能体"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:36
-msgid "Run agents with their tools and stop runs"
-msgstr "运行智能体及其工具，停止运行"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:37
-msgid "Read my chats and live replies"
-msgstr "读取我的对话和实时回复"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:38

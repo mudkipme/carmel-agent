@@ -4288,12 +4288,100 @@ paths:
                           type: string
                         name:
                           type: string
+                        conversationMode:
+                          type: string
+                          enum:
+                            - home
+                            - sessions_only
                       required:
                         - id
                         - name
+                        - conversationMode
                 required:
                   - scopes
                   - agents
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/chat-options:
+    get:
+      operationId: integrationChatOptions
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: integrationChatOptions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  defaultModelRefId:
+                    type: string
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        thinkingLevels:
+                          type: array
+                          items:
+                            $ref: "#/components/schemas/ThinkingLevel"
+                        defaultThinkingLevel:
+                          $ref: "#/components/schemas/ThinkingLevel"
+                      required:
+                        - id
+                        - label
+                        - thinkingLevels
+                        - defaultThinkingLevel
+                required:
+                  - defaultModelRefId
+                  - models
         "400":
           description: Error
           content:
@@ -4433,6 +4521,11 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 100
+                modelRefId:
+                  type: string
+                  minLength: 1
+                thinkingLevel:
+                  $ref: "#/components/schemas/ThinkingLevel"
               required:
                 - text
               additionalProperties: false
@@ -4584,11 +4677,16 @@ paths:
                           enum:
                             - user
                             - assistant
+                            - notice
                         text:
                           type: string
                       required:
                         - role
                         - text
+                  modelRefId:
+                    type: string
+                  thinkingLevel:
+                    $ref: "#/components/schemas/ThinkingLevel"
                   busy:
                     type: boolean
                   waiting:
@@ -4599,6 +4697,8 @@ paths:
                     type: string
                 required:
                   - messages
+                  - modelRefId
+                  - thinkingLevel
                   - busy
                   - waiting
         "400":
@@ -4662,6 +4762,207 @@ paths:
             text/event-stream:
               schema:
                 type: string
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/home/events:
+    get:
+      operationId: integrationHomeEvents
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: Session snapshot, partial text, committed messages and final snapshot
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/home/messages:
+    post:
+      operationId: integrationHomeMessage
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 30000
+                timezone:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                modelRefId:
+                  type: string
+                  minLength: 1
+                thinkingLevel:
+                  $ref: "#/components/schemas/ThinkingLevel"
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+              required:
+                - text
+                - requestId
+              additionalProperties: false
+      responses:
+        "202":
+          description: integrationHomeMessage
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventId:
+                    type: string
+                required:
+                  - eventId
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/integrations/agents/{agentId}/home/abort:
+    post:
+      operationId: integrationAbortHome
+      tags:
+        - Integrations
+      security:
+        - carmelKey: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
         "400":
           description: Error
           content:

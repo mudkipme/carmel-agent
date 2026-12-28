@@ -1510,6 +1510,7 @@ export interface ApiInputSchemas {
     email?: string;
     name?: string;
   };
+  ThinkingLevel: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 }
 
 export interface ApiOperations {
@@ -1534,6 +1535,23 @@ export interface ApiOperations {
       agents: Array<{
         id: string;
         name: string;
+        conversationMode: "home" | "sessions_only";
+      }>;
+    };
+  };
+  integrationChatOptions: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: {
+      defaultModelRefId: string;
+      models: Array<{
+        id: string;
+        label: string;
+        thinkingLevels: Array<ApiSchemas["ThinkingLevel"]>;
+        defaultThinkingLevel: ApiSchemas["ThinkingLevel"];
       }>;
     };
   };
@@ -1559,6 +1577,8 @@ export interface ApiOperations {
       sessionId?: string;
       text: string;
       timezone?: string;
+      modelRefId?: string;
+      thinkingLevel?: ApiInputSchemas["ThinkingLevel"];
     };
     response: {
       sessionId: string;
@@ -1583,9 +1603,11 @@ export interface ApiOperations {
     body: never;
     response: {
       messages: Array<{
-        role: "user" | "assistant";
+        role: "user" | "assistant" | "notice";
         text: string;
       }>;
+      modelRefId: string;
+      thinkingLevel: ApiSchemas["ThinkingLevel"];
       busy: boolean;
       waiting: boolean;
       partial?: string;
@@ -1600,6 +1622,38 @@ export interface ApiOperations {
     query: never;
     body: never;
     response: Blob;
+  };
+  integrationHomeEvents: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: Blob;
+  };
+  integrationHomeMessage: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: {
+      text: string;
+      timezone?: string;
+      modelRefId?: string;
+      thinkingLevel?: ApiInputSchemas["ThinkingLevel"];
+      requestId: string;
+    };
+    response: {
+      eventId: string;
+    };
+  };
+  integrationAbortHome: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["OK"];
   };
   integrationSearch: {
     path: {
@@ -3136,11 +3190,15 @@ export const apiRoutes = {
   health: { method: "GET", path: "/api/health" },
   getBootstrap: { method: "GET", path: "/api/bootstrap" },
   integrationAgents: { method: "GET", path: "/api/integrations/agents" },
+  integrationChatOptions: { method: "GET", path: "/api/integrations/agents/{agentId}/chat-options" },
   integrationSessions: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions" },
   integrationRun: { method: "POST", path: "/api/integrations/agents/{agentId}/runs" },
   integrationAbort: { method: "POST", path: "/api/integrations/agents/{agentId}/sessions/{id}/abort" },
   integrationSession: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions/{id}" },
   integrationEvents: { method: "GET", path: "/api/integrations/agents/{agentId}/sessions/{id}/events" },
+  integrationHomeEvents: { method: "GET", path: "/api/integrations/agents/{agentId}/home/events" },
+  integrationHomeMessage: { method: "POST", path: "/api/integrations/agents/{agentId}/home/messages" },
+  integrationAbortHome: { method: "POST", path: "/api/integrations/agents/{agentId}/home/abort" },
   integrationSearch: { method: "POST", path: "/api/integrations/agents/{agentId}/knowledge/search" },
   integrationRead: { method: "POST", path: "/api/integrations/agents/{agentId}/knowledge/read" },
   integrationTasks: { method: "GET", path: "/api/integrations/agents/{agentId}/tasks" },

@@ -112,6 +112,7 @@ export type AgentRunInput = {
   providerConfig?: typeof providerConfigs.$inferSelect;
   modelRuntime: Models;
   thinkingLevel: Session["thinkingLevel"];
+  persistThinkingLevel?: boolean;
   promptInput?: PromptInput;
   promptDelivery?: {
     requestId: string;
@@ -626,6 +627,7 @@ async function finalizeRun(
 
   await step(async () => {
     const persistedThinkingLevel =
+      !context.persistThinkingLevel &&
       clampThinkingLevel(model, session.thinkingLevel) === session.thinkingLevel
         ? session.thinkingLevel
         : thinkingLevel;

@@ -8,6 +8,21 @@ msgstr ""
 "Language: en\n"
 
 #. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:35
+msgid "List selected agents and available chat models"
+msgstr "List selected agents and available chat models"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:36
+msgid "Run agents with their tools and stop replies in chats and Home"
+msgstr "Run agents with their tools and stop replies in chats and Home"
+
+#. js-lingui-explicit-id
+#: src/components/harness/settings/ApiKeySettings.tsx:37
+msgid "Read my chats, Home and live replies"
+msgstr "Read my chats, Home and live replies"
+
+#. js-lingui-explicit-id
 #: src/App.tsx:174
 #: src/components/share/SharedConversationPage.tsx:59
 msgid "Can't reach Carmel Agent"
@@ -2897,21 +2912,6 @@ msgstr "Confirm your current password to change your email. Leave the new passwo
 #: src/components/harness/settings/ApiKeySettings.tsx:34
 msgid "Use models directly"
 msgstr "Use models directly"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:35
-msgid "List selected agents"
-msgstr "List selected agents"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:36
-msgid "Run agents with their tools and stop runs"
-msgstr "Run agents with their tools and stop runs"
-
-#. js-lingui-explicit-id
-#: src/components/harness/settings/ApiKeySettings.tsx:37
-msgid "Read my chats and live replies"
-msgstr "Read my chats and live replies"
 
 #. js-lingui-explicit-id
 #: src/components/harness/settings/ApiKeySettings.tsx:38
