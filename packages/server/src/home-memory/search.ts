@@ -1,4 +1,4 @@
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   homeMemorySearchSchema,
@@ -10,17 +10,18 @@ import {
 } from "@carmel-agent/shared";
 import { homeMemorySettings } from "../db/schema.ts";
 import { HttpError, errorMessage } from "../errors.ts";
+import { embeddingEndpoint, embedQuery } from "../knowledge/embeddings.ts";
+import { createIndexRunner, EMPTY_INDEX_STATUS } from "../knowledge/index-runner.ts";
 import {
-  createIndexRunner,
-  EMPTY_INDEX_STATUS,
-  executeWorkerSearch,
-  knowledgeLock,
-  knowledgeModelPlan,
-  prepareWorkerStateDirs,
-  purgeWorkerIndex,
-  runWorkerMaintenance,
-} from "../knowledge/index-runner.ts";
-import { callKnowledgeWorker, type KnowledgeWorkerPlan } from "../knowledge/worker-client.ts";
+  documentStamps,
+  embedPending,
+  fuseRankings,
+  indexCounts,
+  putDocument,
+  removeDocument,
+  removeIndex,
+  searchVectors,
+} from "../knowledge/index-store.ts";
 import { dataDir } from "../paths.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import { findAll } from "../services/db-helpers.ts";
@@ -35,21 +36,27 @@ import {
 
 export { EMPTY_INDEX_STATUS as emptyMemoryIndexStatus };
 
-const fingerprint = (notes: readonly HomeMemory[]) =>
-  sha256(JSON.stringify(notes.map((n) => [n.id, n.revision]).sort()));
+const REFRESH_INTERVAL_MS = 5 * 60_000;
+const SOURCE = "memories";
+const notePath = (note: HomeMemory) => `${note.id}.md`;
 
 export const homeMemoryIndexKey = (userId: string, agentId: string) =>
   `home-memory:${sha256(JSON.stringify([userId, agentId]))}`;
-export const homeMemoryIndexDir = (userId: string, agentId: string) =>
-  resolve(dataDir, "home-memory", homeMemoryIndexKey(userId, agentId).slice(12));
 
 export async function purgeHomeMemoryIndex(userId: string, agentId: string) {
   const key = homeMemoryIndexKey(userId, agentId);
-  await knowledgeLock(key, () =>
-    purgeWorkerIndex(key, homeMemoryIndexDir(userId, agentId), () =>
-      patchHomeMemorySettings(userId, agentId, { indexStatus: null, indexDirty: true }),
-    ),
-  );
+  await runner.cancel(key);
+  removeIndex(key);
+  patchHomeMemorySettings(userId, agentId, { indexStatus: null, indexDirty: true });
+}
+
+/** Drops notes that were removed right away, instead of at the next refresh. */
+export async function pruneHomeMemoryIndex(userId: string, agentId: string) {
+  const key = homeMemoryIndexKey(userId, agentId);
+  await runner.cancel(key);
+  const paths = new Set(activeHomeMemories(userId, agentId).map(notePath));
+  for (const path of documentStamps(key, SOURCE).keys())
+    if (!paths.has(path)) removeDocument(key, SOURCE, path);
 }
 
 const homeMemoryDocumentHeader = (note: HomeMemory) =>
@@ -70,38 +77,11 @@ function setStatus(
   });
 }
 
-export async function homeMemoryWorkerPlan(
-  userId: string,
-  agentId: string,
-  allowDownloads = false,
-): Promise<KnowledgeWorkerPlan> {
-  const settings = readHomeMemorySettings(userId, agentId);
-  const agent = readVisibleAgent(userId, agentId)!;
-  const stateDir = homeMemoryIndexDir(userId, agentId);
-  await prepareWorkerStateDirs(stateDir, 0o700);
-  return {
-    agentId,
-    scopeKey: homeMemoryIndexKey(userId, agentId),
-    stateDir,
-    settings: settings.retrieval,
-    ...(await knowledgeModelPlan()),
-    network: allowDownloads && agent.permissions.network,
-    sources: [
-      {
-        id: "memories",
-        hostPath: resolve(stateDir, "notes"),
-        description: "Private Home notes for this user and agent only.",
-      },
-    ],
-  };
-}
-
 export async function searchHomeMemory(
   userId: string,
   agentId: string,
   input: HomeMemorySearchInput,
   signal?: AbortSignal,
-  worker = callKnowledgeWorker,
 ): Promise<HomeMemorySearchResult> {
   const args = homeMemorySearchSchema.parse(input);
   const settings = readHomeMemorySettings(userId, agentId);
@@ -111,72 +91,59 @@ export async function searchHomeMemory(
       ? searchHomeMemories(userId, agentId, args.query)
       : activeHomeMemories(userId, agentId).map(serializeHomeMemory);
   if (!args.query || args.mode === "fast") return { memories: keyword(), mode: "fast" };
-  if (!settings.retrieval.enabled || !settings.indexStatus?.lastUpdatedAt)
+  const key = homeMemoryIndexKey(userId, agentId);
+  const endpoint = settings.retrieval.enabled ? embeddingEndpoint() : undefined;
+  if (!endpoint || !settings.indexStatus?.lastUpdatedAt)
     return {
       memories: keyword(),
       mode: "fast",
       warning: "Embeddings are not ready; using keyword search.",
     };
   try {
-    return await knowledgeLock(
-      homeMemoryIndexKey(userId, agentId),
-      async () => {
-        signal?.throwIfAborted();
-        const response = await executeWorkerSearch(
-          await homeMemoryWorkerPlan(userId, agentId),
-          { query: args.query, mode: args.mode, collections: ["memories"], limit: 20 },
-          signal,
-          worker,
-        );
-        const current = readHomeMemorySettings(userId, agentId);
-        if (current.mode === "off" || !current.retrieval.enabled)
-          return { memories: [], mode: "fast" as const };
-        const notesByPath = new Map(
-          activeHomeMemories(userId, agentId).map((n) => [`${n.id}.md`, n]),
-        );
-        const memories: HomeMemorySearchHit[] = [];
-        const seen = new Set<string>();
-        let stale = false;
-        for (const hit of response.hits) {
-          const note = hit.sourceId === "memories" ? notesByPath.get(hit.path) : undefined;
-          if (!note || hit.hash !== sha256(homeMemoryDocument(note))) {
-            stale = true;
-            continue;
+    const query = await embedQuery(endpoint, args.query, signal);
+    const hits = await searchVectors(key, [SOURCE], endpoint, query, 20, signal);
+    const current = readHomeMemorySettings(userId, agentId);
+    if (current.mode === "off" || !current.retrieval.enabled) return { memories: [], mode: "fast" };
+    const notesByPath = new Map(activeHomeMemories(userId, agentId).map((n) => [notePath(n), n]));
+    const semantic: HomeMemorySearchHit[] = [];
+    let stale = false;
+    for (const hit of hits) {
+      const note = notesByPath.get(hit.path);
+      if (!note || hit.hash !== sha256(homeMemoryDocument(note))) {
+        stale = true;
+        continue;
+      }
+      const headerLen = homeMemoryDocumentHeader(note).length;
+      const start = Math.max(0, (hit.match?.start ?? 0) - headerLen);
+      const end = Math.min(note.content.length, (hit.match?.end ?? 0) - headerLen);
+      semantic.push({
+        ...serializeHomeMemory(note),
+        ...(hit.match && end > start ? { match: { start, end } } : {}),
+      });
+    }
+    let memories: HomeMemorySearchHit[];
+    if (args.mode === "deep")
+      memories = fuseRankings([semantic, keyword()], (note) => note.id).map(({ item }) => item);
+    else {
+      const seen = new Set(semantic.map((note) => note.id));
+      memories = [...semantic, ...keyword().filter((note) => !seen.has(note.id))];
+    }
+    if (stale) patchHomeMemorySettings(userId, agentId, { indexDirty: true });
+    const staleWarning =
+      stale || current.indexDirty
+        ? "Some memory changes are awaiting index refresh; current keyword matches are included."
+        : undefined;
+    return {
+      memories: memories.slice(0, 20),
+      mode: args.mode,
+      ...(staleWarning
+        ? {
+            warning: staleWarning,
+            warnings: [staleWarning],
+            reasons: ["source_stale" as const],
           }
-          if (seen.has(note.id)) continue;
-          seen.add(note.id);
-          const headerLen = homeMemoryDocumentHeader(note).length;
-          const start = Math.max(0, (hit.match?.start ?? 0) - headerLen);
-          const end = Math.min(note.content.length, (hit.match?.end ?? 0) - headerLen);
-          memories.push({
-            ...serializeHomeMemory(note),
-            ...(hit.match && end > start ? { match: { start, end } } : {}),
-          });
-        }
-        for (const note of keyword())
-          if (!seen.has(note.id)) {
-            seen.add(note.id);
-            memories.push(note);
-          }
-        if (stale) patchHomeMemorySettings(userId, agentId, { indexDirty: true });
-        const staleWarning =
-          stale || current.indexDirty
-            ? "Some memory changes are awaiting index refresh; current keyword matches are included."
-            : undefined;
-        return {
-          memories: memories.slice(0, 20),
-          mode: args.mode,
-          ...(staleWarning
-            ? {
-                warning: staleWarning,
-                warnings: [staleWarning],
-                reasons: ["source_stale" as const],
-              }
-            : {}),
-        };
-      },
-      signal,
-    );
+        : {}),
+    };
   } catch (error) {
     signal?.throwIfAborted();
     if (readHomeMemorySettings(userId, agentId).mode === "off")
@@ -210,85 +177,94 @@ export async function recallHomeMemories(userId: string, agentId: string, query:
   }
 }
 
+async function updateIndex(userId: string, agentId: string, signal: AbortSignal) {
+  const key = homeMemoryIndexKey(userId, agentId);
+  const missing = documentStamps(key, SOURCE);
+  for (const note of activeHomeMemories(userId, agentId)) {
+    const path = notePath(note);
+    const content = homeMemoryDocument(note);
+    const stamp = sha256(content);
+    if (missing.get(path)?.stamp !== stamp)
+      putDocument(key, { sourceId: SOURCE, path, title: note.title, content, stamp }, false);
+    missing.delete(path);
+  }
+  for (const path of missing.keys()) removeDocument(key, SOURCE, path);
+
+  const endpoint = embeddingEndpoint();
+  if (!endpoint || !indexCounts(key, endpoint).needsEmbedding) return true;
+  setStatus(userId, agentId, { ...indexCounts(key, endpoint), state: "embedding" });
+  const loadNote = (path: string) =>
+    activeHomeMemories(userId, agentId).find((note) => notePath(note) === path);
+  return embedPending(
+    key,
+    endpoint,
+    async ({ path, hash }) => {
+      const note = loadNote(path);
+      const content = note && homeMemoryDocument(note);
+      return content && sha256(content) === hash
+        ? { title: note.title || note.scope, content }
+        : undefined;
+    },
+    {
+      signal,
+      deadline: Date.now() + REFRESH_INTERVAL_MS,
+      onProgress: () => setStatus(userId, agentId, indexCounts(key, endpoint)),
+    },
+  );
+}
+
+const lastAttempts = new Map<string, number>();
 const runner = createIndexRunner({
   alreadyRunningMessage: "Memory indexing is already running.",
-  topics: ["homes"],
-  sweepMs: 5 * 60_000,
+  topics: ["homes", "knowledge"],
+  sweepMs: REFRESH_INTERVAL_MS,
   debounceMs: 250,
   label: "Memory indexing",
-  async tick({ aborted, busy, retries }) {
-    if (busy || aborted) return undefined;
+  // Earlier versions kept plain-text copies of notes here for the runner.
+  // Forgetting a note no longer reaches them, so they must not stay behind.
+  onStart: () => rm(resolve(dataDir, "home-memory"), { recursive: true, force: true }),
+  tick() {
+    if (!embeddingEndpoint()) return;
     const nowMs = Date.now();
-    let nextDueAt: number | undefined;
     for (const row of findAll(homeMemorySettings)) {
-      if (
-        row.mode === "off" ||
-        !row.retrieval.enabled ||
-        !readVisibleAgent(row.userId, row.agentId)
-      )
-        continue;
-      if (!row.indexDirty && nowMs < (row.indexStatus?.lastUpdatedAt ?? 0) + 5 * 60_000) continue;
-      const key = homeMemoryIndexKey(row.userId, row.agentId);
-      const retryAt = (retries.get(key) ?? 0) + 5 * 60_000;
-      if (nowMs < retryAt) {
-        nextDueAt = nextDueAt === undefined ? retryAt : Math.min(nextDueAt, retryAt);
-        continue;
-      }
-      retries.set(key, nowMs);
-      await refreshHomeMemoryIndex(row.userId, row.agentId, {
-        embed: Boolean(row.indexStatus?.backend),
-      });
-      return nextDueAt;
+      const { userId, agentId } = row;
+      const key = homeMemoryIndexKey(userId, agentId);
+      const last = Math.max(row.indexStatus?.lastUpdatedAt ?? 0, lastAttempts.get(key) ?? 0);
+      if (row.mode === "off" || !row.retrieval.enabled || runner.isRunning(key)) continue;
+      if (!row.indexDirty && nowMs - last < REFRESH_INTERVAL_MS) continue;
+      if (readVisibleAgent(userId, agentId)) refreshHomeMemoryIndex(userId, agentId);
     }
-    return nextDueAt;
   },
 });
 
-export async function refreshHomeMemoryIndex(
-  userId: string,
-  agentId: string,
-  options: { embed?: boolean; allowDownloads?: boolean; deep?: boolean } = {},
-  worker = callKnowledgeWorker,
-) {
+export function refreshHomeMemoryIndex(userId: string, agentId: string) {
   const settings = readHomeMemorySettings(userId, agentId);
   if (!settings.retrieval.enabled) throw new HttpError("Enable memory indexing first.", 400);
-  runner.enqueue(homeMemoryIndexKey(userId, agentId), async (signal) => {
+  const key = homeMemoryIndexKey(userId, agentId);
+  runner.enqueue(key, async (signal) => {
+    lastAttempts.set(key, Date.now());
     try {
-      setStatus(userId, agentId, { state: "updating", error: null });
-      const plan = await homeMemoryWorkerPlan(userId, agentId, options.allowDownloads);
-      const notes = activeHomeMemories(userId, agentId);
-      const before = fingerprint(notes);
-      const notesDir = resolve(plan.stateDir, "notes");
-      const names = new Set(notes.map((n) => `${n.id}.md`));
-      for (const name of await readdir(notesDir))
-        if (!names.has(name)) await rm(resolve(notesDir, name), { force: true });
-      for (const note of notes)
-        await writeFile(resolve(notesDir, `${note.id}.md`), homeMemoryDocument(note), {
-          mode: 0o600,
-        });
-      const status = await runWorkerMaintenance(
-        plan,
-        { embed: options.embed, deep: options.deep, gpuPrepare: true },
-        { onStage: (state) => setStatus(userId, agentId, { state }) },
-        signal,
-        worker,
-      );
+      setStatus(userId, agentId, { state: "updating", error: null }, false);
+      const finished = await updateIndex(userId, agentId, signal);
       setStatus(
         userId,
         agentId,
         {
-          ...status,
-          backend: status.backend ?? settings.indexStatus?.backend ?? null,
-          devices: status.backend ? status.devices : (settings.indexStatus?.devices ?? []),
+          ...indexCounts(key, embeddingEndpoint()),
           state: "ready",
           lastUpdatedAt: Date.now(),
-          error: null,
         },
-        before !== fingerprint(activeHomeMemories(userId, agentId)),
+        finished ? undefined : true,
       );
     } catch (error) {
       if (readVisibleAgent(userId, agentId))
-        setStatus(userId, agentId, { state: "error", error: errorMessage(error, String(error)) });
+        setStatus(
+          userId,
+          agentId,
+          signal.aborted
+            ? { state: "idle" }
+            : { state: "error", error: errorMessage(error, String(error)).slice(0, 2000) },
+        );
     }
   });
 }

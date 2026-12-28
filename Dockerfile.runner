@@ -56,13 +56,13 @@ RUN apt-get update && \
     ln -sf /usr/bin/python3 /usr/local/bin/python && \
     ln -sf /usr/bin/fdfind /usr/local/bin/fd
 
-# qmd runs llama.cpp on the GPU through Vulkan when CARMEL_BASH_GPU exposes one.
-# The NVIDIA container toolkit injects the driver (libGLX_nvidia, the Vulkan ICD
-# manifest, /dev/nvidia*) but never the vendor-neutral GLVND/loader libraries --
-# those must come from the image. libvulkan1 is the Vulkan loader; libegl1 pulls
-# in libEGL.so.1, which libGLX_nvidia dlopens during ICD init. Without libegl1
-# that init fails, vk_icdGetInstanceProcAddr returns NULL for vkCreateInstance,
-# and qmd silently falls back to CPU even though nvidia-smi sees the GPU.
+# Vulkan programs can use a GPU that CARMEL_BASH_GPU exposes. The NVIDIA
+# container toolkit injects the driver (libGLX_nvidia, the Vulkan ICD manifest,
+# /dev/nvidia*) but never the vendor-neutral GLVND/loader libraries -- those must
+# come from the image. libvulkan1 is the Vulkan loader; libegl1 pulls in
+# libEGL.so.1, which libGLX_nvidia dlopens during ICD init. Without libegl1 that
+# init fails and vk_icdGetInstanceProcAddr returns NULL for vkCreateInstance,
+# even though nvidia-smi sees the GPU.
 
 # agent-browser drives the bundled Chromium. The browser profile is tool state,
 # so it lives in the agent's private $HOME; downloads stay under /workspace where
@@ -79,9 +79,8 @@ RUN mkdir -p /etc/agent-browser && \
       '}' \
       > /etc/agent-browser/config.json
 
-RUN npm install -g agent-browser@0.45.0 @tobilu/qmd@2.9.0 && \
-    agent-browser --version && \
-    qmd --version
+RUN npm install -g agent-browser@0.45.0 && \
+    agent-browser --version
 
 # Everything below must stay after the global installs above: it repoints npm's
 # global prefix into $HOME, which carmel bind-mounts per agent. Without it

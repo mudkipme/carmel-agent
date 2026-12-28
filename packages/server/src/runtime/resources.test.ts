@@ -214,7 +214,7 @@ test("built-in workflows win workspace name collisions without hiding other skil
   const agent = makeAgent(workingDir);
   const session = createSession();
   agent.id = session.agentId;
-  await saveKnowledgeSettings(session.userId, agent.id, { enabled: true, acceleration: "cpu" });
+  await saveKnowledgeSettings(session.userId, agent.id, { enabled: true });
   agent.permissions.bash = true;
   agent.permissions.network = true;
   const env = new AgentExecutionEnv(agent);

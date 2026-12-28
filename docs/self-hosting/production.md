@@ -85,6 +85,6 @@ If the browser loads the web client from a different origin than the API, add th
 
 ## Resource planning
 
-Each environment's runner is capped by default at 1 CPU, 512 MB of memory, and 512 processes, and is removed after 15 idle minutes. Knowledge workers default to 2 CPUs and 4 GiB. Adjust these in [Sandbox and runner](/self-hosting/sandbox) to match your host and workloads.
+Each environment's runner is capped by default at 1 CPU, 512 MB of memory, and 512 processes, and is removed after 15 idle minutes. Adjust these in [Sandbox and runner](/self-hosting/sandbox) to match your host and workloads.
 
 Runs are bounded too: 250 tool calls per run, 15 minutes without activity, and 10 minutes per provider request. Two scheduled runs may execute at once. See [Run limits](/reference/environment-variables#run-limits).

@@ -1,6 +1,7 @@
-import { indexRefreshSchema } from "@carmel-agent/shared";
+import { requireAdmin } from "../auth.ts";
 import { createRouter, mount } from "../openapi/routes.ts";
 import * as S from "../openapi/schemas.ts";
+import * as embeddings from "./embeddings.ts";
 import * as svc from "./service.ts";
 
 const scope = (c: { get(k: "user"): { id: string }; req: { param(k: "agentId"): string } }) =>
@@ -10,6 +11,29 @@ export function createKnowledgeRoutes() {
   const route = createRouter();
   const on = mount(route, "Knowledge", [400, 403, 404, 409, 503]);
 
+  const onAdmin = mount(route, "Knowledge", { middleware: requireAdmin });
+
+  onAdmin(
+    "GET /knowledge/embedding getKnowledgeEmbedding",
+    { ok: [S.KnowledgeEmbeddingSchema, "The server's embedding endpoint, if one is configured"] },
+    () => embeddings.readKnowledgeEmbedding(),
+  );
+  onAdmin(
+    "PUT /knowledge/embedding saveKnowledgeEmbedding",
+    {
+      description:
+        "Requests a test embedding before saving. Omit apiKey to keep the saved key while the base URL stays the same; send an empty string to remove it.",
+      body: S.KnowledgeEmbeddingRequestSchema,
+      ok: [S.KnowledgeEmbeddingSchema, "The saved embedding endpoint"],
+      errors: [400],
+    },
+    (c) => embeddings.saveKnowledgeEmbedding(c.req.valid("json")),
+  );
+  onAdmin(
+    "DELETE /knowledge/embedding removeKnowledgeEmbedding",
+    { ok: [S.KnowledgeEmbeddingSchema, "Search uses keywords only"] },
+    () => embeddings.removeKnowledgeEmbedding(),
+  );
   on("GET /agents/{agentId}/knowledge getKnowledge", { ok: S.KnowledgeOverviewSchema }, (c) =>
     svc.knowledgeOverview(...scope(c)),
   );
@@ -23,7 +47,7 @@ export function createKnowledgeRoutes() {
     {
       summary: "Read the agent's knowledge settings",
       description:
-        "Available to users who can access the agent when its read permission is enabled. Returns settings without scanning documents or starting a knowledge worker.",
+        "Available to users who can access the agent when its read permission is enabled. Returns settings without scanning documents.",
       ok: [
         S.KnowledgeSettingsSchema,
         "Current knowledge settings, including defaults when not configured.",
@@ -63,13 +87,13 @@ export function createKnowledgeRoutes() {
   on(
     "POST /agents/{agentId}/knowledge/refresh refreshKnowledge",
     {
-      body: indexRefreshSchema.meta({ id: "KnowledgeRefreshRequest" }),
+      description:
+        "Indexes changed documents, then embeds them if an embedding endpoint is configured.",
       status: 202,
       ok: S.OKSchema,
     },
-    async (c) => {
-      const { embed, allowDownloads, deep } = c.req.valid("json");
-      await svc.refreshKnowledge(...scope(c), embed, allowDownloads, deep);
+    (c) => {
+      svc.refreshKnowledge(...scope(c));
       return { ok: true };
     },
   );

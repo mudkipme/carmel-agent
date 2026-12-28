@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq } from "drizzle-orm";
@@ -8,99 +8,20 @@ import { eq } from "drizzle-orm";
 const root = await mkdtemp(join(tmpdir(), "carmel-knowledge-unit-"));
 process.env.CARMEL_AGENT_DATA_DIR = root;
 process.env.DATABASE_URL = ":memory:";
-process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = "";
-process.env.CARMEL_PODMAN_SOCKET = join(root, "unavailable.sock");
 const { db, initialize } = await import("../db/index.ts");
 const { agents, knowledgeConfigs } = await import("../db/schema.ts");
-const { createSession, createUser, setAgentWorkingDir } = await import("../test-support.ts");
-const { readAgentEnvironment } = await import("../services/environments.ts");
+const { createSession, createUser, setAgentWorkingDir, startEmbeddingServer } =
+  await import("../test-support.ts");
+const embeddings = await import("./embeddings.ts");
 const { createKnowledgeTools } = await import("./tools.ts");
 const { buildKnowledgeInstructions } = await import("./prompt.ts");
 const knowledge = await import("./service.ts");
 initialize();
-after(() => rm(root, { recursive: true, force: true }));
-
-test("all agents use the operator's model and shared cache, ignoring legacy per-agent overrides", async () => {
-  const { knowledgeModelPlan } = await import("./index-runner.ts");
-  const original = process.env.CARMEL_KNOWLEDGE_EMBED_MODEL;
-  try {
-    const a = await fixture(),
-      b = await fixture();
-    const localModel = join(root, "Qwen3-Embedding-shared.gguf");
-    await writeFile(localModel, "test model metadata");
-    process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = localModel;
-    const legacy = {
-      enabled: true,
-      acceleration: "cpu" as const,
-      embeddingModel: "/obsolete/agent-model.gguf",
-    };
-    db.update(knowledgeConfigs)
-      .set({ settings: legacy })
-      .where(eq(knowledgeConfigs.agentId, a.agentId))
-      .run();
-    const first = await knowledge.knowledgeOverview(a.userId, a.agentId);
-    const second = await knowledge.knowledgeOverview(b.userId, b.agentId);
-    assert.equal(first.embeddingModel, localModel);
-    assert.equal(second.embeddingModel, localModel);
-    assert.equal("embeddingModel" in first.settings, false);
-    const model = await knowledgeModelPlan();
-    assert.equal(model.model?.hostPath, localModel);
-    assert.equal(model.model?.containerPath, "/models/local/Qwen3-Embedding-shared.gguf");
-    const cached = join(model.modelCacheDir, "shared.gguf");
-    await writeFile(cached, "shared weights");
-    await knowledge.deleteAgentKnowledge(a.agentId);
-    assert.equal(await readFile(cached, "utf8"), "shared weights");
-    process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = "relative.gguf";
-    await assert.rejects(knowledgeModelPlan(), /absolute GGUF/);
-  } finally {
-    process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = original;
-  }
-});
-
-test("shell qmd shares global model defaults and weights while retaining its own config and index", async () => {
-  const { knowledgeShellEnv, knowledgeShellResources } = await import("./shell.ts");
-  const { containerSignature } = await import("../runtime/sandbox/container-manager.ts");
-  const a = await fixture();
-  const agent = db.select().from(agents).where(eq(agents.id, a.agentId)).get()!;
-  const original = process.env.CARMEL_KNOWLEDGE_EMBED_MODEL;
-  try {
-    process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = "hf:org/model/shared.gguf";
-    const first = await knowledgeShellResources();
-    assert.deepEqual(first.env, { QMD_EMBED_MODEL: "hf:org/model/shared.gguf" });
-    assert.deepEqual(knowledgeShellEnv(agent), {
-      QMD_LLAMA_GPU: "false",
-      NODE_LLAMA_CPP_GPU: "false",
-    });
-    assert.deepEqual(first.mounts, [
-      {
-        source: join(root, "knowledge-models"),
-        target: "/home/agent/.cache/qmd/models",
-        readOnly: true,
-      },
-    ]);
-    const environment = readAgentEnvironment(agent);
-    const signature = containerSignature(environment, undefined, first);
-    const model = join(root, "Qwen3-Embedding-shell.gguf");
-    await writeFile(model, "model metadata");
-    process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = model;
-    await knowledge.saveKnowledgeSettings(a.userId, a.agentId, {
-      enabled: false,
-      acceleration: "vulkan",
-    });
-    const second = await knowledgeShellResources();
-    assert.equal(second.env.QMD_EMBED_MODEL, "/models/local/Qwen3-Embedding-shell.gguf");
-    assert.equal(knowledgeShellEnv(agent).QMD_LLAMA_GPU, "vulkan");
-    assert.equal(second.mounts[0]?.source, first.mounts[0]?.source);
-    assert.deepEqual(second.mounts[1], {
-      source: model,
-      target: second.env.QMD_EMBED_MODEL,
-      readOnly: true,
-    });
-    assert.notEqual(containerSignature(environment, undefined, second), signature);
-  } finally {
-    if (original === undefined) delete process.env.CARMEL_KNOWLEDGE_EMBED_MODEL;
-    else process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = original;
-  }
+const endpoint = await startEmbeddingServer();
+after(async () => {
+  await knowledge.stopKnowledgeScheduler();
+  endpoint.close();
+  await rm(root, { recursive: true, force: true });
 });
 
 async function fixture() {
@@ -121,10 +42,7 @@ async function fixture() {
     })
     .where(eq(agents.id, row.agentId))
     .run();
-  await knowledge.saveKnowledgeSettings(row.userId, row.agentId, {
-    enabled: true,
-    acceleration: "cpu",
-  });
+  await knowledge.saveKnowledgeSettings(row.userId, row.agentId, { enabled: true });
   return { ...row, workspace };
 }
 
@@ -173,7 +91,7 @@ test("the knowledge skill loads without bash or network and rechecks settings, r
       [true, true],
     ]) {
       db.update(knowledgeConfigs)
-        .set({ settings: { enabled, acceleration: "cpu" } })
+        .set({ settings: { enabled } })
         .where(eq(knowledgeConfigs.agentId, a.agentId))
         .run();
       db.update(agents)
@@ -255,13 +173,9 @@ test("knowledge rechecks agent sharing and permissions; configuration remains ow
   const a = await fixture(),
     bob = createUser();
   assert.equal(knowledge.readKnowledgeSettings(bob, a.agentId).enabled, true);
-  await assert.rejects(
-    knowledge.saveKnowledgeSettings(bob, a.agentId, {
-      enabled: false,
-      acceleration: "cpu",
-    }),
-    { status: 403 },
-  );
+  await assert.rejects(knowledge.saveKnowledgeSettings(bob, a.agentId, { enabled: false }), {
+    status: 403,
+  });
   assert.deepEqual(
     createKnowledgeTools(bob, a.agentId).map((t) => t.name),
     ["knowledge_search", "knowledge_read"],
@@ -341,12 +255,229 @@ test("source reads reject traversal, escaping symlinks and disconnected referenc
   });
 });
 
-test("an unavailable runner produces an actionable error without a host qmd fallback", async () => {
-  const a = await fixture();
-  await assert.rejects(knowledge.searchKnowledge(a.userId, a.agentId, { query: "budget" }), {
-    status: 503,
+const connect = (model = "test-embed") =>
+  embeddings.saveKnowledgeEmbedding({
+    provider: "openai-compatible",
+    baseUrl: endpoint.baseUrl,
+    model,
   });
-  await knowledge.refreshKnowledge(a.userId, a.agentId, false);
-  await knowledge.waitKnowledgeJob(a.agentId);
-  assert.equal((await knowledge.knowledgeOverview(a.userId, a.agentId)).status.state, "error");
+
+async function indexed(files: Record<string, string>) {
+  const a = await fixture();
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(join(a.workspace, path, ".."), { recursive: true });
+    await writeFile(join(a.workspace, path), content);
+  }
+  const source = await knowledge.addKnowledgeSource(a.userId, a.agentId, {
+    name: "Notes",
+    path: a.workspace,
+    ignorePatterns: ["drafts"],
+  });
+  const refresh = async () => {
+    knowledge.refreshKnowledge(a.userId, a.agentId);
+    await knowledge.waitKnowledgeJob(a.agentId);
+    return (await knowledge.knowledgeOverview(a.userId, a.agentId)).status;
+  };
+  const search = (query: string, mode: "fast" | "semantic" | "deep" = "fast") =>
+    knowledge.searchKnowledge(a.userId, a.agentId, { query, mode });
+  const paths = async (query: string, mode?: "fast" | "semantic" | "deep") =>
+    (await search(query, mode)).hits.map((hit) => hit.path);
+  return { ...a, source, refresh, search, paths };
+}
+
+test("keyword search works without an embedding endpoint and follows the source files", async () => {
+  embeddings.removeKnowledgeEmbedding();
+  const other = await indexed({ "secret.md": "# Budget of someone else" });
+  await other.refresh();
+  const a = await indexed({
+    "household.md": "# Household\n\nThe budget meeting is on Sunday. Ticket DEC-0054.",
+    "budget.md": "# Budget policy\n\nSunday spending rules.",
+    "guides/日本.md": "# 家庭会议\n\n每周讨论预算和旅行。",
+    "drafts/budget.md": "# Budget draft",
+    "node_modules/budget.md": "# Budget dependency",
+    "budget.txt": "budget",
+  });
+  await symlink(join(a.workspace, "budget.md"), join(a.workspace, "linked.md"));
+  const status = await a.refresh();
+  assert.deepEqual(
+    [status.state, status.documents, status.needsEmbedding, status.error],
+    ["ready", 3, 0, null],
+  );
+  assert.deepEqual(await a.paths("budget"), ["budget.md", "household.md"]);
+  assert.deepEqual(await a.paths("meetings about the budget"), ["household.md", "budget.md"]);
+  assert.deepEqual(await a.paths("DEC-0054"), ["household.md"]);
+  assert.deepEqual(await a.paths("DEC-0055"), []);
+  assert.deepEqual(await a.paths("预算"), ["guides/日本.md"]);
+  assert.deepEqual(await a.paths('budget "AND" ( OR * NEAR'), []);
+  const fallback = await a.search("budget", "semantic");
+  assert.equal(fallback.mode, "fast");
+  assert.equal(fallback.hits.length, 2);
+  assert.deepEqual(fallback.reasons, ["semantic_fallback"]);
+
+  await writeFile(join(a.workspace, "budget.md"), "# Travel\n\nNothing about money.");
+  const stale = await a.search("budget");
+  assert.deepEqual(
+    stale.hits.map((hit) => hit.path),
+    ["household.md"],
+  );
+  assert.ok(stale.reasons?.includes("source_stale"));
+  await unlink(join(a.workspace, "household.md"));
+  assert.equal((await a.refresh()).documents, 2);
+  assert.deepEqual(await a.paths("spending"), []);
+  assert.deepEqual(await a.paths("travel"), ["budget.md"]);
+  await knowledge.deleteKnowledgeSource(a.userId, a.agentId, a.source.id);
+  assert.equal((await knowledge.knowledgeOverview(a.userId, a.agentId)).status.documents, 0);
+});
+
+test("a missing source keeps its index and is reported", async () => {
+  embeddings.removeKnowledgeEmbedding();
+  const a = await indexed({ "notes/one.md": "# One" });
+  await knowledge.addKnowledgeSource(a.userId, a.agentId, {
+    name: "Mounted vault",
+    path: join(a.workspace, "notes"),
+  });
+  assert.equal((await a.refresh()).documents, 2);
+  await rm(join(a.workspace, "notes"), { recursive: true });
+  const status = await a.refresh();
+  assert.equal(status.state, "error");
+  assert.match(status.error!, /Mounted vault: Source directory does not exist/);
+  assert.equal(status.documents, 1);
+});
+
+test("embeddings are remembered, updated for changed documents, and rebuilt for another model", async () => {
+  await connect();
+  const a = await indexed({
+    "household.md": "# Household\n\nWe discuss the budget on Sunday.",
+    "food.md": "# Food\n\nCook the lentil soup.",
+    "empty.md": "",
+  });
+  endpoint.requests.length = 0;
+  assert.deepEqual(
+    (({ state, needsEmbedding }) => ({ state, needsEmbedding }))(await a.refresh()),
+    { state: "ready", needsEmbedding: 0 },
+  );
+  assert.equal(endpoint.requests.flatMap((r) => r.input).length, 2);
+  assert.equal((await a.paths("How are our finances?", "semantic"))[0], "household.md");
+  const deep = await a.search("lentil finances", "deep");
+  assert.equal(deep.mode, "deep");
+  assert.deepEqual(deep.hits.map((hit) => hit.path).sort(), ["food.md", "household.md"]);
+
+  endpoint.requests.length = 0;
+  await a.refresh();
+  assert.equal(endpoint.requests.length, 0, "nothing changed");
+  await writeFile(join(a.workspace, "food.md"), "# Food\n\nCook the mushroom soup.");
+  await a.refresh();
+  assert.deepEqual(
+    endpoint.requests.flatMap((r) => r.input),
+    ["Food\n# Food\n\nCook the mushroom soup."],
+  );
+
+  endpoint.requests.length = 0;
+  await connect("other-embed");
+  const waiting = await a.search("finances", "semantic");
+  assert.deepEqual([waiting.mode, waiting.reasons], ["fast", ["semantic_fallback"]]);
+  assert.equal((await a.refresh()).needsEmbedding, 0);
+  assert.equal(endpoint.requests.filter((r) => r.model === "other-embed").length, 2);
+  assert.equal((await a.paths("finances", "semantic"))[0], "household.md");
+});
+
+test("an interrupted embedding job continues where it stopped", async () => {
+  await connect();
+  const files = Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => [`note-${i}.md`, `# Note ${i}\n\nbudget`]),
+  );
+  const a = await indexed(files);
+  let batches = 0;
+  let reached!: () => void;
+  const secondBatch = new Promise<void>((resolve) => (reached = resolve));
+  endpoint.respond = async () => {
+    if (++batches < 2) return undefined;
+    reached();
+    return new Promise(() => {});
+  };
+  knowledge.refreshKnowledge(a.userId, a.agentId);
+  assert.throws(() => knowledge.refreshKnowledge(a.userId, a.agentId), { status: 409 });
+  await secondBatch;
+  const partial = await a.search("budget", "fast");
+  assert.equal(partial.hits.length, 8, "search does not wait for the job");
+  await knowledge.stopKnowledgeScheduler();
+  endpoint.respond = undefined;
+  endpoint.requests.length = 0;
+  assert.equal(
+    (await knowledge.knowledgeOverview(a.userId, a.agentId)).status.state,
+    "idle",
+    "stopping is not an error",
+  );
+  const status = await a.refresh();
+  assert.deepEqual([status.state, status.needsEmbedding], ["ready", 0]);
+  assert.equal(endpoint.requests.flatMap((r) => r.input).length, 24);
+});
+
+test("one rejected document does not hold back the others", async () => {
+  await connect();
+  const a = await indexed({ "bad.md": "# Bad\n\nunembeddable", "good.md": "# Good\n\nbudget" });
+  endpoint.respond = (input) => (input.some((t) => t.includes("unembeddable")) ? 400 : undefined);
+  try {
+    const status = await a.refresh();
+    assert.deepEqual([status.state, status.needsEmbedding], ["error", 1]);
+    assert.match(status.error!, /1 documents could not be embedded\. bad\.md: .*400/);
+    const result = await a.search("finances", "semantic");
+    assert.equal(result.hits[0]?.path, "good.md");
+    assert.deepEqual(result.reasons, ["embeddings_pending"]);
+  } finally {
+    endpoint.respond = undefined;
+  }
+});
+
+test("an unreachable endpoint falls back to keywords and reports the job", async () => {
+  await connect();
+  const a = await indexed({ "budget.md": "# Budget" });
+  await a.refresh();
+  await writeFile(join(a.workspace, "new.md"), "# New budget");
+  endpoint.respond = () => 503;
+  try {
+    const status = await a.refresh();
+    assert.deepEqual([status.state, status.documents, status.needsEmbedding], ["error", 2, 1]);
+    const result = await a.search("budget", "semantic");
+    assert.deepEqual([result.mode, result.hits.length], ["fast", 2]);
+    assert.match(result.warning!, /503/);
+  } finally {
+    endpoint.respond = undefined;
+  }
+});
+
+test("the embedding endpoint is checked, keeps its key private, and never sends it elsewhere", async () => {
+  const save = (input: object) =>
+    embeddings.saveKnowledgeEmbedding({
+      provider: "openai-compatible",
+      baseUrl: endpoint.baseUrl,
+      model: "m",
+      ...input,
+    });
+  assert.deepEqual(await save({ apiKey: "secret-key" }), {
+    endpoint: {
+      provider: "openai-compatible",
+      baseUrl: endpoint.baseUrl,
+      model: "m",
+      hasApiKey: true,
+    },
+  });
+  await save({ model: "m2" });
+  assert.equal(endpoint.requests.at(-1)?.authorization, "Bearer secret-key");
+  const ollama = await save({
+    provider: "ollama",
+    baseUrl: endpoint.baseUrl.replace(/\/v1$/, "/ollama/"),
+  });
+  assert.equal(ollama.endpoint?.baseUrl, endpoint.baseUrl.replace(/v1$/, "ollama/v1"));
+  assert.equal(endpoint.requests.at(-1)?.url, "/ollama/v1/embeddings");
+  assert.equal(endpoint.requests.at(-1)?.authorization, undefined);
+  endpoint.respond = () => 401;
+  try {
+    await assert.rejects(save({}), { status: 400, message: /401/ });
+  } finally {
+    endpoint.respond = undefined;
+  }
+  assert.deepEqual(embeddings.readKnowledgeEmbedding(), ollama, "a failed check saves nothing");
+  await assert.rejects(save({ baseUrl: "file:///etc/passwd" }), { status: 400 });
+  await assert.rejects(save({ baseUrl: "" }), { status: 400 });
 });

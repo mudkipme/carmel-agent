@@ -48,8 +48,8 @@ import { useHarnessStore } from "@/store/harness-store";
 import { EmptyState, FormField, PageHeader } from "./form-primitives";
 import { ResourceError, ResourceLoading } from "./ResourceFeedback";
 import {
-  IndexActionsMenu,
   IndexStatusBar,
+  RefreshIndexButton,
   SearchModeSelect,
   type SearchMode,
 } from "./RetrievalIndexPanel";
@@ -143,7 +143,12 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                     e.preventDefault();
                     void searchAction.run(async () => {
                       try {
-                        setResults(await api.searchKnowledge(agent.id, { query, mode }));
+                        setResults(
+                          await api.searchKnowledge(agent.id, {
+                            query,
+                            mode: data.embeddingModel ? mode : "fast",
+                          }),
+                        );
                       } catch (error) {
                         showError(i18n._("Search failed"), error);
                       }
@@ -164,13 +169,15 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                       maxLength={2000}
                     />
                   </FormField>
-                  <SearchModeSelect
-                    id="knowledge-mode"
-                    label={<Trans>Search mode</Trans>}
-                    className="w-36"
-                    value={mode}
-                    onValueChange={setMode}
-                  />
+                  {data.embeddingModel && (
+                    <SearchModeSelect
+                      id="knowledge-mode"
+                      label={<Trans>Search mode</Trans>}
+                      className="w-36"
+                      value={mode}
+                      onValueChange={setMode}
+                    />
+                  )}
                   <Button type="submit" disabled={searchAction.busy || !query.trim()}>
                     <SearchIcon data-icon="inline-start" />
                     {searchAction.busy ? i18n._("Searching…") : i18n._("Search")}
@@ -270,19 +277,9 @@ export function AgentKnowledgePage({ agent }: { agent: AgentConfig }) {
                           <Trans>Add source</Trans>
                         </Button>
                       </DialogTrigger>
-                      <IndexActionsMenu
+                      <RefreshIndexButton
                         disabled={mutation.busy || working}
-                        onRefresh={() => void act(() => api.refreshKnowledge(agent.id))}
-                        onBuildEmbeddings={() =>
-                          void act(() =>
-                            api.refreshKnowledge(agent.id, true, agent.permissions.network),
-                          )
-                        }
-                        onPrepareDeepSearch={() =>
-                          void act(() =>
-                            api.refreshKnowledge(agent.id, true, agent.permissions.network, true),
-                          )
-                        }
+                        onClick={() => void act(() => api.refreshKnowledge(agent.id))}
                       />
                     </div>
                   )}

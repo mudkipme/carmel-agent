@@ -78,12 +78,11 @@ export function createHomeMemoryRoutes() {
   raw(
     "POST /agents/{agentId}/home/memory/refresh refreshHomeMemoryIndex",
     {
-      body: Shared.indexRefreshSchema,
       status: 202,
       ok: [S.OKSchema, "Private Home index refresh started"],
     },
-    async (c) => {
-      await refreshHomeMemoryIndex(...scope(c), c.req.valid("json"));
+    (c) => {
+      refreshHomeMemoryIndex(...scope(c));
       return { ok: true };
     },
   );

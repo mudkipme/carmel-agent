@@ -85,9 +85,8 @@ const files = [
   "server/dist",
   "server/drizzle",
   "server/skills",
-  // The bundle reads these two from their source paths.
+  // The bundle reads this from its source path.
   "server/src/generative-ui/frame.html",
-  "server/src/knowledge/worker.mjs",
 ];
 
 rmSync(target, { recursive: true, force: true });

@@ -83,9 +83,9 @@ Neither action deletes the original conversation. Expired notes remain visible i
 
 ## Search and indexing
 
-By default, recall uses keyword and alias matching. For semantic recall, open **Search and indexing** in the Memory panel to enable a private index, choose acceleration, and build embeddings. It uses the same embedding model and runner setup as [Knowledge](/guide/knowledge), but its index is separate for each person and agent. Knowledge itself can stay disabled.
+By default, recall uses keyword and alias matching. For semantic recall, open **Search and indexing** in the Memory panel and turn on **Semantic search**. It appears once an administrator has set up an [embedding endpoint](/guide/knowledge#semantic-search), and sends your notes to that endpoint. The index is separate for each person and agent, and Knowledge itself can stay disabled.
 
-Downloading models requires the agent's **Web access** permission. Recall itself always runs offline, with a short deadline so an unavailable model never holds up a reply.
+Recall has a short deadline and falls back to keywords, so an unavailable model never holds up a reply.
 
 ## Privacy
 

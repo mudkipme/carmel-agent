@@ -7,7 +7,7 @@ type EnvironmentBase = { id: string; name: string };
 export type RemoteEnvironment = EnvironmentBase & { kind: "remote"; url: string };
 export type LocalEnvironment = EnvironmentBase & {
   kind: "local";
-  /** Runs commands, the browser, and Knowledge. The server itself works without one. */
+  /** Runs commands and the browser. The server itself works without one. */
   runtime?: RuntimeId;
   /** Extra `NAME=value` lines for the server, as the user typed them. */
   variables: string;

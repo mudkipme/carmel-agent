@@ -1819,14 +1819,6 @@ components:
         enabled:
           type: boolean
           default: false
-        acceleration:
-          type: string
-          enum:
-            - auto
-            - cpu
-            - vulkan
-            - cuda
-          default: auto
     KnowledgeStatus:
       type: object
       properties:
@@ -1849,21 +1841,12 @@ components:
         error:
           type: string
           nullable: true
-        backend:
-          type: string
-          nullable: true
-        devices:
-          type: array
-          items:
-            type: string
       required:
         - state
         - lastUpdatedAt
         - documents
         - needsEmbedding
         - error
-        - backend
-        - devices
     HomeMemory:
       type: object
       properties:
@@ -1964,6 +1947,7 @@ components:
           $ref: "#/components/schemas/KnowledgeStatus"
         embeddingModel:
           type: string
+          nullable: true
         memories:
           type: array
           items:
@@ -2870,6 +2854,54 @@ components:
         - fromLine
         - totalLines
         - citation
+    KnowledgeEmbeddingRequest:
+      type: object
+      properties:
+        provider:
+          type: string
+          enum:
+            - openai-compatible
+            - ollama
+        baseUrl:
+          type: string
+          maxLength: 2000
+          default: ""
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        apiKey:
+          type: string
+          maxLength: 2000
+      required:
+        - provider
+        - model
+      additionalProperties: false
+    KnowledgeEmbedding:
+      type: object
+      properties:
+        endpoint:
+          type: object
+          nullable: true
+          properties:
+            provider:
+              type: string
+              enum:
+                - openai-compatible
+                - ollama
+            baseUrl:
+              type: string
+            model:
+              type: string
+            hasApiKey:
+              type: boolean
+          required:
+            - provider
+            - baseUrl
+            - model
+            - hasApiKey
+      required:
+        - endpoint
     KnowledgeHit:
       type: object
       properties:
@@ -2942,6 +2974,7 @@ components:
       properties:
         embeddingModel:
           type: string
+          nullable: true
         settings:
           $ref: "#/components/schemas/KnowledgeSettings"
         sources:
@@ -3030,6 +3063,7 @@ components:
               - semantic_fallback
               - source_stale
               - index_uninitialized
+              - embeddings_pending
               - ignored_or_excluded
       required:
         - hits
@@ -4099,19 +4133,6 @@ components:
             - user
       required:
         - role
-      additionalProperties: false
-    KnowledgeRefreshRequest:
-      type: object
-      properties:
-        embed:
-          type: boolean
-          default: false
-        allowDownloads:
-          type: boolean
-          default: false
-        deep:
-          type: boolean
-          default: false
       additionalProperties: false
     HomeMemoryInput:
       type: object
@@ -7725,6 +7746,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/knowledge/embedding:
+    get:
+      operationId: getKnowledgeEmbedding
+      tags:
+        - Knowledge
+      responses:
+        "200":
+          description: The server's embedding endpoint, if one is configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeEmbedding"
+    put:
+      operationId: saveKnowledgeEmbedding
+      tags:
+        - Knowledge
+      description: Requests a test embedding before saving. Omit apiKey to keep the saved key while the base URL stays the same; send an empty string to remove it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeEmbeddingRequest"
+      responses:
+        "200":
+          description: The saved embedding endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeEmbedding"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: removeKnowledgeEmbedding
+      tags:
+        - Knowledge
+      responses:
+        "200":
+          description: Search uses keywords only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeEmbedding"
   /api/agents/{agentId}/knowledge:
     get:
       operationId: getKnowledge
@@ -7832,7 +7900,7 @@ paths:
       tags:
         - Knowledge
       summary: Read the agent's knowledge settings
-      description: Available to users who can access the agent when its read permission is enabled. Returns settings without scanning documents or starting a knowledge worker.
+      description: Available to users who can access the agent when its read permission is enabled. Returns settings without scanning documents.
       parameters:
         - schema:
             type: string
@@ -8132,18 +8200,13 @@ paths:
       operationId: refreshKnowledge
       tags:
         - Knowledge
+      description: Indexes changed documents, then embeds them if an embedding endpoint is configured.
       parameters:
         - schema:
             type: string
           required: true
           name: agentId
           in: path
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/KnowledgeRefreshRequest"
       responses:
         "202":
           description: refreshKnowledge
@@ -10782,14 +10845,6 @@ paths:
                     enabled:
                       type: boolean
                       default: false
-                    acceleration:
-                      type: string
-                      enum:
-                        - auto
-                        - cpu
-                        - vulkan
-                        - cuda
-                      default: auto
               additionalProperties: false
       responses:
         "200":
@@ -10899,23 +10954,6 @@ paths:
           required: true
           name: agentId
           in: path
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                embed:
-                  type: boolean
-                  default: false
-                allowDownloads:
-                  type: boolean
-                  default: false
-                deep:
-                  type: boolean
-                  default: false
-              additionalProperties: false
       responses:
         "202":
           description: Private Home index refresh started

@@ -1,6 +1,7 @@
 import { i18n } from "@lingui/core";
 import { apiRoutes, type ApiOperations, type ApiSchemas } from "@carmel-agent/shared/api";
 import type {
+  KnowledgeEmbeddingInput,
   AgentFileEntry,
   GitChangeArea,
   OAuthLoginFlowState,
@@ -347,8 +348,11 @@ export const api = {
   deleteKnowledgeSource: by2("disconnectKnowledgeSource", "agentId", "sourceId"),
   searchKnowledge: by1Body("searchKnowledge", "agentId"),
   readKnowledge: by1Body("readKnowledge", "agentId"),
-  refreshKnowledge: (agentId: string, embed = false, allowDownloads = false, deep = false) =>
-    call("refreshKnowledge", { path: { agentId }, body: { embed, allowDownloads, deep } }),
+  refreshKnowledge: by1("refreshKnowledge", "agentId"),
+  knowledgeEmbedding: (signal?: AbortSignal) => call("getKnowledgeEmbedding", { signal }),
+  saveKnowledgeEmbedding: (body: KnowledgeEmbeddingInput) =>
+    call("saveKnowledgeEmbedding", { body }),
+  removeKnowledgeEmbedding: () => call("removeKnowledgeEmbedding"),
 
   answerQuestion: by2Body("answerUserQuestion", "id", "requestId"),
   provideRequestedSecret: by2Field("provideRequestedSecret", "id", "requestId", "value", {
@@ -402,8 +406,7 @@ export const api = {
   setHomeMemoryMode: by1Field("setHomeMemorySettings", "agentId", "mode"),
   setHomeMemoryRetrieval: by1Field("setHomeMemorySettings", "agentId", "retrieval"),
   searchHomeMemory: by1Body("searchHomeMemory", "agentId"),
-  refreshHomeMemory: (agentId: string, embed = false, allowDownloads = false, deep = false) =>
-    call("refreshHomeMemoryIndex", { path: { agentId }, body: { embed, allowDownloads, deep } }),
+  refreshHomeMemory: by1("refreshHomeMemoryIndex", "agentId"),
   tidyHomeMemory: (agentId: string, dream = false) =>
     call("tidyHomeMemory", { path: { agentId }, body: { dream } }),
   undoHomeMemoryUpkeep: by1("undoHomeMemoryUpkeep", "agentId"),

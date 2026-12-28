@@ -32,8 +32,8 @@ msgid "Close"
 msgstr "關閉"
 
 #: src/view/RuntimeField.tsx:62
-msgid "Commands, the browser, and Knowledge will not be available."
-msgstr "命令、瀏覽器和知識庫將無法使用。"
+msgid "Commands and the browser will not be available."
+msgstr "命令和瀏覽器將無法使用。"
 
 #: src/view/EnvironmentStatusPage.tsx:60
 msgid "Connect"

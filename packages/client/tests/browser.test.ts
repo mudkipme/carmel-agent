@@ -2285,10 +2285,9 @@ test("Knowledge settings persist and Knowledge has no memory editor", { timeout:
   assert.doesNotMatch(snapshot(), /link "Knowledge"/);
   click("link", "Knowledge settings");
   browser("wait", "--url", `**${agentPath("settings/knowledge")}`);
-  browser("wait", "#knowledge-model");
+  browser("wait", "#knowledge-enabled");
   assert.equal(evaluate<string>('document.querySelector("h1").textContent'), "Agent settings");
   assert.equal(evaluate<number>('document.querySelectorAll("footer button").length'), 0);
-  assert.equal(evaluate<boolean>('document.querySelector("#knowledge-model").readOnly'), true);
   clickSelector("#knowledge-enabled");
   click("option", "On");
   click("button", "Save settings");

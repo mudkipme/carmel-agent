@@ -61,11 +61,18 @@ const { appendPiMessage, messageDraft, replacePiSessionMessages, withPiSession }
   await import("../src/services/pi-session-storage.ts");
 const { answerSecretRequest, createUserRequest, markUserReplySubmitted, pendingUserReply } =
   await import("../src/services/user-requests.ts");
-const { agentEnvironmentId, createAgent, createSession, setAgentWorkingDir } =
+const { agentEnvironmentId, createAgent, createSession, setAgentWorkingDir, startEmbeddingServer } =
   await import("../src/test-support.ts");
+const { saveKnowledgeEmbedding } = await import("../src/knowledge/embeddings.ts");
 
 stopIssueQueue();
 initialize();
+const embeddings = await startEmbeddingServer();
+await saveKnowledgeEmbedding({
+  provider: "openai-compatible",
+  baseUrl: embeddings.baseUrl,
+  model: "test-embed",
+});
 const timestamp = Date.now();
 const fixture = createSession();
 const userMsg = (content: string, ts = timestamp) => ({
@@ -772,9 +779,11 @@ const stop = () => {
     for (const client of ws.clients) client.terminate();
     ws.close();
   }
+  embeddings.close();
   server.close(
     () => void rm(stateDir, { recursive: true, force: true }).finally(() => process.exit(0)),
   );
+  if ("closeAllConnections" in server) server.closeAllConnections();
 };
 process.once("SIGTERM", stop);
 process.once("SIGINT", stop);

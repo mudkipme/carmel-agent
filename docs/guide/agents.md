@@ -48,7 +48,7 @@ Permissions decide which tools exist during a run. A tool the agent doesn't have
 - **Write files** — create and replace files. Create, upload, move, copy, and delete in the file manager.
 - **Edit files** — patch-style edits. Edit and rename in the file manager.
 - **Run commands** — bash in the environment's sandbox, the web terminal, the shared browser, and stdio MCP servers. Requires the runner image and a reachable container socket.
-- **Web access** — `fetch_url`, `exa_search` (when the server has an Exa key), remote MCP servers, the built-in browser skill (together with Run commands), and model downloads for Knowledge and memory.
+- **Web access** — `fetch_url`, `exa_search` (when the server has an Exa key), remote MCP servers, and the built-in browser skill (together with Run commands).
 
 New agents start with the three file permissions enabled. Run commands and Web access are off until you turn them on.
 

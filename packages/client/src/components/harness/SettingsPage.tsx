@@ -5,6 +5,7 @@ import {
   KeyRoundIcon,
   KeySquareIcon,
   MonitorIcon,
+  TextSearchIcon,
   UserIcon,
   UsersIcon,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { SelectField } from "@/components/harness/form-primitives";
 import { AccountSettings } from "@/components/harness/settings/AccountSettings";
 import { ApiKeySettings } from "@/components/harness/settings/ApiKeySettings";
+import { EmbeddingSettings } from "@/components/harness/settings/EmbeddingSettings";
 import { LanguagePicker } from "@/components/harness/settings/LanguagePicker";
 import { ModelSettings } from "@/components/harness/settings/ModelSettings";
 import { ProviderSettings } from "@/components/harness/settings/ProviderSettings";
@@ -69,6 +71,7 @@ const sharedServerSections = ["api-keys", "users", "account"];
 const allSections = [
   ["models", /*i18n*/ "Models", DatabaseIcon, false, ModelSettings],
   ["providers", /*i18n*/ "Providers", KeyRoundIcon, true, ProviderSettings],
+  ["embeddings", /*i18n*/ "Embeddings", TextSearchIcon, true, EmbeddingSettings],
   ["api-keys", /*i18n*/ "API Keys", KeySquareIcon, false, ApiKeySettings],
   ["appearance", /*i18n*/ "Appearance", MonitorIcon, false, AppearanceSettings],
   ["users", /*i18n*/ "Users", UsersIcon, true, UserSettings],

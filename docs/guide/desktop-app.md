@@ -35,7 +35,7 @@ Only the app can use this server: it opens no network port, not even on `127.0.0
 
 ### Container runtime
 
-Commands, Git, the terminal, the browser, stdio MCP servers, and Knowledge run in containers, away from your own files. They need a container runtime. Without one, everything else works, including chat and the agent's file tools.
+Commands, Git, the terminal, the browser, and stdio MCP servers run in containers, away from your own files. They need a container runtime. Without one, everything else works, including chat and the agent's file tools.
 
 The app suggests a runtime, offers to install the default one if it is missing, and downloads the runner image in the background while you use the server. The image takes several gigabytes. Choose **None** to skip this; you can pick a runtime later under **Settings → Server**.
 

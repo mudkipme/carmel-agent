@@ -59,7 +59,7 @@ export function RuntimeField({
       </Select>
       {!value && (
         <FieldDescription>
-          <Trans>Commands, the browser, and Knowledge will not be available.</Trans>
+          <Trans>Commands and the browser will not be available.</Trans>
         </FieldDescription>
       )}
       {selected?.reason && (

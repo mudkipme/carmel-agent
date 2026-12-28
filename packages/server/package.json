@@ -13,8 +13,6 @@
     "fixtures:provider": "node --import tsx scripts/fake-ollama.ts",
     "test:browser-sandbox": "node --import tsx scripts/test-browser-sandbox.ts",
     "test:sandbox-identity": "node --import tsx scripts/test-sandbox-identity.ts",
-    "test:knowledge-sandbox": "node --import tsx scripts/test-knowledge-sandbox.ts",
-    "test:knowledge-shell-sandbox": "node --import tsx scripts/test-knowledge-shell-sandbox.ts",
     "user:create": "tsx src/cli/create-user.ts",
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",

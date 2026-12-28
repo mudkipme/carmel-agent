@@ -20,7 +20,6 @@ export type SandboxExecOptions = {
   onStderr?: (chunk: string) => void;
   signal?: AbortSignal;
   timeout?: number;
-  defaults?: Record<string, string>;
   dotEnvDir?: string;
   env?: Record<string, string>;
 };
@@ -77,7 +76,7 @@ export async function execSandboxCommand(
       );
     }
 
-    const env = sandboxEnv({ ...options.defaults, ...dotEnv, ...options.env }, secrets).filter(
+    const env = sandboxEnv({ ...dotEnv, ...options.env }, secrets).filter(
       (entry) => !entry.startsWith(`${execMarker}=`),
     );
     env.push(`${execMarker}=${execId}`);

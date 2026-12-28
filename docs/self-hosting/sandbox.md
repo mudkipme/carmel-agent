@@ -1,6 +1,6 @@
 # Sandbox and runner
 
-When an agent has the **Run commands** permission, its commands run in a runner container — never in the server's host shell. The same container hosts the web terminal, the shared browser, and stdio MCP servers. Knowledge indexing uses separate, more restricted runner containers.
+When an agent has the **Run commands** permission, its commands run in a runner container — never in the server's host shell. The same container hosts the web terminal, the shared browser, and stdio MCP servers.
 
 ## How runners work
 
@@ -23,7 +23,7 @@ Carmel Agent talks to the container runtime over its Docker-compatible REST API 
 | `CARMEL_BASH_PIDS_LIMIT`   | `512`   | Process limit per runner.             |
 | `CARMEL_BASH_IDLE_MINUTES` | `15`    | Idle time before a runner is removed. |
 
-Increase memory for agents that build large projects, run browsers heavily, or use model-backed tools like `qmd` in the shell.
+Increase memory for agents that build large projects or run browsers heavily.
 
 ## The runner image
 
@@ -34,7 +34,7 @@ The runner image defines the toolchain agents get. The default image, built from
 - **Processes:** ps, top, pgrep, lsof.
 - **Archives:** tar, gzip, zip/unzip, xz, zstd.
 - **Development:** Node.js and npm, Python with pip and venv, C/C++ compilers, make, pkg-config, and Python headers for native packages.
-- **Browser and search:** Chromium, `agent-browser`, and `qmd`.
+- **Browser:** Chromium and `agent-browser`.
 
 ### Installing packages
 
@@ -86,8 +86,6 @@ CARMEL_BASH_GPU=nvidia.com/gpu=all
 
 CDI must be configured on the host. It injects device nodes and driver libraries; CUDA developer tools such as `nvcc` must be in the runner image if agents need them.
 
-Knowledge workers inherit this setting unless `CARMEL_KNOWLEDGE_GPU` is set; an empty `CARMEL_KNOWLEDGE_GPU` disables passthrough for them. Vulkan embeddings have been exercised on an RTX 3060; CUDA is supported as a configuration choice but not yet validated.
-
 ## Container socket detection
 
 `CARMEL_PODMAN_SOCKET` sets the socket path explicitly. Despite its name, it works with Docker too. When unset, Carmel Agent tries, in order:
@@ -108,4 +106,4 @@ CARMEL_SANDBOX_TEST_IMAGE=localhost/carmel-agent-runner:latest \
   pnpm --filter @carmel-agent/server test:sandbox-identity
 ```
 
-Run it as your normal user against a rootless Podman socket or a rootful Docker/Podman socket. See [Development](/development/#integration-tests) for the browser and Knowledge checks.
+Run it as your normal user against a rootless Podman socket or a rootful Docker/Podman socket. See [Development](/development/#integration-tests) for the browser checks.

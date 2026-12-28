@@ -92,20 +92,6 @@ OIDC is off until `CARMEL_OIDC_ISSUER` is set. See [Users and sign-in](/self-hos
 | `CARMEL_BASH_GPU`             | —                                             | Comma-separated CDI device IDs for runners, such as `nvidia.com/gpu=all`.                                                                                                                  |
 | `CARMEL_BASH_SELINUX_RELABEL` | `true`                                        | Relabel runner bind mounts with `:z`. Set `false` to disable.                                                                                                                              |
 
-## Knowledge
-
-| Variable                             | Default                                        | Description                                                                                                                                                             |
-| ------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CARMEL_KNOWLEDGE_EMBED_MODEL`       | embeddinggemma-300M-Q8_0 (`hf:` URI)           | Embedding model for every agent: an `hf:` URI or an absolute GGUF path. Also the default `QMD_EMBED_MODEL` in shells. Restart and rebuild embeddings after changing it. |
-| `CARMEL_KNOWLEDGE_IMAGE`             | `CARMEL_BASH_IMAGE`, then the published runner | Knowledge worker image. Must include qmd 2.9.0 and be pulled before use.                                                                                                |
-| `CARMEL_KNOWLEDGE_MEMORY_MB`         | `4096`                                         | Memory limit per Knowledge worker, in MiB.                                                                                                                              |
-| `CARMEL_KNOWLEDGE_CPUS`              | `2`                                            | CPU limit per Knowledge worker.                                                                                                                                         |
-| `CARMEL_KNOWLEDGE_UPDATE_TIMEOUT_MS` | `900000` (15 min)                              | Deadline per index refresh, in milliseconds (at most `2147483647`).                                                                                                     |
-| `CARMEL_KNOWLEDGE_EMBED_TIMEOUT_MS`  | `21600000` (6 h)                               | Deadline per embedding job, including model loading.                                                                                                                    |
-| `CARMEL_KNOWLEDGE_GPU`               | Inherits `CARMEL_BASH_GPU`                     | CDI devices for Knowledge workers. Set it empty to disable passthrough.                                                                                                 |
-
-The default embedding model is `hf:ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf`. A local model file is mounted read-only; for a containerized server, make it visible at the same absolute host path or place it under the data directory.
-
 ## Compose only
 
 These are read by `compose.yaml`, not by the server.

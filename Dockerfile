@@ -56,9 +56,8 @@ COPY --from=build /app/packages/server/package.json /app/packages/server/package
 COPY --from=build /app/packages/server/dist /app/packages/server/dist
 COPY --from=build /app/packages/server/drizzle /app/packages/server/drizzle
 COPY --from=build /app/packages/server/skills /app/packages/server/skills
-# The bundle reads these two from their source paths.
+# The bundle reads this from its source path.
 COPY --from=build /app/packages/server/src/generative-ui/frame.html /app/packages/server/src/generative-ui/frame.html
-COPY --from=build /app/packages/server/src/knowledge/worker.mjs /app/packages/server/src/knowledge/worker.mjs
 COPY --from=build /app/packages/client/dist /app/packages/client/dist
 COPY --chmod=644 LICENSE /app/LICENSE
 

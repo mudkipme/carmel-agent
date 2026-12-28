@@ -2,10 +2,10 @@
 
 Carmel Agent ships as two container images:
 
-| Image                                  | Purpose                                                                              |
-| -------------------------------------- | ------------------------------------------------------------------------------------ |
-| `ghcr.io/mudkipme/carmel-agent`        | The server: API and web client in one process.                                       |
-| `ghcr.io/mudkipme/carmel-agent-runner` | The sandbox the server starts for commands, terminals, browsers, MCP, and Knowledge. |
+| Image                                  | Purpose                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| `ghcr.io/mudkipme/carmel-agent`        | The server: API and web client in one process.                            |
+| `ghcr.io/mudkipme/carmel-agent-runner` | The sandbox the server starts for commands, terminals, browsers, and MCP. |
 
 Published images support Linux on amd64 and arm64.
 
