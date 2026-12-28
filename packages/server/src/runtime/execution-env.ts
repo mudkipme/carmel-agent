@@ -17,7 +17,6 @@ import {
   type ShellExecResult,
 } from "../effectors/pi-durable/index.ts";
 import { errorMessage } from "../errors.ts";
-import { knowledgeShellEnv } from "../knowledge/shell.ts";
 import { ensureDir } from "../paths.ts";
 import { readAgentEnvironment } from "../services/environments.ts";
 import { execSandboxCommand } from "./sandbox/bash-operations.ts";
@@ -389,7 +388,6 @@ export class AgentExecutionEnv extends DelegatedExecutionEnv {
         onStderr: (c) => emit(c, "stderr"),
         signal: context.abortSignal,
         timeout: options?.timeout,
-        defaults: knowledgeShellEnv(this.agent),
         dotEnvDir: this.hostCwd,
         env: options?.env,
         sessionId: this.sessionId,

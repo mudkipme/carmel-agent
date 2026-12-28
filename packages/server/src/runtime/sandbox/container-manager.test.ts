@@ -218,19 +218,6 @@ test(
         assert.equal(spec.HostConfig.UsernsMode, "host");
         assert.deepEqual(spec.HostConfig.CapDrop, ["ALL"]);
         assert.deepEqual(spec.HostConfig.SecurityOpt, ["no-new-privileges"]);
-        assert.ok(spec.Env.some((value) => value.startsWith("QMD_EMBED_MODEL=")));
-        assert.ok(
-          !spec.Env.some((value) => value.startsWith("QMD_LLAMA_GPU=")),
-          "agent acceleration choices apply per command, not to the shared runner",
-        );
-        assert.ok(
-          spec.HostConfig.Binds.some((bind) =>
-            bind.startsWith(`${directory}/knowledge-models:/home/agent/.cache/qmd/models:ro`),
-          ),
-        );
-        assert.ok(
-          !spec.Env.some((value) => /^(INDEX_PATH|XDG_CACHE_HOME|QMD_CONFIG_DIR)=/.test(value)),
-        );
       }
       await assert.rejects(
         reapManagedContainers(),
@@ -305,7 +292,6 @@ test(
           const execution = [...fixtureExecutions.values()].at(-1);
           assert.equal(execution?.cwd, "/tmp");
           assert.equal(execution?.command, command);
-          assert.ok(execution?.env.includes("QMD_LLAMA_GPU=auto"));
           assert.equal(
             execution?.env.filter((value) => value.startsWith("CARMEL_EXEC_ID=")).length,
             1,

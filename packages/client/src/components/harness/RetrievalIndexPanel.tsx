@@ -1,9 +1,7 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import type { KnowledgeSettings } from "@carmel-agent/shared";
-import { MoreHorizontalIcon, RefreshCwIcon } from "lucide-react";
+import { RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { MenuBtn } from "@/components/chat/ui-kit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { statusLabel } from "@/lib/labels";
-import { FormField, SelectField } from "./form-primitives";
+import { FormField } from "./form-primitives";
 
 export type SearchMode = "fast" | "semantic" | "deep";
 export type IndexStatusInfo = {
@@ -26,31 +24,8 @@ export type IndexStatusInfo = {
   documents: number;
   error?: string | null;
   needsEmbedding?: number;
-  backend?: string | null;
-  devices?: readonly string[];
   lastUpdatedAt?: number | null;
 };
-export type IndexMaintenanceHandlers = {
-  onRefresh: () => void;
-  onBuildEmbeddings: () => void;
-  onPrepareDeepSearch: () => void;
-};
-
-const ACCEL_OPTIONS = (["auto", "cpu", "vulkan", "cuda"] as const).map((value) => ({
-  value,
-  label: value,
-}));
-const maintenanceItems = (h: IndexMaintenanceHandlers) => [
-  {
-    key: "refresh",
-    label: <Trans>Refresh index</Trans>,
-    icon: RefreshCwIcon,
-    onSelect: h.onRefresh,
-  },
-  { key: "embeddings", label: <Trans>Build embeddings</Trans>, onSelect: h.onBuildEmbeddings },
-  { key: "deep", label: <Trans>Prepare deep search</Trans>, onSelect: h.onPrepareDeepSearch },
-];
-
 export function SearchModeSelect({
   value,
   onValueChange,
@@ -85,7 +60,7 @@ export function SearchModeSelect({
             <Trans>Semantic</Trans>
           </SelectItem>
           <SelectItem value="deep">
-            <Trans>Deep</Trans>
+            <Trans>Hybrid</Trans>
           </SelectItem>
         </SelectGroup>
       </SelectContent>
@@ -119,12 +94,6 @@ export function IndexStatusBar({ status }: { status: IndexStatusInfo }) {
             <Trans>{status.needsEmbedding} awaiting embeddings</Trans>
           </span>
         ) : null}
-        {status.backend && (
-          <span>
-            {status.backend}
-            {status.devices?.length ? ` · ${status.devices.join(", ")}` : ""}
-          </span>
-        )}
         {status.lastUpdatedAt && (
           <span>
             <Trans>Updated {new Date(status.lastUpdatedAt).toLocaleString(i18n.locale)}</Trans>
@@ -143,41 +112,36 @@ export function IndexStatusBar({ status }: { status: IndexStatusInfo }) {
   );
 }
 
-export function IndexActionsMenu({
+export function RefreshIndexButton({
   disabled,
-  ...handlers
-}: IndexMaintenanceHandlers & { disabled?: boolean }) {
-  const { i18n } = useLingui();
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <MenuBtn
-      icon={MoreHorizontalIcon}
-      size="icon"
-      label={i18n._("Index actions")}
-      disabled={disabled}
-      items={maintenanceItems(handlers)}
-    />
+    <Button variant="outline" disabled={disabled} onClick={onClick}>
+      <RefreshCwIcon data-icon="inline-start" />
+      <Trans>Refresh index</Trans>
+    </Button>
   );
 }
 
 export function RetrievalIndexPanel({
   enabled,
-  acceleration,
   status,
   embeddingModel,
   busy,
   onToggleEnabled,
-  onChangeAcceleration,
-  ...handlers
-}: IndexMaintenanceHandlers & {
+  onRefresh,
+}: {
   enabled: boolean;
-  acceleration: KnowledgeSettings["acceleration"];
   status: IndexStatusInfo;
   embeddingModel: string;
   busy: boolean;
   onToggleEnabled: (enabled: boolean) => void;
-  onChangeAcceleration: (acceleration: KnowledgeSettings["acceleration"]) => void;
+  onRefresh: () => void;
 }) {
-  const working = busy || status.state === "updating" || status.state === "embedding";
   return (
     <details>
       <summary className="cursor-pointer text-sm">
@@ -187,7 +151,7 @@ export function RetrievalIndexPanel({
         <FieldGroup>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="memory-indexing">
-              <Trans>Memory indexing</Trans>
+              <Trans>Semantic search</Trans>
             </FieldLabel>
             <Switch
               id="memory-indexing"
@@ -196,39 +160,18 @@ export function RetrievalIndexPanel({
               onCheckedChange={onToggleEnabled}
             />
           </Field>
-          {enabled && (
-            <SelectField
-              label={<Trans>Acceleration</Trans>}
-              value={acceleration}
-              onValueChange={(v) => onChangeAcceleration(v as KnowledgeSettings["acceleration"])}
-              options={ACCEL_OPTIONS}
-              disabled={busy}
-            />
-          )}
         </FieldGroup>
+        <p className="break-all text-xs text-muted-foreground">
+          <Trans>Sends your notes to the embedding model {embeddingModel}.</Trans>
+        </p>
         {enabled && (
           <>
-            <p className="text-sm text-muted-foreground" role="status">
-              {statusLabel(status.state)} · <Trans>{status.documents} documents</Trans>
-            </p>
-            <p className="break-all text-xs text-muted-foreground">{embeddingModel}</p>
-            {status.error && (
-              <Alert>
-                <AlertDescription>{status.error}</AlertDescription>
-              </Alert>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {maintenanceItems(handlers).map((item) => (
-                <Button
-                  key={item.key}
-                  size="sm"
-                  variant="outline"
-                  disabled={working}
-                  onClick={item.onSelect}
-                >
-                  {item.label}
-                </Button>
-              ))}
+            <IndexStatusBar status={status} />
+            <div>
+              <RefreshIndexButton
+                disabled={busy || status.state === "updating" || status.state === "embedding"}
+                onClick={onRefresh}
+              />
             </div>
           </>
         )}

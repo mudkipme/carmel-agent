@@ -604,15 +604,13 @@ test("ordinary and Codemode runs send current knowledge context and load the gui
         db.insert(knowledgeConfigs)
           .values({
             agentId: session.agentId,
-            settings: { enabled: true, acceleration: "cpu" },
+            settings: { enabled: true },
             status: {
               state: "idle",
               lastUpdatedAt: null,
               documents: 0,
               needsEmbedding: 0,
               error: null,
-              backend: null,
-              devices: [],
             },
           })
           .run();

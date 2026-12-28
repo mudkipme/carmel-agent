@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -211,4 +213,56 @@ export function setAgentWorkingDir(agentId: string, workingDir: string) {
       .where(eq(environments.id, environmentId))
       .run();
   db.update(agents).set({ workingDir }).where(eq(agents.id, agentId)).run();
+}
+
+const concepts = [
+  ["budget", "money", "finances", "vacation"],
+  ["meal", "eat", "lentil", "mushroom", "dishes"],
+  ["rain", "rainy", "waterproof", "hike", "boots"],
+];
+
+/** An OpenAI-compatible embedding endpoint that knows which words belong together. */
+export async function startEmbeddingServer() {
+  const requests: Array<{ url: string; authorization?: string; model: string; input: string[] }> =
+    [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { model, input } = JSON.parse(body) as { model: string; input: string[] };
+    requests.push({ url: req.url!, authorization: req.headers.authorization, model, input });
+    const failure = await control.respond?.(input);
+    res.writeHead(failure ?? 200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify(
+        failure
+          ? { error: "input rejected" }
+          : {
+              data: input.map((text, index) => {
+                const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+                return {
+                  index,
+                  embedding: [
+                    0.1,
+                    ...concepts.map((c) => words.filter((word) => c.includes(word)).length),
+                  ],
+                };
+              }),
+            },
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const control = {
+    baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    requests,
+    /** Returns a status to fail with, or nothing to answer normally. */
+    respond: undefined as
+      | ((input: string[]) => number | undefined | Promise<number | undefined>)
+      | undefined,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+  return control;
 }

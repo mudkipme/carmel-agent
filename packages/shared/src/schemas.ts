@@ -384,7 +384,13 @@ export const fileBatchRequestSchema = strict({
 // Knowledge & Home memory schemas
 export const knowledgeSettingsSchema = z.object({
   enabled: bool.default(false),
-  acceleration: z.enum(["auto", "cpu", "vulkan", "cuda"]).default("auto"),
+});
+export const knowledgeEmbeddingProviderSchema = z.enum(["openai-compatible", "ollama"]);
+export const knowledgeEmbeddingInputSchema = strict({
+  provider: knowledgeEmbeddingProviderSchema,
+  baseUrl: str.trim().max(2000).default(""),
+  model: str.trim().min(1).max(200),
+  apiKey: str.trim().max(2000).optional(),
 });
 export const knowledgeIgnorePatternsSchema = z
   .array(str.trim().min(1).max(200))
@@ -405,11 +411,6 @@ export const knowledgeSearchSchema = z.object({
   mode: searchModeSchema.default("fast"),
   sourceId: str.max(100).optional(),
   limit: int.min(1).max(20).default(8),
-});
-export const indexRefreshSchema = strict({
-  embed: bool.default(false),
-  allowDownloads: bool.default(false),
-  deep: bool.default(false),
 });
 export const knowledgeReadSchema = z.object({
   sourceId: str.min(1).max(100),
@@ -561,10 +562,11 @@ export type SessionDraft = z.infer<typeof sessionDraftRequestSchema>;
 export type SessionPatch = z.infer<typeof sessionPatchRequestSchema>;
 export type OpenWebuiImportRequest = z.infer<typeof openWebuiImportRequestSchema>;
 export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;
+export type KnowledgeEmbeddingProvider = z.infer<typeof knowledgeEmbeddingProviderSchema>;
+export type KnowledgeEmbeddingInput = z.infer<typeof knowledgeEmbeddingInputSchema>;
 export type KnowledgeSourceInput = z.input<typeof knowledgeSourceInputSchema>;
 export type KnowledgeSourcePreviewRequest = z.input<typeof knowledgeSourcePreviewRequestSchema>;
 export type KnowledgeSearchInput = z.input<typeof knowledgeSearchSchema>;
-export type IndexRefreshCommand = z.infer<typeof indexRefreshSchema>;
 export type KnowledgeReadInput = z.input<typeof knowledgeReadSchema>;
 export type HomeMemoryInput = z.input<typeof homeMemoryInputSchema>;
 export type HomeMemoryPatch = z.input<typeof homeMemoryPatchSchema>;

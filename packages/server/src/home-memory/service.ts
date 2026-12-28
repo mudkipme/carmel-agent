@@ -22,7 +22,7 @@ import {
 } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { HttpError } from "../errors.ts";
-import { knowledgeEmbeddingModel } from "../knowledge/index-runner.ts";
+import { embeddingModel } from "../knowledge/embeddings.ts";
 import { revealSecret } from "../security.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
 import {
@@ -51,7 +51,7 @@ import {
   homeMemoryNotebookFits,
   homeMemoryNotebookSize,
 } from "./notebook.ts";
-import { emptyMemoryIndexStatus, purgeHomeMemoryIndex } from "./search.ts";
+import { emptyMemoryIndexStatus, pruneHomeMemoryIndex } from "./search.ts";
 import { hasHomeMemoryUpkeepUndo } from "./upkeep.ts";
 
 export { hasCjk, homeMemoryQueryTerms, memoryQueryEffectiveLength, sameMemoryWord };
@@ -73,15 +73,6 @@ export const mergeAliases = (...lists: (readonly string[])[]) =>
 export const deleteMemoriesById = (ids: string[]) => {
   if (ids.length) deleteRows(homeMemories, inArray(homeMemories.id, ids));
 };
-export async function purgeHomeMemoryIndexIfActive(
-  userId: string,
-  agentId: string,
-  settings = readHomeMemorySettings(userId, agentId),
-) {
-  if (settings.retrieval.enabled || settings.indexStatus)
-    await purgeHomeMemoryIndex(userId, agentId);
-}
-
 const notExpired = () =>
   sql`(${homeMemories.expiresAt} IS NULL OR ${homeMemories.expiresAt} > ${now()})`;
 const sharedSlotFilter = sql`${homeMemories.slot} LIKE 'about-user:%'`;
@@ -175,7 +166,11 @@ function matchesForgottenMemory(rule: HomeMemoryForgettingRule, fact: HomeMemory
 
 export function readHomeMemorySettings(userId: string, agentId: string) {
   if (!readVisibleAgent(userId, agentId)) throw new HttpError("Agent not found.", 404);
-  insertRow(homeMemorySettings, { userId, agentId, mode: "automatic" }, true);
+  insertRow(
+    homeMemorySettings,
+    { userId, agentId, mode: "automatic", retrieval: { enabled: false } },
+    true,
+  );
   return findOne(homeMemorySettings, settingsOwner(userId, agentId))!;
 }
 
@@ -458,7 +453,7 @@ export function readHomeMemoryOverview(
     indexStatus: settings.retrieval.enabled
       ? (settings.indexStatus ?? emptyMemoryIndexStatus)
       : { ...emptyMemoryIndexStatus, state: "disabled" },
-    embeddingModel: knowledgeEmbeddingModel(),
+    embeddingModel: embeddingModel(),
     memories: matches.slice(offset, offset + 50).map(serializeHomeMemory),
     sharedMemories: sharedAboutUserMemories(userId, agentId),
     total: matches.length,
@@ -652,14 +647,13 @@ function appendForgettingRules(
 async function commitForgetNotes(opts: {
   userId: string;
   agentId: string;
-  settings: ReturnType<typeof readHomeMemorySettings>;
   notes: readonly MemoryRow[];
   deleteAll?: boolean;
   extraRule?: HomeMemoryForgettingRule;
   preventLearning: boolean;
   purgeIndex: boolean;
 }) {
-  const { userId, agentId, settings, notes, extraRule } = opts;
+  const { userId, agentId, notes, extraRule } = opts;
   db.transaction(() => {
     if (opts.preventLearning) {
       const byAgent = new Map<string, HomeMemoryForgettingRule[]>([
@@ -685,7 +679,7 @@ async function commitForgetNotes(opts: {
       );
     invalidateHomeCapture(userId, agentId);
   });
-  if (opts.purgeIndex) await purgeHomeMemoryIndexIfActive(userId, agentId, settings);
+  if (opts.purgeIndex) await pruneHomeMemoryIndex(userId, agentId);
 }
 
 export async function forgetHomeMemory(
@@ -695,7 +689,7 @@ export async function forgetHomeMemory(
   expectedRevision?: number,
   preventLearning = true,
 ) {
-  const settings = readHomeMemorySettings(userId, agentId);
+  readHomeMemorySettings(userId, agentId);
   let targetNote: MemoryRow | undefined;
   if (memoryId) {
     targetNote = findOne(
@@ -721,7 +715,6 @@ export async function forgetHomeMemory(
   await commitForgetNotes({
     userId,
     agentId,
-    settings,
     notes,
     deleteAll: !memoryId,
     preventLearning,
@@ -735,8 +728,8 @@ export async function forgetHomeMemoryByQuery(
   query: string,
   preventLearning = true,
 ) {
-  const settings = readHomeMemorySettings(userId, agentId),
-    trimmed = query.trim();
+  readHomeMemorySettings(userId, agentId);
+  const trimmed = query.trim();
   if (!trimmed) throw new HttpError("Provide a phrase or keywords to forget.", 400);
   const active = activeHomeMemories(userId, agentId);
   const phraseMatches = active.filter((n) => passageMatches(noteSearchText(n), trimmed));
@@ -756,7 +749,6 @@ export async function forgetHomeMemoryByQuery(
   await commitForgetNotes({
     userId,
     agentId,
-    settings,
     notes: allMatched,
     extraRule: queryRule.terms.length ? queryRule : undefined,
     preventLearning,

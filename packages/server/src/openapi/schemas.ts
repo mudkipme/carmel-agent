@@ -206,7 +206,7 @@ export const HomeMemorySchema = strict("HomeMemory", {
 export const KnowledgeSettingsSchema = id("KnowledgeSettings", S.knowledgeSettingsSchema);
 export const KnowledgeStatusSchema = obj("KnowledgeStatus", {
   state: ew("disabled idle updating embedding ready error"),
-  ...p("lastUpdatedAt:i! documents:i needsEmbedding:i error:s! backend:s! devices:s[]"),
+  ...p("lastUpdatedAt:i! documents:i needsEmbedding:i error:s!"),
 });
 export const HomeMemoryTidyReportSchema = obj(
   "HomeMemoryTidyReport",
@@ -237,7 +237,7 @@ export const HomeMemoryOverviewSchema = obj("HomeMemoryOverview", {
   mode: S.homeMemoryModeSchema,
   retrieval: KnowledgeSettingsSchema,
   indexStatus: KnowledgeStatusSchema,
-  embeddingModel: str,
+  embeddingModel: str.nullable(),
   memories: arr(HomeMemorySchema),
   sharedMemories: optArr(HomeMemorySchema),
   ...p(
@@ -358,18 +358,30 @@ export const KnowledgeSourcePreviewSchema = obj("KnowledgeSourcePreview", {
   samples: arr(KnowledgeSourcePreviewSampleSchema),
 });
 export const KnowledgeOverviewSchema = obj("KnowledgeOverview", {
-  embeddingModel: str,
+  embeddingModel: str.nullable(),
   settings: KnowledgeSettingsSchema,
   sources: arr(KnowledgeSourceSchema),
   status: KnowledgeStatusSchema,
 });
+export const KnowledgeEmbeddingSchema = obj("KnowledgeEmbedding", {
+  endpoint: rec({
+    provider: S.knowledgeEmbeddingProviderSchema,
+    ...p("baseUrl model hasApiKey:b"),
+  }).nullable(),
+});
+export const KnowledgeEmbeddingRequestSchema = id(
+  "KnowledgeEmbeddingRequest",
+  S.knowledgeEmbeddingInputSchema,
+);
 export const KnowledgeReadRequestSchema = id("KnowledgeReadRequest", S.knowledgeReadSchema);
 export const KnowledgeSearchRequestSchema = id("KnowledgeSearchRequest", S.knowledgeSearchSchema);
 export const KnowledgeSearchResultSchema = obj("KnowledgeSearchResult", {
   hits: arr(KnowledgeHitSchema),
   mode: S.searchModeSchema,
   ...p("warning:s? warnings:s[]?"),
-  reasons: optArr(ew("semantic_fallback source_stale index_uninitialized ignored_or_excluded")),
+  reasons: optArr(
+    ew("semantic_fallback source_stale index_uninitialized embeddings_pending ignored_or_excluded"),
+  ),
 });
 export const KnowledgeSourceRequestSchema = id(
   "KnowledgeSourceRequest",

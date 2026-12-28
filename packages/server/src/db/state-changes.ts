@@ -39,6 +39,7 @@ const tables: Record<string, ObservedTable> = {
   issue_notes: { topics: ["issues"], owner: ownerOf("issues", "issue_id") },
   knowledge_configs: { topics: ["knowledge"] },
   knowledge_sources: { topics: ["knowledge"] },
+  knowledge_embedding_config: { topics: ["knowledge", "homes"] },
   im_integrations: { topics: ["integrations"], owner: ownColumn },
   im_setup_attempts: { topics: ["integrations"], owner: ownColumn },
   im_bindings: { topics: ["integrations"], owner: ownerOf("im_integrations", "integration_id") },

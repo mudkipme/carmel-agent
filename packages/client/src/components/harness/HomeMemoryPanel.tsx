@@ -55,7 +55,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
-  const [searchMode, setSearchMode] = useState<SearchMode>("fast");
+  const [selectedMode, setSearchMode] = useState<SearchMode>("fast");
   const [draft, setDraft] = useState<MemoryDraft | null>(null);
   const [history, setHistory] = useState<{ note: HomeMemory; rows: HomeMemoryRevision[] }>();
   const { busy, run } = useAsyncAction();
@@ -73,6 +73,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
     topics: ["homes"],
     load: (signal) => api.homeMemory(agentId, query, offset, signal),
   });
+  const searchMode = overview.data?.embeddingModel === null ? "fast" : selectedMode;
   const search = useRemoteResource({
     key: `home-memory-search:${userId}:${agentId}:${query}:${searchMode}`,
     enabled: open && Boolean(query.trim()) && searchMode !== "fast",
@@ -290,12 +291,6 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
       setOffset(0);
     };
 
-  const setRetrieval = (p: Partial<NonNullable<typeof data>["retrieval"]>) =>
-    data && void act(() => api.setHomeMemoryRetrieval(agentId, { ...data.retrieval, ...p }));
-  const refreshMemory =
-    (...args: [boolean?, boolean?, boolean?]) =>
-    () =>
-      void act(() => api.refreshHomeMemory(agentId, ...args));
   const coreIds = new Set(data?.coreIds);
   const searchLabel = i18n._("Search memory");
 
@@ -388,11 +383,13 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
           value={query}
           onChange={(e) => resetFilter(setQuery)(e.target.value)}
         />
-        <SearchModeSelect
-          value={searchMode}
-          triggerClassName="w-32"
-          onValueChange={resetFilter(setSearchMode)}
-        />
+        {data.embeddingModel && (
+          <SearchModeSelect
+            value={searchMode}
+            triggerClassName="w-32"
+            onValueChange={resetFilter(setSearchMode)}
+          />
+        )}
         <ActionBtn
           size="default"
           variant="outline"
@@ -432,18 +429,18 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
         trimmedQuery &&
         searchMode !== "fast" &&
         alertBox(search.data.warning)}
-      <RetrievalIndexPanel
-        enabled={data.retrieval.enabled}
-        acceleration={data.retrieval.acceleration}
-        status={data.indexStatus}
-        embeddingModel={data.embeddingModel}
-        busy={busy}
-        onToggleEnabled={(enabled) => setRetrieval({ enabled })}
-        onChangeAcceleration={(acceleration) => setRetrieval({ acceleration })}
-        onRefresh={refreshMemory()}
-        onBuildEmbeddings={refreshMemory(true, true)}
-        onPrepareDeepSearch={refreshMemory(true, true, true)}
-      />
+      {data.embeddingModel && (
+        <RetrievalIndexPanel
+          enabled={data.retrieval.enabled}
+          status={data.indexStatus}
+          embeddingModel={data.embeddingModel}
+          busy={busy}
+          onToggleEnabled={(enabled) =>
+            void act(() => api.setHomeMemoryRetrieval(agentId, { enabled }))
+          }
+          onRefresh={() => void act(() => api.refreshHomeMemory(agentId))}
+        />
+      )}
       {search.loading && <ResourceLoading label={i18n._("Searching…")} />}
       {!memories.length && !search.loading && <EmptyState title={<Trans>No memories</Trans>} />}
       {(

@@ -27,6 +27,7 @@ import {
   sha256,
 } from "./llm.ts";
 import { renderHomeMemoryTopicIndex } from "./notebook.ts";
+import { pruneHomeMemoryIndex } from "./search.ts";
 import {
   activeHomeMemories,
   alwaysCoreMemory,
@@ -40,7 +41,6 @@ import {
   memoryIdentity,
   mergeAliases,
   patchHomeMemorySettings,
-  purgeHomeMemoryIndexIfActive,
   readHomeMemoryOverview,
   readHomeMemorySettings,
   rejectHomeMemorySecrets,
@@ -581,7 +581,6 @@ async function tidyHomeMemoriesUnlocked(
   at: number,
   resolveModel = resolveModelContext,
 ): Promise<{ result: HomeMemoryTidyReport; changed: boolean }> {
-  const settings = readHomeMemorySettings(userId, agentId);
   const expiredIds = columnValues(
     homeMemories,
     homeMemories.id,
@@ -613,8 +612,7 @@ async function tidyHomeMemoriesUnlocked(
     contradictionsChecked ||= res.checked;
     superseded += res.superseded;
   }
-  if (expiredIds.length || duplicates || superseded)
-    await purgeHomeMemoryIndexIfActive(userId, agentId, settings);
+  if (expiredIds.length || duplicates || superseded) await pruneHomeMemoryIndex(userId, agentId);
   const result: HomeMemoryTidyReport = {
     at,
     expired: expiredIds.length,
@@ -947,8 +945,7 @@ export const undoHomeMemoryUpkeep = (
   at = now(),
 ): Promise<HomeMemoryOverview> =>
   withUpkeepLock(userId, agentId, async () => {
-    const settings = readHomeMemorySettings(userId, agentId),
-      snapshot = popUndo(userId, agentId);
+    const snapshot = popUndo(userId, agentId);
     if (!snapshot) throw new HttpError("No recent tidy snapshot to undo.", 404);
     const eventIds = [
       ...new Set(snapshot.rows.map((r) => r.sourceEventId).filter((v): v is string => !!v)),
@@ -986,7 +983,7 @@ export const undoHomeMemoryUpkeep = (
         }
       }
     });
-    await purgeHomeMemoryIndexIfActive(userId, agentId, settings);
+    await pruneHomeMemoryIndex(userId, agentId);
     return readHomeMemoryOverview(userId, agentId);
   }) as Promise<HomeMemoryOverview>;
 

@@ -43,7 +43,7 @@ The container socket is only needed for the bash sandbox. Without it, Carmel Age
 
 ## Desktop App
 
-The desktop app for Linux, macOS, and Windows runs a local server and connects to remote ones. For bash, the browser, and Knowledge, it sets up Podman, Apple Container, or WSL Containers. Download an installer from [Releases](https://github.com/mudkipme/carmel-agent/releases) and see [Desktop app](docs/guide/desktop-app.md).
+The desktop app for Linux, macOS, and Windows runs a local server and connects to remote ones. For bash and the browser, it sets up Podman, Apple Container, or WSL Containers. Download an installer from [Releases](https://github.com/mudkipme/carmel-agent/releases) and see [Desktop app](docs/guide/desktop-app.md).
 
 ## Quick Start
 

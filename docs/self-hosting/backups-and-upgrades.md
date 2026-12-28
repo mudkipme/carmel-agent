@@ -15,14 +15,12 @@ Even with encryption, `data/` contains conversations, workspace files, browser p
 
 ### What's in `data/`
 
-| Path                              | Contents                                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `carmel-agent.sqlite`             | Accounts, agents, providers, tasks, schedules, and other metadata.                                                                               |
-| `pi-sessions.sqlite.durable/`     | One SQLite file per conversation. See [Session storage](/development/session-storage).                                                           |
-| `environments/`                   | Environment workspaces (each agent's default folder) and persistent homes. Environments created before shared environments live under `agents/`. |
-| `home-memory/`                    | Derived Home memory indexes. Rebuildable.                                                                                                        |
-| `knowledge/`, `knowledge-models/` | Knowledge indexes and downloaded models. Rebuildable.                                                                                            |
-| Sandbox `/tmp` directories        | Temporary scratch. Safe to exclude.                                                                                                              |
+| Path                          | Contents                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `carmel-agent.sqlite`         | Accounts, agents, providers, tasks, schedules, Knowledge indexes, and other metadata.                                                            |
+| `pi-sessions.sqlite.durable/` | One SQLite file per conversation. See [Session storage](/development/session-storage).                                                           |
+| `environments/`               | Environment workspaces (each agent's default folder) and persistent homes. Environments created before shared environments live under `agents/`. |
+| Sandbox `/tmp` directories    | Temporary scratch. Safe to exclude.                                                                                                              |
 
 ## Upgrading
 
@@ -35,6 +33,10 @@ podman compose up -d --force-recreate
 ```
 
 On restart, the server applies database migrations, removes old runners, and starts new ones from the updated runner image as needed. Workspaces and homes are kept.
+
+::: tip Upgrading from a version that ran Knowledge in containers
+Knowledge is indexed again automatically. Semantic search stays off until an administrator sets up an [embedding endpoint](/guide/knowledge#semantic-search), and everyone who used semantic search in Home memory turns it on again, because notes are now sent to that endpoint. The `CARMEL_KNOWLEDGE_*` variables no longer have any effect. You can delete `knowledge/` and `knowledge-models/` from the data directory.
+:::
 
 Always upgrade the server and runner images together, and keep the same `CARMEL_SECRET_KEY`.
 

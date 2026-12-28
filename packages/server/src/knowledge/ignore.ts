@@ -40,57 +40,75 @@ export function matchedIgnorePattern(
 export const isDefaultExcludedSegment = (segment: string) =>
   !segment || segment.startsWith(".") || DEFAULT_EXCLUDED_SEGMENTS.has(segment);
 
-export async function previewKnowledgeDirectory(
+type WalkEntry = { path: string } & (
+  | { included: true; stamp: string }
+  | { included: false; reason: string; rule?: string }
+);
+
+/** Visits every file and folder a source decides on, without following symlinks. */
+export async function* walkKnowledgeDirectory(
   root: string,
   ignorePatterns: readonly string[],
-): Promise<KnowledgeSourcePreview> {
-  const normalized = normalizeIgnorePatterns(ignorePatterns);
-  const deadline = Date.now() + 250;
-  let scanned = 0,
-    included = 0,
-    excluded = 0,
-    truncated = false;
-  const samples: KnowledgeSourcePreview["samples"] = [];
-  const sample = (entry: KnowledgeSourcePreview["samples"][number]) => {
-    if (samples.length < 50) samples.push(entry);
-  };
-  const skip = (path: string, reason: string, rule?: string) => {
-    excluded++;
-    sample({ path, included: false, reason, ...(rule ? { rule } : {}) });
-  };
-  const hitLimit = () => (scanned >= 2_000 || Date.now() >= deadline ? (truncated = true) : false);
+): AsyncGenerator<WalkEntry> {
   const stack = [""];
-  while (stack.length && !hitLimit()) {
+  while (stack.length) {
     const relDir = stack.pop()!;
     const absDir = relDir ? join(root, relDir) : root;
     const entries = await readdir(absDir, { withFileTypes: true }).catch(() => null);
     if (!entries) continue;
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (hitLimit()) break;
-      scanned++;
-      const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const path = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const skip = (reason: string, rule?: string) =>
+        ({ path, included: false, reason, rule }) as const;
       if (isDefaultExcludedSegment(entry.name)) {
-        skip(relPath, "Excluded by default rule.");
+        yield skip("Excluded by default rule.");
         continue;
       }
-      const rule = matchedIgnorePattern(relPath, normalized);
+      const rule = matchedIgnorePattern(path, ignorePatterns);
       if (rule) {
-        skip(relPath, "Matched ignore pattern.", rule);
+        yield skip("Matched ignore pattern.", rule);
         continue;
       }
       const info = await lstat(join(absDir, entry.name)).catch(() => null);
       if (!info) continue;
-      if (info.isSymbolicLink()) skip(relPath, "Symlinks are not indexed.");
-      else if (info.isDirectory()) stack.push(relPath);
+      if (info.isSymbolicLink()) yield skip("Symlinks are not indexed.");
+      else if (info.isDirectory()) stack.push(path);
       else if (!info.isFile()) continue;
-      else if (!entry.name.endsWith(".md")) skip(relPath, "Only .md files are indexed.");
-      else if (info.size > MAX_KNOWLEDGE_DOC_BYTES) skip(relPath, "Exceeds the 2 MiB size limit.");
-      else {
-        included++;
-        sample({ path: relPath, included: true, reason: "Included Markdown document." });
-      }
+      else if (!entry.name.endsWith(".md")) yield skip("Only .md files are indexed.");
+      else if (info.size > MAX_KNOWLEDGE_DOC_BYTES) yield skip("Exceeds the 2 MiB size limit.");
+      else yield { path, included: true, stamp: `${info.size}:${info.mtimeMs}:${info.ctimeMs}` };
     }
+  }
+}
+
+export async function previewKnowledgeDirectory(
+  root: string,
+  ignorePatterns: readonly string[],
+): Promise<KnowledgeSourcePreview> {
+  const deadline = Date.now() + 250;
+  let included = 0,
+    excluded = 0,
+    truncated = false;
+  const samples: KnowledgeSourcePreview["samples"] = [];
+  for await (const entry of walkKnowledgeDirectory(root, normalizeIgnorePatterns(ignorePatterns))) {
+    if (included + excluded >= 2_000 || Date.now() >= deadline) {
+      truncated = true;
+      break;
+    }
+    if (entry.included) included++;
+    else excluded++;
+    if (samples.length < 50)
+      samples.push(
+        entry.included
+          ? { path: entry.path, included: true, reason: "Included Markdown document." }
+          : {
+              path: entry.path,
+              included: false,
+              reason: entry.reason,
+              ...(entry.rule ? { rule: entry.rule } : {}),
+            },
+      );
   }
   return { included, excluded, truncated, samples };
 }

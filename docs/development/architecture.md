@@ -80,15 +80,15 @@ On Linux, that is the runtime's own socket. Apple Container and WSL Containers h
 
 `CARMEL_DESKTOP` marks a server started by the app. The server then does not listen, and every request comes from its only user, without a sign-in. It also points people to the app's settings when there is no sandbox, and keeps a broken runtime from stopping the server at startup.
 
-## Knowledge workers
+## Knowledge index
 
-The server never imports or executes qmd, SQLite vector extensions, or model inference. The adapter reads a fixed worker entrypoint as text and executes it with Node inside a dedicated runner container. If the runner is unavailable, search fails with an actionable error; there is no host fallback.
+The server indexes and searches Knowledge in its own process. `knowledge/index-store.ts` owns the derived index in the main database: `knowledge_documents`, a contentless FTS5 table for keyword ranking, and `knowledge_embeddings` with one normalized `float32` vector per passage. Rows are partitioned by a scope, either an agent's Knowledge or one person's Home memory for an agent. Memory notes are never put in the FTS table.
 
-Operations are serialized per agent, and one global queue serializes model-backed queries and embedding jobs across workers. That queue does not coordinate unrelated shell processes using the same GPU. Retrieval has a one-minute timeout; deep-search model preparation has fifteen minutes. Document reads are capped at 2 MiB. Disk quotas are not implemented.
+Vector search compares the query with every passage in the scope, in batches that yield to the event loop. That avoids a native vector extension on every platform the server ships for, at a cost that grows linearly with the corpus.
 
-The pinned qmd adapter explicitly shares the SDK store's LlamaCpp instance with qmd 2.9.0's singleton tokenizer; without this, token-based chunking can load the default embedding model alongside a configured one. It calls qmd's internal `generateEmbeddings` with Carmel Agent's embedding deadline, because qmd 2.9.0's SDK `embed()` does not forward `maxDurationMs` and otherwise stops after 30 minutes. Its Node launcher avoids inheriting `--input-type=module` into native-binding probes. Treat qmd upgrades as adapter changes and rerun the Knowledge integration tests.
+`embedded_key` on a document names the endpoint, model, and chunking version its vectors came from. A document without the current key is pending, so the state survives restarts, and vectors from different models are never compared. Raise `CHUNKING_VERSION` when the way text is split changes.
 
-Normal shutdown cancels maintenance and removes workers; startup reaps workers left by a previous process. Legacy per-agent model choices are ignored, and previous per-agent model caches are not moved or deleted automatically.
+There is one job per scope, and any change to its settings or sources cancels it; the next job continues from the stored state. Embedding requests from all jobs share one queue. A job embeds for at most five minutes before it checks the sources again.
 
 ## User requests
 

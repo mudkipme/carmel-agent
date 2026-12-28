@@ -1,5 +1,6 @@
 import { imIntegrations } from "./im-schema.ts";
 import {
+  blob,
   index,
   integer,
   primaryKey,
@@ -13,6 +14,7 @@ import type {
   HomeMemoryForgettingRule,
   HomeMemoryMode,
   HomeMemoryRevision,
+  KnowledgeEmbeddingProvider,
   KnowledgeSettings,
   KnowledgeStatus,
   HomeIssueUpdate,
@@ -65,6 +67,46 @@ export const knowledgeSources = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (table) => [index("knowledge_sources_agent").on(table.agentId)],
+);
+/** The embedding endpoint for the whole server. At most one row. */
+export const knowledgeEmbeddingConfig = sqliteTable("knowledge_embedding_config", {
+  id: integer("id").primaryKey(),
+  provider: text("provider").$type<KnowledgeEmbeddingProvider>().notNull(),
+  baseUrl: text("base_url").notNull(),
+  model: text("model").notNull(),
+  apiKey: text("api_key"),
+  updatedAt: integer("updated_at").notNull(),
+});
+/**
+ * The derived index; see `knowledge/index-store.ts`. Deleting a document also
+ * removes it from the `knowledge_search` FTS table, through a trigger.
+ */
+export const knowledgeDocuments = sqliteTable(
+  "knowledge_documents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    scope: text("scope").notNull(),
+    sourceId: text("source_id").notNull(),
+    path: text("path").notNull(),
+    hash: text("hash").notNull(),
+    /** Changes whenever the file might have, so unchanged files are not read again. */
+    stamp: text("stamp").notNull(),
+    embeddedKey: text("embedded_key"),
+  },
+  (table) => [uniqueIndex("knowledge_documents_path").on(table.scope, table.sourceId, table.path)],
+);
+export const knowledgeEmbeddings = sqliteTable(
+  "knowledge_embeddings",
+  {
+    id: integer("id").primaryKey(),
+    documentId: integer("document_id")
+      .notNull()
+      .references(() => knowledgeDocuments.id, { onDelete: "cascade" }),
+    start: integer("start").notNull(),
+    end: integer("end").notNull(),
+    vector: blob("vector", { mode: "buffer" }).notNull(),
+  },
+  (table) => [index("knowledge_embeddings_document").on(table.documentId)],
 );
 
 /**
@@ -415,7 +457,9 @@ export const homeMemorySettings = sqliteTable(
     retrieval: text("retrieval", { mode: "json" })
       .$type<KnowledgeSettings>()
       .notNull()
-      .default({ enabled: false, acceleration: "auto" }),
+      // SQLite can only change a column default by rebuilding the table, so the
+      // retired acceleration setting stays in this one. New rows set the value.
+      .default({ enabled: false, acceleration: "auto" } as KnowledgeSettings),
     indexStatus: text("index_status", { mode: "json" }).$type<KnowledgeStatus>(),
     indexDirty: integer("index_dirty", { mode: "boolean" }).notNull().default(true),
     forgotten: text("forgotten", { mode: "json" })

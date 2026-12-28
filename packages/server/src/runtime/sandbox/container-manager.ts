@@ -3,7 +3,6 @@ import { posix, resolve } from "node:path";
 import type { AgentMount } from "@carmel-agent/shared";
 import { environments } from "../../db/schema.ts";
 import { errorMessage } from "../../errors.ts";
-import { knowledgeShellResources, type KnowledgeShellResources } from "../../knowledge/shell.ts";
 import { agentFolderName, dataDir, ensureDir, resolveDataPath } from "../../paths.ts";
 import { byId, findAll } from "../../services/db-helpers.ts";
 import {
@@ -115,11 +114,8 @@ export function releaseEnvironmentContainer(id: string) {
 export async function ensureEnvironmentContainer(environment: EnvironmentRecord): Promise<string> {
   if (!isSandboxConfigured()) throw new Error(sandboxUnavailableMessage());
   await pendingStops.get(environment.id);
-  const [identity, knowledge] = await Promise.all([
-    resolveSandboxIdentity(),
-    knowledgeShellResources(),
-  ]);
-  const signature = containerSignature(environment, identity, knowledge);
+  const identity = await resolveSandboxIdentity();
+  const signature = containerSignature(environment, identity);
   const existing = containers.get(environment.id);
   if (existing) {
     if (existing.signature === signature && (await isContainerRunning(existing.containerId))) {
@@ -136,7 +132,7 @@ export async function ensureEnvironmentContainer(environment: EnvironmentRecord)
     return ensureEnvironmentContainer(environment);
   }
   const tmpPath = resolveEnvironmentTmpDirPath(environment);
-  const starting = createEnvironmentContainer(environment, identity, knowledge)
+  const starting = createEnvironmentContainer(environment, identity)
     .then((containerId) => {
       containers.set(environment.id, { containerId, lastUsedAt: Date.now(), signature, tmpPath });
       if (!reaper) (reaper = setInterval(() => void reapIdleContainers(), 60_000)).unref?.();
@@ -147,11 +143,7 @@ export async function ensureEnvironmentContainer(environment: EnvironmentRecord)
   return starting;
 }
 
-export function containerSignature(
-  env: EnvironmentRecord,
-  identity?: SandboxIdentity,
-  knowledge?: KnowledgeShellResources,
-) {
+export function containerSignature(env: EnvironmentRecord, identity?: SandboxIdentity) {
   const [ws, tmp, home] = envDirs(env);
   return JSON.stringify({
     binds: buildBinds(
@@ -163,7 +155,6 @@ export function containerSignature(
     ),
     network: env.network,
     identity,
-    knowledge,
   });
 }
 
@@ -318,11 +309,7 @@ export async function shutdownContainerManager() {
   await Promise.all([...containers].map(([id, entry]) => stopTrackedContainer(id, entry)));
 }
 
-async function createEnvironmentContainer(
-  env: EnvironmentRecord,
-  identity: SandboxIdentity,
-  knowledge: KnowledgeShellResources,
-) {
+async function createEnvironmentContainer(env: EnvironmentRecord, identity: SandboxIdentity) {
   await (imageReady ??= (async () => {
     if (await imageExists(config.image)) return;
     if (config.image.startsWith("localhost/"))
@@ -340,18 +327,6 @@ async function createEnvironmentContainer(
   for (const dir of [workspacePath, tmpPath, homePath]) ensureDir(dir);
 
   const normalizedMounts = normalizeMountEntries(env.mounts);
-  const knowledgeMounts = knowledge.mounts.map((m) => ({ ...m, source: toHostPath(m.source) }));
-  for (const mount of normalizedMounts) {
-    const target = posix.resolve(mount.target);
-    if (
-      knowledgeMounts.some(
-        (s) =>
-          relativeInside(target, s.target, "posix") !== undefined ||
-          relativeInside(s.target, target, "posix") !== undefined,
-      )
-    )
-      throw new Error(`Environment mount overlaps the shared qmd model mount: ${target}`);
-  }
   prepareNestedMountpoints([
     { source: workspacePath, target: containerWorkspace },
     { source: tmpPath, target: "/tmp" },
@@ -361,7 +336,6 @@ async function createEnvironmentContainer(
       target: m.target,
       readOnly: m.readOnly,
     })),
-    ...knowledge.mounts,
   ]);
 
   const containerId = await createContainer(
@@ -373,7 +347,7 @@ async function createEnvironmentContainer(
       Cmd: ["sleep", "infinity"],
       WorkingDir: containerWorkspace,
       Labels: { [managedLabel]: "1", [environmentLabel]: env.id },
-      Env: Object.entries({ ...runnerEnvironment, ...knowledge.env }).map(([k, v]) => `${k}=${v}`),
+      Env: Object.entries(runnerEnvironment).map(([k, v]) => `${k}=${v}`),
       HostConfig: {
         Init: true,
         UsernsMode: identity.usernsMode,
@@ -382,7 +356,7 @@ async function createEnvironmentContainer(
           containerWorkspace,
           toHostPath(tmpPath),
           toHostPath(homePath),
-          [...env.mounts, ...knowledgeMounts],
+          env.mounts,
         ),
         Memory: config.memoryBytes,
         NanoCpus: config.nanoCpus,

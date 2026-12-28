@@ -341,7 +341,6 @@ export function AgentKnowledgeSettings({ agentId }: { agentId: string }) {
           key={agentId}
           agentId={agentId}
           initial={overview.data.settings}
-          embeddingModel={overview.data.embeddingModel}
           busy={saveAction.busy}
           onSave={save}
         />
@@ -353,13 +352,11 @@ export function AgentKnowledgeSettings({ agentId }: { agentId: string }) {
 function KnowledgeSettingsForm({
   agentId,
   initial,
-  embeddingModel,
   busy,
   onSave,
 }: {
   agentId: string;
   initial: KnowledgeSettings;
-  embeddingModel: string;
   busy: boolean;
   onSave: (v: KnowledgeSettings) => void;
 }) {
@@ -387,31 +384,6 @@ function KnowledgeSettingsForm({
               { value: "off", label: <Trans>Off</Trans> },
               { value: "on", label: <Trans>On</Trans> },
             ],
-          },
-          {
-            as: "select",
-            id: "knowledge-acceleration",
-            name: "acceleration",
-            label: <Trans>Acceleration</Trans>,
-            options: ["auto", "cpu", "vulkan", "cuda"].map((v) => ({
-              value: v,
-              label: v === "auto" ? i18n._("Automatic") : v.toUpperCase(),
-            })),
-            desc: (
-              <Trans>
-                Uses GPUs exposed to the runner. Vulkan works with compatible NVIDIA and AMD
-                drivers.
-              </Trans>
-            ),
-          },
-          {
-            id: "knowledge-model",
-            label: <Trans>Embedding model</Trans>,
-            value: embeddingModel,
-            readOnly: true,
-            desc: (
-              <Trans>Shared by all agents. The server administrator configures this model.</Trans>
-            ),
           },
         ]}
       />

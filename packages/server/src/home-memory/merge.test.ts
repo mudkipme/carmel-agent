@@ -1,45 +1,46 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const root = await mkdtemp(join(tmpdir(), "carmel-memory-merge-"));
 process.env.CARMEL_AGENT_DATA_DIR = root;
 process.env.DATABASE_URL = ":memory:";
-process.env.CARMEL_KNOWLEDGE_EMBED_MODEL = "";
-process.env.CARMEL_PODMAN_SOCKET = join(root, "unavailable.sock");
 const { db, initialize } = await import("../db/index.ts");
-const { agents, homeMemorySettings, homeEvents } = await import("../db/schema.ts");
-const { createSession, createUser } = await import("../test-support.ts");
+const { agents, homeEvents } = await import("../db/schema.ts");
+const { createSession, createUser, startEmbeddingServer } = await import("../test-support.ts");
 const memory = await import("./service.ts");
 const { saveKnowledgeSettings } = await import("../knowledge/service.ts");
+const { saveKnowledgeEmbedding } = await import("../knowledge/embeddings.ts");
+const { documentStamps } = await import("../knowledge/index-store.ts");
 const {
   searchHomeMemory,
   refreshHomeMemoryIndex,
   waitHomeMemoryIndexJob,
-  homeMemoryWorkerPlan,
-  homeMemoryDocument,
   recallHomeMemories,
-  homeMemoryIndexDir,
   homeMemoryIndexKey,
-  emptyMemoryIndexStatus,
+  startHomeMemoryIndexes,
+  stopHomeMemoryIndexes,
 } = await import("./search.ts");
-const { knowledgeLock } = await import("../knowledge/worker-client.ts");
 const { homeMemoryPassage } = await import("./notebook.ts");
-const { knowledgeContainerSpec } = await import("../knowledge/worker-client.ts");
 const { ensureHome } = await import("../services/agent-homes.ts");
 const { buildHomeMemorySections, createHomeMemoryTools } = await import("./tools.ts");
 const { createKnowledgeTools } = await import("../knowledge/tools.ts");
 initialize();
-after(() => rm(root, { recursive: true, force: true }));
-
-const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-const indexed = { documents: 1, needsEmbedding: 0, backend: "cpu", devices: [] };
-const whereHome = (userId: string, agentId: string) =>
-  and(eq(homeMemorySettings.userId, userId), eq(homeMemorySettings.agentId, agentId));
+const endpoint = await startEmbeddingServer();
+await saveKnowledgeEmbedding({
+  provider: "openai-compatible",
+  baseUrl: endpoint.baseUrl,
+  model: "test-embed",
+});
+after(async () => {
+  await stopHomeMemoryIndexes();
+  endpoint.close();
+  await rm(root, { recursive: true, force: true });
+});
 
 function fixture() {
   const value = createSession();
@@ -47,85 +48,35 @@ function fixture() {
   return value;
 }
 
-function enableIndex(userId: string, agentId: string) {
-  memory.setHomeMemorySettings(userId, agentId, {
-    retrieval: { enabled: true, acceleration: "cpu" },
-  });
-  db.update(homeMemorySettings)
-    .set({
-      indexStatus: {
-        ...emptyMemoryIndexStatus,
-        ...indexed,
-        state: "ready",
-        lastUpdatedAt: Date.now(),
-      },
-      indexDirty: false,
-    })
-    .where(whereHome(userId, agentId))
-    .run();
+async function refresh(userId: string, agentId: string) {
+  refreshHomeMemoryIndex(userId, agentId);
+  await waitHomeMemoryIndexJob(userId, agentId);
 }
 
-test("Home workers isolate indexes and mounts by user and agent while reusing only model weights", async () => {
-  const value = fixture(),
-    other = createUser();
-  enableIndex(value.userId, value.agentId);
-  enableIndex(other, value.agentId);
-  const first = await homeMemoryWorkerPlan(value.userId, value.agentId);
-  const second = await homeMemoryWorkerPlan(other, value.agentId);
-  assert.notEqual(first.scopeKey, second.scopeKey);
-  assert.notEqual(first.stateDir, second.stateDir);
-  assert.notEqual(first.scopeKey, value.agentId);
-  assert.equal(first.modelCacheDir, second.modelCacheDir);
-  assert.equal(first.sources.length, 1);
-  assert.equal(first.sources[0]?.hostPath, join(first.stateDir, "notes"));
-  const identity = { user: "1000:1000", usernsMode: "keep-id" };
-  const spec = knowledgeContainerSpec(
-    first,
-    identity as Parameters<typeof knowledgeContainerSpec>[1],
-  );
-  assert.ok(spec.HostConfig.Binds.some((bind) => bind.includes(`${first.stateDir}:/state:rw`)));
-  assert.ok(spec.HostConfig.Binds.every((bind) => !bind.includes(second.stateDir)));
-  assert.equal(spec.Labels["carmel.retrieval.scope"], first.scopeKey);
-});
+async function enableIndex(userId: string, agentId: string) {
+  memory.setHomeMemorySettings(userId, agentId, { retrieval: { enabled: true } });
+  await refresh(userId, agentId);
+}
 
-test("semantic results validate current private notes and fall back to keyword search", async () => {
+const indexedNotes = (userId: string, agentId: string) => [
+  ...documentStamps(homeMemoryIndexKey(userId, agentId), "memories").keys(),
+];
+
+test("semantic results stay with their owner, follow edits, and fall back to keyword search", async () => {
   const value = fixture(),
     other = createUser();
   const own = memory.saveHomeMemory(value.userId, value.agentId, {
     title: "Meals",
     content: "Prefer lentil dishes.",
   });
-  const foreign = memory.saveHomeMemory(other, value.agentId, {
-    content: "Another person's private fact.",
-  });
-  enableIndex(value.userId, value.agentId);
-  const worker = async (plan: Awaited<ReturnType<typeof homeMemoryWorkerPlan>>) => {
-    assert.equal(plan.scopeKey, homeMemoryIndexKey(value.userId, value.agentId));
-    return {
-      ...indexed,
-      hits: [
-        {
-          sourceId: "memories",
-          path: `${foreign.id}.md`,
-          hash: digest(homeMemoryDocument(foreign)),
-          score: 1,
-        },
-        {
-          sourceId: "memories",
-          path: `${own.id}.md`,
-          hash: digest(homeMemoryDocument(own)),
-          score: 0.9,
-        },
-      ],
-    };
-  };
-  const result = await searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "What should I eat?", mode: "semantic" },
-    undefined,
-    worker,
-  );
+  const foreign = memory.saveHomeMemory(other, value.agentId, { content: "Prefer a big meal." });
+  await enableIndex(value.userId, value.agentId);
+  await enableIndex(other, value.agentId);
+  assert.deepEqual(indexedNotes(value.userId, value.agentId), [`${own.id}.md`]);
+  assert.deepEqual(indexedNotes(other, value.agentId), [`${foreign.id}.md`]);
+  const search = (query: string, mode: "semantic" | "deep" = "semantic") =>
+    searchHomeMemory(value.userId, value.agentId, { query, mode });
+  const result = await search("What should I eat?");
   assert.deepEqual(
     result.memories.map((note) => note.id),
     [own.id],
@@ -145,116 +96,38 @@ test("semantic results validate current private notes and fall back to keyword s
     expectedRevision: 1,
     content: "Prefer mushroom dishes.",
   });
-  const stale = await searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "lentil", mode: "semantic" },
-    undefined,
-    worker,
-  );
+  const stale = await search("lentil");
   assert.deepEqual(stale.memories, []);
   assert.match(stale.warning!, /refresh/);
-  const fallback = await searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "mushroom", mode: "deep" },
-    undefined,
-    async () => {
-      throw new Error("Model is not cached.");
-    },
-  );
-  assert.equal(fallback.mode, "fast");
-  assert.equal(fallback.memories[0]?.id, own.id);
-  assert.match(fallback.warning!, /not cached/);
+  endpoint.respond = () => 503;
+  try {
+    const fallback = await search("mushroom", "deep");
+    assert.equal(fallback.mode, "fast");
+    assert.equal(fallback.memories[0]?.id, own.id);
+    assert.match(fallback.warning!, /503/);
+  } finally {
+    endpoint.respond = undefined;
+  }
   memory.setHomeMemorySettings(value.userId, value.agentId, { mode: "off" });
-  assert.deepEqual(
-    (
-      await searchHomeMemory(
-        value.userId,
-        value.agentId,
-        { query: "mushroom", mode: "semantic" },
-        undefined,
-        worker,
-      )
-    ).memories,
-    [],
-  );
+  assert.deepEqual((await search("mushroom")).memories, []);
 });
 
-test("automatic recall falls back within its deadline while Home indexing holds the queue", async () => {
+test("automatic recall falls back to keywords when the endpoint misses its deadline", async () => {
   const value = fixture();
   const note = memory.saveHomeMemory(value.userId, value.agentId, {
     content: "Zephyrflux uses SQLite.",
   });
-  enableIndex(value.userId, value.agentId);
-  let release!: () => void;
-  const indexing = knowledgeLock(
-    homeMemoryIndexKey(value.userId, value.agentId),
-    () =>
-      new Promise<void>((resolve) => {
-        release = resolve;
-      }),
-  );
-  await new Promise((resolve) => setImmediate(resolve));
-  let result: Awaited<ReturnType<typeof recallHomeMemories>> | undefined;
-  const recall = recallHomeMemories(value.userId, value.agentId, "Zephyrflux database").then(
-    (notes) => {
-      result = notes;
-    },
-  );
+  await enableIndex(value.userId, value.agentId);
+  endpoint.respond = () => new Promise(() => {});
   try {
-    await new Promise((resolve) => setTimeout(resolve, 5200));
+    const recalled = await recallHomeMemories(value.userId, value.agentId, "Zephyrflux database");
     assert.deepEqual(
-      result?.map((item) => item.id),
+      recalled.map((item) => item.id),
       [note.id],
     );
   } finally {
-    release();
-    await Promise.all([recall, indexing]);
+    endpoint.respond = undefined;
   }
-});
-
-test("a Home search waiting for shared GPU work aborts without starting a worker later", async () => {
-  const value = fixture();
-  memory.saveHomeMemory(value.userId, value.agentId, { content: "Zephyrflux uses SQLite." });
-  enableIndex(value.userId, value.agentId);
-  let release!: () => void;
-  const embedding = knowledgeLock(
-    "$gpu",
-    () =>
-      new Promise<void>((resolve) => {
-        release = resolve;
-      }),
-  );
-  await new Promise((resolve) => setImmediate(resolve));
-  const controller = new AbortController();
-  let workerCalled = false;
-  let error: unknown;
-  const search = searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "Zephyrflux", mode: "semantic" },
-    controller.signal,
-    async () => {
-      workerCalled = true;
-      return { ...indexed, hits: [] };
-    },
-  );
-  void search.catch((reason) => {
-    error = reason;
-  });
-  try {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    controller.abort(new Error("Recall deadline expired"));
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(error, controller.signal.reason);
-    assert.equal(workerCalled, false);
-  } finally {
-    release();
-    await Promise.allSettled([embedding, search]);
-  }
-  await knowledgeLock("$gpu", async () => {});
-  assert.equal(workerCalled, false);
 });
 
 test("long-note keyword recall and memory_search return the matching passage with readable line ranges", async () => {
@@ -324,107 +197,49 @@ test("semantic passage locations survive document headers and select facts witho
     scope: "Packing",
     content: "General packing background.\n".repeat(220) + fact + "\nOther details.\n".repeat(50),
   });
-  enableIndex(value.userId, value.agentId);
-  const document = homeMemoryDocument(note);
-  const start = document.indexOf(fact);
-  const result = await searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "rainy hike", mode: "semantic" },
-    undefined,
-    async () => ({
-      ...indexed,
-      hits: [
-        {
-          sourceId: "memories",
-          path: `${note.id}.md`,
-          hash: digest(document),
-          score: 0.9,
-          match: { start, end: start + fact.length },
-        },
-      ],
-    }),
-  );
-  assert.equal(result.memories[0]?.content, note.content);
-  assert.deepEqual(result.memories[0]?.match, {
-    start: note.content.indexOf(fact),
-    end: note.content.indexOf(fact) + fact.length,
+  await enableIndex(value.userId, value.agentId);
+  const result = await searchHomeMemory(value.userId, value.agentId, {
+    query: "rainy",
+    mode: "semantic",
   });
-  const section = buildHomeMemorySections(
-    value.userId,
-    value.agentId,
-    "rainy hike",
-    128000,
-    result.memories,
-  ).home_memory_recall!;
-  assert.ok(section.includes(fact));
-  assert.match(section, /lines 221–/);
-  const stale = await searchHomeMemory(
-    value.userId,
-    value.agentId,
-    { query: "rainy hike", mode: "deep" },
-    undefined,
-    async () => ({
-      ...indexed,
-      hits: [
-        {
-          sourceId: "memories",
-          path: `${note.id}.md`,
-          hash: "stale",
-          score: 0.9,
-          match: { start, end: start + fact.length },
-        },
-      ],
-    }),
-  );
-  assert.deepEqual(stale.memories, []);
+  const [hit] = result.memories;
+  assert.equal(hit?.content, note.content);
+  assert.ok(hit.match && hit.match.start > 0);
+  assert.ok(note.content.slice(hit.match.start, hit.match.end).includes(fact));
 });
 
-test("index refresh mirrors current notes and preserves dirty state when capture changes a note", async () => {
+test("an edit while indexing leaves the index dirty, and forgetting removes its entry at once", async () => {
   const value = fixture();
-  const note = memory.saveHomeMemory(value.userId, value.agentId, {
-    title: "Project note",
-    content: "Original version.",
-  });
-  enableIndex(value.userId, value.agentId);
-  const seen: string[] = [];
-  await refreshHomeMemoryIndex(
-    value.userId,
-    value.agentId,
-    { embed: true },
-    async (plan, request) => {
-      seen.push(String(request.op));
-      assert.equal(
-        await readFile(join(plan.stateDir, "notes", `${note.id}.md`), "utf8"),
-        homeMemoryDocument(note),
-      );
-      if (request.op === "update")
-        memory.editHomeMemory(value.userId, value.agentId, note.id, {
-          expectedRevision: 1,
-          content: "Updated while indexing.",
-        });
-      return indexed;
-    },
-  );
-  await waitHomeMemoryIndexJob(value.userId, value.agentId);
-  assert.deepEqual(seen, ["update", "embed"]);
-  assert.equal(memory.readHomeMemorySettings(value.userId, value.agentId).indexDirty, true);
-  assert.equal(
-    memory.readHomeMemorySettings(value.userId, value.agentId).indexStatus?.state,
-    "ready",
-  );
-  await refreshHomeMemoryIndex(value.userId, value.agentId, {}, async () => ({
-    ...indexed,
-    backend: null,
-  }));
-  await waitHomeMemoryIndexJob(value.userId, value.agentId);
-  assert.equal(
-    memory.readHomeMemorySettings(value.userId, value.agentId).indexStatus?.backend,
-    "cpu",
-  );
+  const save = (content: string) => memory.saveHomeMemory(value.userId, value.agentId, { content });
+  const note = save("Original budget."),
+    kept = save("Likes lentil soup.");
+  const settings = () => memory.readHomeMemorySettings(value.userId, value.agentId);
+  endpoint.respond = () => {
+    endpoint.respond = undefined;
+    memory.editHomeMemory(value.userId, value.agentId, note.id, {
+      expectedRevision: 1,
+      content: "Updated while indexing.",
+    });
+    return undefined;
+  };
+  await enableIndex(value.userId, value.agentId);
+  assert.equal(settings().indexDirty, true);
+  assert.equal(settings().indexStatus?.state, "ready");
+  await refresh(value.userId, value.agentId);
+  assert.equal(settings().indexDirty, false);
+  assert.equal(settings().indexStatus?.needsEmbedding, 0);
+  memory.setHomeMemorySettings(value.userId, value.agentId, { retrieval: { enabled: false } });
   await memory.forgetHomeMemory(value.userId, value.agentId, note.id, 2);
-  await assert.rejects(stat(homeMemoryIndexDir(value.userId, value.agentId)), { code: "ENOENT" });
-  assert.equal(memory.readHomeMemorySettings(value.userId, value.agentId).indexStatus, null);
+  assert.deepEqual(indexedNotes(value.userId, value.agentId), [`${kept.id}.md`]);
+});
+
+test("startup removes the plain-text notes earlier versions kept for the runner", async () => {
+  const legacy = join(root, "home-memory", "scope", "notes");
+  await mkdir(legacy, { recursive: true });
+  await writeFile(join(legacy, "note.md"), "private");
+  await startHomeMemoryIndexes();
+  assert.equal(existsSync(join(root, "home-memory")), false);
+  await stopHomeMemoryIndexes();
 });
 
 test("Home has one memory tool set with long-note reads and exact edits; Knowledge has no memory tools", async () => {
@@ -453,7 +268,7 @@ test("Home has one memory tool set with long-note reads and exact edits; Knowled
     createHomeMemoryTools(value.userId, value.agentId, value.sessionId, event.id),
     [],
   );
-  await saveKnowledgeSettings(value.userId, value.agentId, { enabled: true, acceleration: "cpu" });
+  await saveKnowledgeSettings(value.userId, value.agentId, { enabled: true });
   assert.deepEqual(
     createKnowledgeTools(value.userId, value.agentId).map((tool) => tool.name),
     ["knowledge_search", "knowledge_read"],

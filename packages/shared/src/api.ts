@@ -512,7 +512,6 @@ export interface ApiSchemas {
   };
   KnowledgeSettings: {
     enabled: boolean;
-    acceleration: "auto" | "cpu" | "vulkan" | "cuda";
   };
   KnowledgeStatus: {
     state: "disabled" | "idle" | "updating" | "embedding" | "ready" | "error";
@@ -520,8 +519,6 @@ export interface ApiSchemas {
     documents: number;
     needsEmbedding: number;
     error: string | null;
-    backend: string | null;
-    devices: Array<string>;
   };
   HomeMemory: {
     content: string;
@@ -547,7 +544,7 @@ export interface ApiSchemas {
     mode: "off" | "manual" | "automatic";
     retrieval: ApiSchemas["KnowledgeSettings"];
     indexStatus: ApiSchemas["KnowledgeStatus"];
-    embeddingModel: string;
+    embeddingModel: string | null;
     memories: Array<ApiSchemas["HomeMemory"]>;
     sharedMemories?: Array<ApiSchemas["HomeMemory"]>;
     total: number;
@@ -794,6 +791,20 @@ export interface ApiSchemas {
     totalLines: number;
     citation: string;
   };
+  KnowledgeEmbeddingRequest: {
+    provider: "openai-compatible" | "ollama";
+    baseUrl: string;
+    model: string;
+    apiKey?: string;
+  };
+  KnowledgeEmbedding: {
+    endpoint: {
+      provider: "openai-compatible" | "ollama";
+      baseUrl: string;
+      model: string;
+      hasApiKey: boolean;
+    } | null;
+  };
   KnowledgeHit: {
     sourceId: string;
     path: string;
@@ -818,7 +829,7 @@ export interface ApiSchemas {
     createdAt: number;
   };
   KnowledgeOverview: {
-    embeddingModel: string;
+    embeddingModel: string | null;
     settings: ApiSchemas["KnowledgeSettings"];
     sources: Array<ApiSchemas["KnowledgeSource"]>;
     status: ApiSchemas["KnowledgeStatus"];
@@ -840,7 +851,7 @@ export interface ApiSchemas {
     mode: "fast" | "semantic" | "deep";
     warning?: string;
     warnings?: Array<string>;
-    reasons?: Array<"semantic_fallback" | "source_stale" | "index_uninitialized" | "ignored_or_excluded">;
+    reasons?: Array<"semantic_fallback" | "source_stale" | "index_uninitialized" | "embeddings_pending" | "ignored_or_excluded">;
   };
   KnowledgeSourcePreviewRequest: {
     path: string;
@@ -1126,11 +1137,6 @@ export interface ApiSchemas {
   UserRoleRequest: {
     role: "admin" | "user";
   };
-  KnowledgeRefreshRequest: {
-    embed: boolean;
-    allowDownloads: boolean;
-    deep: boolean;
-  };
   HomeMemoryInput: {
     content: string;
     title: string;
@@ -1354,16 +1360,17 @@ export interface ApiInputSchemas {
     thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     fresh?: boolean;
   };
+  KnowledgeEmbeddingRequest: {
+    provider: "openai-compatible" | "ollama";
+    baseUrl?: string;
+    model: string;
+    apiKey?: string;
+  };
   KnowledgeReadRequest: {
     sourceId: string;
     path: string;
     fromLine?: number;
     maxLines?: number;
-  };
-  KnowledgeRefreshRequest: {
-    embed?: boolean;
-    allowDownloads?: boolean;
-    deep?: boolean;
   };
   KnowledgeSearchRequest: {
     query: string;
@@ -1373,7 +1380,6 @@ export interface ApiInputSchemas {
   };
   KnowledgeSettings: {
     enabled?: boolean;
-    acceleration?: "auto" | "cpu" | "vulkan" | "cuda";
   };
   KnowledgeSourcePreviewRequest: {
     path: string;
@@ -2318,6 +2324,24 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["OK"];
   };
+  getKnowledgeEmbedding: {
+    path: never;
+    query: never;
+    body: never;
+    response: ApiSchemas["KnowledgeEmbedding"];
+  };
+  saveKnowledgeEmbedding: {
+    path: never;
+    query: never;
+    body: ApiInputSchemas["KnowledgeEmbeddingRequest"];
+    response: ApiSchemas["KnowledgeEmbedding"];
+  };
+  removeKnowledgeEmbedding: {
+    path: never;
+    query: never;
+    body: never;
+    response: ApiSchemas["KnowledgeEmbedding"];
+  };
   getKnowledge: {
     path: {
       agentId: string;
@@ -2388,7 +2412,7 @@ export interface ApiOperations {
       agentId: string;
     };
     query: never;
-    body: ApiInputSchemas["KnowledgeRefreshRequest"];
+    body: never;
     response: ApiSchemas["OK"];
   };
   listAgentTasks: {
@@ -3012,7 +3036,6 @@ export interface ApiOperations {
       mode?: "off" | "manual" | "automatic";
       retrieval?: {
         enabled?: boolean;
-        acceleration?: "auto" | "cpu" | "vulkan" | "cuda";
       };
     };
     response: {
@@ -3042,11 +3065,7 @@ export interface ApiOperations {
       agentId: string;
     };
     query: never;
-    body: {
-      embed?: boolean;
-      allowDownloads?: boolean;
-      deep?: boolean;
-    };
+    body: never;
     response: ApiSchemas["OK"];
   };
   tidyHomeMemory: {
@@ -3257,6 +3276,9 @@ export const apiRoutes = {
   cancelImSetup: { method: "DELETE", path: "/api/agents/{agentId}/integrations/setup/{setupId}" },
   updateIm: { method: "PATCH", path: "/api/agents/{agentId}/integrations/{integrationId}" },
   disconnectIm: { method: "DELETE", path: "/api/agents/{agentId}/integrations/{integrationId}" },
+  getKnowledgeEmbedding: { method: "GET", path: "/api/knowledge/embedding" },
+  saveKnowledgeEmbedding: { method: "PUT", path: "/api/knowledge/embedding" },
+  removeKnowledgeEmbedding: { method: "DELETE", path: "/api/knowledge/embedding" },
   getKnowledge: { method: "GET", path: "/api/agents/{agentId}/knowledge" },
   saveKnowledgeSettings: { method: "PUT", path: "/api/agents/{agentId}/knowledge/settings" },
   getKnowledgeSettings: { method: "GET", path: "/api/agents/{agentId}/knowledge/settings" },

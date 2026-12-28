@@ -92,18 +92,6 @@ CARMEL_SANDBOX_TEST_IMAGE=localhost/carmel-agent-runner:latest \
 # Browser streaming, remote sign-in, reconnect, and profile-lock recovery.
 CARMEL_BROWSER_TEST_IMAGE=localhost/carmel-agent-runner:latest \
   pnpm --filter @carmel-agent/server test:browser-sandbox
-
-# Knowledge indexing, retrieval, hash checks, Home indexing, and forgetting.
-pnpm --filter @carmel-agent/server test:knowledge-sandbox
-pnpm --filter @carmel-agent/server test:knowledge-shell-sandbox
-```
-
-For an embedding test with a local model (CPU when `CARMEL_TEST_GPU` is omitted):
-
-```sh
-CARMEL_TEST_GPU=nvidia.com/gpu=all \
-CARMEL_TEST_EMBED_MODEL=/absolute/path/Qwen3-Embedding-0.6B-Q8_0.gguf \
-pnpm --filter @carmel-agent/server test:knowledge-sandbox
 ```
 
 Run the identity check as your normal user, against either a rootless Podman socket or a rootful Docker/Podman socket.

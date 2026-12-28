@@ -156,6 +156,7 @@ export type KnowledgeSearchResult = ApiSchemas["KnowledgeSearchResult"];
 export type KnowledgeSearchReason = NonNullable<KnowledgeSearchResult["reasons"]>[number];
 export type KnowledgeStatus = ApiSchemas["KnowledgeStatus"];
 export type KnowledgeOverview = ApiSchemas["KnowledgeOverview"];
+export type KnowledgeEmbedding = ApiSchemas["KnowledgeEmbedding"];
 
 export type ImIntegration = ApiSchemas["ImIntegration"];
 export type ImSetup = ApiSchemas["ImSetup"];

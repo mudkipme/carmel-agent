@@ -49,7 +49,6 @@ import { errorMessage } from "./errors.ts";
 import { startWorkers, stopWorkers, type Worker } from "./workers.ts";
 import { assertOidcConfig } from "./oidc/config.ts";
 import { startKnowledgeScheduler, stopKnowledgeScheduler } from "./knowledge/service.ts";
-import { reapKnowledgeWorkers, shutdownKnowledgeWorkers } from "./knowledge/worker-client.ts";
 import {
   drainSessionSearchIndexer,
   startSessionSearchIndexer,
@@ -117,11 +116,6 @@ const workers: Worker[] = [
     name: "sandbox containers",
     start: optionalOnDesktop(reapManagedContainers),
     close: shutdownContainerManager,
-  },
-  {
-    name: "knowledge workers",
-    start: optionalOnDesktop(reapKnowledgeWorkers),
-    close: shutdownKnowledgeWorkers,
   },
   // Each open shell holds its container against teardown, so these close first.
   { name: "terminals", close: shutdownTerminals },
