@@ -195,6 +195,7 @@ export function createHomeRoutes() {
         .limit(1)
         .get();
       const latestFailed = latest?.status === "failed" || latest?.status === "interrupted";
+      const webPrefix = `${home.sessionId}:web:`;
       const events = db
         .select()
         .from(homeEvents)
@@ -207,8 +208,11 @@ export function createHomeRoutes() {
         .orderBy(desc(homeEvents.createdAt), desc(sql`rowid`))
         .limit(30)
         .all()
-        .map(({ id, status, error, errorDismissedAt, createdAt, kind, prompt }) => ({
+        .map(({ id, sourceKey, status, error, errorDismissedAt, createdAt, kind, prompt }) => ({
           id,
+          requestId: sourceKey.startsWith(webPrefix)
+            ? sourceKey.slice(webPrefix.length)
+            : undefined,
           status,
           createdAt,
           kind,

@@ -22,7 +22,7 @@ import {
 
 export type AgentConnection = { status: "connected" } | { status: "reconnecting"; message: string };
 export type ContextPressure = NonNullable<RunProgress["contextPressure"]>;
-export type PendingMessage = { message: ReferenceMessage; eventId?: string };
+export type PendingMessage = { message: ReferenceMessage; requestId?: string; eventId?: string };
 
 export type AgentSnapshot = {
   messages: AgentMessage[];
@@ -119,13 +119,17 @@ export function applyLiveProgress(state: TranscriptState, live: RunProgress["liv
   state.nestedTools = live?.nestedTools ?? [];
 }
 
+export function homeEventId(message: AgentMessage) {
+  return (message as AgentMessage & { homeEventId?: string }).homeEventId;
+}
+
 export function confirmPendingMessage(
   state: TranscriptState,
   message: AgentMessage,
   home: boolean,
 ) {
   if (message.role !== "user") return;
-  const eventId = (message as AgentMessage & { homeEventId?: string }).homeEventId;
+  const eventId = homeEventId(message);
   const index = home ? state.pendingMessages.findIndex((p) => eventId && p.eventId === eventId) : 0;
   if (index >= 0) state.pendingMessages = state.pendingMessages.filter((_, i) => i !== index);
 }

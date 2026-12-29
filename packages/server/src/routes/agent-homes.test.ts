@@ -7,6 +7,7 @@ import { db, initialize } from "../db/index.ts";
 import { homeEvents, users } from "../db/schema.ts";
 import { createActiveAgentRun, finishAgentRun } from "../runtime/run-stream.ts";
 import { ensureHome } from "../services/agent-homes.ts";
+import { admitHomeInput } from "../services/home-events.ts";
 import { replacePiSessionMessages } from "../services/pi-session-storage.ts";
 import { createUserRequest } from "../services/user-requests.ts";
 import { createSession } from "../test-support.ts";
@@ -51,6 +52,20 @@ function insertHomeEvent(
     })
     .run();
 }
+
+test("Home identifies queued web messages by request ID before dispatch", async () => {
+  const { userId, agentId } = createSession();
+  const app = createTestApp(userId);
+  const event = admitHomeInput(userId, agentId, {
+    sourceKey: "web:first-send",
+    origin: "web",
+    prompt: { text: "Hello" },
+  });
+  const res = await app.request(`/agents/${agentId}/home`);
+  const { events } = (await res.json()) as { events: { id: string; requestId?: string }[] };
+  assert.equal(events[0]?.id, event.id);
+  assert.equal(events[0]?.requestId, "first-send");
+});
 
 test("a later successful reply clears an older Home failure", async () => {
   const fixture = createSession();

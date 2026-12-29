@@ -21,6 +21,22 @@ import { getUserRequestReceipt, type UserRequestReceiptMessage } from "@carmel-a
 initialize();
 const ctx = BACKGROUND_CONTEXT;
 
+test("concurrent opens share a Pi session until the last holder closes it", async () => {
+  const { sessionId } = createSession();
+  const [first, second] = await Promise.all([openPiSession(sessionId), openPiSession(sessionId)]);
+  assert.ok(first === second);
+  await closePiSession(first);
+  assert.deepEqual(await readPiSessionBranch(second), []);
+  await closePiSession(second);
+
+  const reopened = await openPiSession(sessionId);
+  try {
+    assert.ok(reopened !== first);
+  } finally {
+    await closePiSession(reopened);
+  }
+});
+
 test("receipt display survives storage round trips while native model input retains its instructions", async () => {
   const { sessionId } = createSession();
   const session = await openPiSession(sessionId);

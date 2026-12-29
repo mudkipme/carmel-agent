@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   getUserRequestReceipt,
@@ -111,23 +111,9 @@ export function PiChat(props: PiChatProps) {
   const homeError = homeStatus.data?.events.find(
     (e) => e.error && !dismissedHomeErrors.includes(e.id),
   );
-  const queuedItems = useMemo<QueuedInputItem[]>(() => {
-    const events = session.home ? homeStatus.data?.events : undefined;
-    if (!events?.length) return s.queuedInputs;
-    return [
-      ...s.queuedInputs,
-      ...events
-        .filter((e) => e.kind === "input" && (e.status === "queued" || e.status === "preparing"))
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((e) => ({
-          id: e.id,
-          mode: "followUp" as const,
-          text: e.preview ?? "",
-          imageCount: e.imageCount || undefined,
-          referenceCount: e.referenceCount || undefined,
-        })),
-    ];
-  }, [homeStatus.data?.events, session.home, s.queuedInputs]);
+  useEffect(() => {
+    if (session.home && homeStatus.data) agent?.applyHomeEvents(homeStatus.data.events);
+  }, [agent, homeStatus.data, session.home]);
 
   useEffect(() => {
     const home = homeStatus.data?.home;
@@ -195,7 +181,11 @@ export function PiChat(props: PiChatProps) {
   );
   const composerCards = requestCards(waiting.filter((r) => !respondedSecrets.has(r.id)));
 
-  const homeBusy = s.isStreaming || s.hasPendingWork || queuedItems.length > 0;
+  const homeBusy =
+    s.isStreaming ||
+    s.hasPendingWork ||
+    s.queuedInputs.length > 0 ||
+    Boolean(homeStatus.data?.events.some((e) => e.status === "queued" || e.status === "running"));
   const emptyHome = Boolean(
     session.home &&
     !homeBusy &&
@@ -445,7 +435,7 @@ export function PiChat(props: PiChatProps) {
                     )}
                   >
                     <ComposeQueue
-                      items={queuedItems}
+                      items={s.queuedInputs}
                       canSteer={s.isStreaming}
                       sessionId={session.id}
                       onDone={session.home ? homeStatus.refresh : undefined}

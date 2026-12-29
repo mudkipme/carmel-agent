@@ -562,7 +562,11 @@ export const HomeStatusSchema = obj("HomeStatus", {
   home: rec(p("sessionId paused:b activityAt:n lastReadAt:n")).nullable(),
   deliveries: arr(rec(p("id status error:s!? eventId:s!?"))),
   events: arr(
-    rec(p("id status kind error:s!? createdAt:n preview:s? imageCount:i? referenceCount:i?")),
+    rec(
+      p(
+        "id requestId:s? status kind error:s!? createdAt:n preview:s? imageCount:i? referenceCount:i?",
+      ),
+    ),
   ),
 });
 export const HomeMemoryUpkeepSchema = obj("HomeMemoryUpkeep", {

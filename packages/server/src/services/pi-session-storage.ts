@@ -97,14 +97,16 @@ async function track<T>(map: Map<string, Promise<T>>, key: string, promise: Prom
 
 export async function openPiSession(sessionId: string): Promise<PiSession> {
   if (closing.has(sessionId)) await closing.get(sessionId);
+  if (opening.has(sessionId)) await opening.get(sessionId);
   const held = leases.get(sessionId);
   if (held) return (held.holders++, held.session);
-  if (opening.has(sessionId)) return (await opening.get(sessionId), openPiSession(sessionId));
   const owner = byId(sessions, sessionId)?.userId;
   if (!owner) throw new SessionEntryNotFoundError(`session ${sessionId}`);
-  const session = await track(opening, sessionId, openNative(sessionId, owner));
-  leases.set(sessionId, { session, holders: 1 });
-  return session;
+  const pending = openNative(sessionId, owner).then((session) => {
+    leases.set(sessionId, { session, holders: 1 });
+    return session;
+  });
+  return track(opening, sessionId, pending);
 }
 
 async function openNative(id: string, owner: string): Promise<PiSession> {

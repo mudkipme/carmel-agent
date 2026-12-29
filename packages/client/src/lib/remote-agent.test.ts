@@ -7,6 +7,7 @@ import type {
   AgentRunResult,
   SessionConnection,
 } from "@carmel-agent/shared";
+import type { ApiSchemas } from "@carmel-agent/shared/api";
 import { RemoteAgent } from "./remote-agent.ts";
 import type { RunEventStream } from "./update-connection.ts";
 
@@ -739,7 +740,7 @@ test("a rejected send reports the rejection and the error it failed with", async
   }
 });
 
-test("Home shows queued messages immediately and reconciles each admission with its persisted input", async () => {
+test("Home shows the first input once and queues only follow-ups while admission is pending", async () => {
   const originalFetch = globalThis.fetch;
   const earlier = { ...userMessage("same text"), homeEventId: "earlier" };
   const first = { ...userMessage("expanded command"), homeEventId: "event_1" };
@@ -755,32 +756,55 @@ test("Home shows queued messages immediately and reconciles each admission with 
     messages: [earlier],
   });
   let admit!: (response: Response) => void;
-  let nextEvent = 1;
+  const events: ApiSchemas["HomeStatus"]["events"] = [];
   globalThis.fetch = async (_input, init) => {
-    if (init?.method === "POST")
+    if (init?.method !== "POST") return Response.json(connection([earlier], null));
+    const { requestId, promptInput } = JSON.parse(String(init.body));
+    const id = `event_${events.length + 1}`;
+    events.push({
+      id,
+      requestId,
+      createdAt: events.length,
+      kind: "input",
+      status: "queued",
+      preview: promptInput.text,
+    });
+    if (events.length === 1)
       return new Promise<Response>((resolve) => {
         admit = resolve;
       });
-    return Response.json(connection([earlier], null));
+    return Response.json({ eventId: id });
   };
   try {
-    for (const text of ["/command", "same text"]) {
-      const sending = agent.prompt(text);
-      const pending = agent.getSnapshot().messages.at(-1);
-      assert.ok(pending?.role === "user");
-      assert.deepEqual(pending.content, [{ type: "text", text }]);
-      admit(Response.json({ eventId: `event_${nextEvent++}` }));
-      assert.equal((await sending).status, "accepted");
-    }
-    agent.applyConnectionSnapshot(connection([earlier], null));
-    assert.equal(agent.getSnapshot().messages.length, 3);
+    const sending = agent.prompt("/command");
+    agent.applyHomeEvents(events);
+    const pending = agent.getSnapshot().messages.at(-1);
+    assert.ok(pending?.role === "user");
+    assert.deepEqual(pending.content, [{ type: "text", text: "/command" }]);
+    assert.deepEqual(agent.getSnapshot().queuedInputs, []);
+
+    await agent.prompt("same text");
+    agent.applyHomeEvents(events);
+    assert.deepEqual(agent.getSnapshot().messages, [earlier, pending]);
+    assert.deepEqual(
+      agent.getSnapshot().queuedInputs.map((item) => item.id),
+      ["event_2"],
+    );
+
+    admit(Response.json({ eventId: "event_1" }));
+    assert.equal((await sending).status, "accepted");
     agent.applyConnectionSnapshot(connection([earlier, first], null));
-    assert.equal(agent.getSnapshot().messages.length, 3);
-    assert.deepEqual(agent.getSnapshot().messages[1], first);
+    agent.applyHomeEvents(events);
+    assert.deepEqual(agent.getSnapshot().messages, [earlier, first]);
+    assert.deepEqual(
+      agent.getSnapshot().queuedInputs.map((item) => item.id),
+      ["event_2"],
+    );
+
+    agent.applyHomeEvents([]);
     agent.applyConnectionSnapshot(connection([earlier, first, second], null));
     assert.deepEqual(agent.getSnapshot().messages, [earlier, first, second]);
-    agent.applyConnectionSnapshot(connection([earlier, first, second], null));
-    assert.deepEqual(agent.getSnapshot().messages, [earlier, first, second]);
+    assert.deepEqual(agent.getSnapshot().queuedInputs, []);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1053,6 +1077,8 @@ test("Home clears the previous run's error when a new message is admitted", asyn
     assert.equal((await agent.prompt("try again")).status, "accepted");
     await agent.refreshHome();
     assert.equal(agent.getSnapshot().errorMessage, undefined);
+    agent.applyHomeEvents([{ id: "event_retry", kind: "input", status: "failed", createdAt: 1 }]);
+    assert.deepEqual(agent.getSnapshot().messages, [failed]);
   } finally {
     globalThis.fetch = originalFetch;
   }

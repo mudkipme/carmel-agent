@@ -615,6 +615,7 @@ export interface ApiSchemas {
     }>;
     events: Array<{
       id: string;
+      requestId?: string;
       status: string;
       kind: string;
       error?: string | null;

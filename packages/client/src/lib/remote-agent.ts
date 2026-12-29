@@ -1,5 +1,5 @@
 import { i18n } from "@lingui/core";
-import { apiRoutes } from "@carmel-agent/shared/api";
+import { apiRoutes, type ApiSchemas } from "@carmel-agent/shared/api";
 import type {
   AgentMessage,
   Api,
@@ -26,6 +26,7 @@ import {
   buildAgentSnapshot,
   confirmPendingMessage,
   createTranscriptState,
+  homeEventId,
   normalizePromptInput,
   prependOlderHistoryPage,
   type AgentConnection,
@@ -55,6 +56,7 @@ export class RemoteAgent {
   private stopRequested = false;
   private connectionRefresh = 0;
   private refreshWhenIdle = false;
+  private homeQueue: AgentSnapshot["queuedInputs"] = [];
 
   constructor(
     private readonly config: {
@@ -108,6 +110,8 @@ export class RemoteAgent {
 
   private notify() {
     this.snapshotValue = buildAgentSnapshot(this.state, this.isStreaming, this.reconnectError);
+    if (this.homeQueue.length)
+      this.snapshotValue.queuedInputs = [...this.state.queuedInputs, ...this.homeQueue];
     for (const onChange of this.storeListeners) onChange();
   }
 
@@ -192,9 +196,16 @@ export class RemoteAgent {
     } else if (this.abortController && !this.config.home) {
       throw new Error(i18n._("Agent is already processing."));
     }
+    const queued =
+      this.config.home &&
+      (this.isStreaming ||
+        this.state.hasPendingWork ||
+        this.state.pendingMessages.length > 0 ||
+        this.homeQueue.length > 0);
     const pendingMessage: PendingMessage | undefined =
-      promptInput && !(this.config.home && this.isStreaming)
+      promptInput && !queued
         ? {
+            requestId: this.config.home ? crypto.randomUUID() : undefined,
             message: {
               role: "user",
               content: [{ type: "text", text: promptInput.text }, ...(promptInput.images ?? [])],
@@ -227,7 +238,7 @@ export class RemoteAgent {
           {
             method: "POST",
             body: JSON.stringify({
-              requestId: crypto.randomUUID(),
+              requestId: pendingMessage?.requestId ?? crypto.randomUUID(),
               promptInput,
               modelRefId: this.config.modelRefId,
               thinkingLevel: this.state.thinkingLevel,
@@ -528,6 +539,41 @@ export class RemoteAgent {
     const page = await api.getSessionHistory(this.config.sessionId, this.state.olderCursor);
     prependOlderHistoryPage(this.state, page);
     this.config.onHistoryPage?.(page);
+    this.notify();
+  }
+
+  applyHomeEvents(events: ApiSchemas["HomeStatus"]["events"]) {
+    const pending = this.state.pendingMessages[0];
+    const current =
+      pending &&
+      events.find(
+        (e) => e.id === pending.eventId || (e.requestId && e.requestId === pending.requestId),
+      );
+    if (current) {
+      pending.eventId = current.id;
+      if (
+        current.status === "failed" ||
+        current.status === "interrupted" ||
+        this.state.messages.some((m) => homeEventId(m) === current.id)
+      )
+        this.state.pendingMessages = [];
+    }
+    this.homeQueue = events
+      .filter(
+        (e) =>
+          e !== current &&
+          e.kind === "input" &&
+          (e.status === "queued" || e.status === "preparing") &&
+          !this.state.messages.some((m) => homeEventId(m) === e.id),
+      )
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((e) => ({
+        id: e.id,
+        mode: "followUp",
+        text: e.preview ?? "",
+        imageCount: e.imageCount || undefined,
+        referenceCount: e.referenceCount || undefined,
+      }));
     this.notify();
   }
 
