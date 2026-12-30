@@ -31,8 +31,6 @@ RUN apt-get update && \
       iproute2 \
       jq \
       less \
-      libegl1 \
-      libvulkan1 \
       lsof \
       net-tools \
       netcat-openbsd \
@@ -55,14 +53,6 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/* && \
     ln -sf /usr/bin/python3 /usr/local/bin/python && \
     ln -sf /usr/bin/fdfind /usr/local/bin/fd
-
-# Vulkan programs can use a GPU that CARMEL_BASH_GPU exposes. The NVIDIA
-# container toolkit injects the driver (libGLX_nvidia, the Vulkan ICD manifest,
-# /dev/nvidia*) but never the vendor-neutral GLVND/loader libraries -- those must
-# come from the image. libvulkan1 is the Vulkan loader; libegl1 pulls in
-# libEGL.so.1, which libGLX_nvidia dlopens during ICD init. Without libegl1 that
-# init fails and vk_icdGetInstanceProcAddr returns NULL for vkCreateInstance,
-# even though nvidia-smi sees the GPU.
 
 # agent-browser drives the bundled Chromium. The browser profile is tool state,
 # so it lives in the agent's private $HOME; downloads stay under /workspace where

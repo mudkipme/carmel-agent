@@ -15,7 +15,6 @@ Object.assign(process.env, {
   CARMEL_HOST_UID: process.env.CARMEL_HOST_UID ?? String(process.getuid!()),
   CARMEL_HOST_GID: process.env.CARMEL_HOST_GID ?? String(process.getgid!()),
   CARMEL_BASH_IMAGE: image,
-  CARMEL_BASH_GPU: "",
 });
 const {
   ensureEnvironmentContainer,

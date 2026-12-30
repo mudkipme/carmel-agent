@@ -35,7 +35,9 @@ podman compose up -d --force-recreate
 On restart, the server applies database migrations, removes old runners, and starts new ones from the updated runner image as needed. Workspaces and homes are kept.
 
 ::: tip Upgrading from a version that ran Knowledge in containers
-Knowledge is indexed again automatically. Semantic search stays off until an administrator sets up an [embedding endpoint](/guide/knowledge#semantic-search), and everyone who used semantic search in Home memory turns it on again, because notes are now sent to that endpoint. The `CARMEL_KNOWLEDGE_*` variables no longer have any effect. You can delete `knowledge/` and `knowledge-models/` from the data directory.
+The server rebuilds the Knowledge index automatically. Remove any `CARMEL_KNOWLEDGE_*` variables from your deployment. You can delete the old `knowledge/` directory from `data/`.
+
+To restore semantic search, an administrator must configure an [OpenAI-compatible or Ollama embedding endpoint](/guide/knowledge#semantic-search). Each user must turn semantic search back on for Home memory because their notes will be sent to that endpoint.
 :::
 
 Always upgrade the server and runner images together, and keep the same `CARMEL_SECRET_KEY`.

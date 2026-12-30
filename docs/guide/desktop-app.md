@@ -71,7 +71,6 @@ Runners get 2 CPUs and 2 GB of memory unless you set `CARMEL_BASH_CPUS` and `CAR
 
 These systems run containers in a virtual machine, so a local server differs from one on Linux:
 
-- [GPU passthrough](/self-hosting/sandbox#gpu-passthrough) is unavailable.
 - With WSL Containers, `CARMEL_BASH_PIDS_LIMIT` has no effect.
 - On Windows, a [mount](/self-hosting/sandbox#mounts) of `C:\Users\me\notes` appears to the agent as `/mnt/c/Users/me/notes` unless you give it another path.
 

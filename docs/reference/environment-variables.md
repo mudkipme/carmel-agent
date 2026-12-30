@@ -89,7 +89,6 @@ OIDC is off until `CARMEL_OIDC_ISSUER` is set. See [Users and sign-in](/self-hos
 | `CARMEL_BASH_PIDS_LIMIT`      | `512`                                         | Process limit per runner.                                                                                                                                                                  |
 | `CARMEL_INSTANCE_ID`          | —                                             | Separates the runners of several Carmel Agent servers that share one container runtime. Without it, each server removes the others' runners when it starts. Letters, digits, `_`, and `-`. |
 | `CARMEL_BASH_IDLE_MINUTES`    | `15`                                          | Idle minutes before a runner is removed.                                                                                                                                                   |
-| `CARMEL_BASH_GPU`             | —                                             | Comma-separated CDI device IDs for runners, such as `nvidia.com/gpu=all`.                                                                                                                  |
 | `CARMEL_BASH_SELINUX_RELABEL` | `true`                                        | Relabel runner bind mounts with `:z`. Set `false` to disable.                                                                                                                              |
 
 ## Compose only

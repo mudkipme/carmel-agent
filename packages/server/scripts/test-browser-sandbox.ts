@@ -12,7 +12,6 @@ Object.assign(process.env, {
   DATABASE_URL: ":memory:",
   CARMEL_AGENT_DATA_DIR: directory,
   CARMEL_BASH_IMAGE: image,
-  CARMEL_BASH_GPU: "",
   CARMEL_BASH_MEMORY_MB: "1024",
   CARMEL_HOST_DATA_DIR: directory,
   CARMEL_HOST_UID: process.env.CARMEL_HOST_UID ?? String(process.getuid!()),

@@ -139,5 +139,5 @@ You can also run the server directly from a checkout with Node.js 24 and pnpm 11
 
 - [Production setup](/self-hosting/production) — HTTPS, reverse proxies, and a pre-launch checklist.
 - [Users and sign-in](/self-hosting/users-and-sign-in) — accounts and single sign-on.
-- [Sandbox and runner](/self-hosting/sandbox) — resource limits, mounts, GPUs, and custom images.
+- [Sandbox and runner](/self-hosting/sandbox) — resource limits, mounts, and custom images.
 - [Backups and upgrades](/self-hosting/backups-and-upgrades) — keeping your data safe across releases.

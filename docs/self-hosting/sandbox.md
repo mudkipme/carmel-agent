@@ -76,16 +76,6 @@ Administrators can add host folders to an environment under **Agent Settings →
 - Targets inside a read-only parent mount must already exist. Symlinked mount-point paths are rejected.
 - On SELinux hosts, runner bind mounts are relabeled with `:z`. Set `CARMEL_BASH_SELINUX_RELABEL=false` to disable this.
 
-## GPU passthrough
-
-Set `CARMEL_BASH_GPU` to one or more [CDI](https://github.com/cncf-tags/container-device-interface) device IDs to give runners GPU access:
-
-```dotenv
-CARMEL_BASH_GPU=nvidia.com/gpu=all
-```
-
-CDI must be configured on the host. It injects device nodes and driver libraries; CUDA developer tools such as `nvcc` must be in the runner image if agents need them.
-
 ## Container socket detection
 
 `CARMEL_PODMAN_SOCKET` sets the socket path explicitly. Despite its name, it works with Docker too. When unset, Carmel Agent tries, in order:

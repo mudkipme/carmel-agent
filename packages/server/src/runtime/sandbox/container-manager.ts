@@ -58,10 +58,6 @@ const config = {
   nanoCpus: Math.round(positiveNumber(process.env.CARMEL_BASH_CPUS, 1) * 1e9),
   pidsLimit: positiveNumber(process.env.CARMEL_BASH_PIDS_LIMIT, 512, true),
   idleTtlMs: positiveNumber(process.env.CARMEL_BASH_IDLE_MINUTES, 15, true) * 60_000,
-  gpuDevices: (process.env.CARMEL_BASH_GPU ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
   selinuxRelabel: process.env.CARMEL_BASH_SELINUX_RELABEL !== "false",
 };
 
@@ -364,9 +360,6 @@ async function createEnvironmentContainer(env: EnvironmentRecord, identity: Sand
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
         ...(env.network ? {} : { NetworkMode: "none" }),
-        ...(config.gpuDevices.length
-          ? { DeviceRequests: [{ Driver: "cdi", DeviceIDs: config.gpuDevices }] }
-          : {}),
       },
     },
   );

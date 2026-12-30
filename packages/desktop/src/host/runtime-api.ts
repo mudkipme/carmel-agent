@@ -30,7 +30,6 @@ type DockerSpec = {
     PidsLimit?: number;
     CapDrop?: string[];
     NetworkMode?: string;
-    DeviceRequests?: unknown[];
   };
 };
 
@@ -84,8 +83,6 @@ export function createRuntimeApi({
 
   const containerSpec = (name: string, spec: DockerSpec): ContainerSpec => {
     const host = spec.HostConfig ?? {};
-    if (host.DeviceRequests?.length)
-      throw new Error("GPU passthrough is not available with this container runtime.");
     return {
       name,
       image: spec.Image,
