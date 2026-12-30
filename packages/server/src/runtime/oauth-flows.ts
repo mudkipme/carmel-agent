@@ -105,7 +105,7 @@ function notifyOAuthFlow(flow: OAuthFlow, event: AuthEvent) {
   } else if (event.type === "device_code") {
     flow.status = "auth";
     flow.auth = {
-      url: event.verificationUri,
+      url: event.verificationUriComplete ?? event.verificationUri,
       instructions: [
         `Enter code: ${event.userCode}`,
         event.expiresInSeconds

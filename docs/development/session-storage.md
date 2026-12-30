@@ -2,7 +2,7 @@
 
 How Carmel Agent stores conversations and recovers runs with Pi Durable. This page is for contributors; for backups, see [Backups and upgrades](/self-hosting/backups-and-upgrades).
 
-Carmel Agent uses Pi 1.11.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
+Carmel Agent uses Pi 1.12.0 and `@earendil-works/pi-durable` for execution and conversation storage. Pi Durable's native Node SQLite backend replaces `pi-session-backend-sqlite-node` and the harness formerly shipped inside `pi-agent-core`. Carmel Agent's metadata, authentication, issues, and schedules remain in the existing Drizzle database.
 
 [Questions and session credentials](/guide/questions-and-credentials) use native run termination and idempotent submissions, with request lifecycle and encrypted credential storage owned by Carmel Agent.
 
@@ -50,7 +50,7 @@ Tools default to `replay: "unsafe"`. Pi records intent before executing them; af
 - Native threshold, background, and overflow compaction. Small model windows get scaled reserve/tail settings: Durable's `enabled` flag controls overflow recovery too, so the old threshold-only disable workaround is removed.
 - Pi's `azure` provider identifier.
 
-Pi 1.11.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
+Pi 1.12.0 still has no Durable grep/find/ls implementations. Those three guarded Agent-loop tools retain a small bridge into native `ToolRegistration`; Carmel Agent's generic tool/result compatibility layers are gone.
 
 Workspace authorization, container execution, credential selection, nested-call admission limits, and issue review/cron policy remain Carmel Agent responsibilities. Pi's host filesystem resource loaders bypass the guarded environment, so Carmel Agent retains guarded discovery. Prompt argument helpers are still not public exports (`parseCommandArgs` and `substituteArgs` live only in the package's internal `dist/core/prompt-templates` module), so their positional/default/slice semantics remain in the adapter, including the 1.3.0 rule that `""` and `''` are real arguments and the 1.5.1 quoting fixes. Native Durable task primitives could underpin future application workflows, but do not replace cron scheduling or issue review policy by themselves.
 
@@ -110,7 +110,28 @@ Carmel Agent does not inject a clock into system instructions or user messages, 
 
 Named sections reduce redundant storage writes. They preserve the request prefix when the selected model supports mid-conversation system changes; otherwise Pi collapses section updates into the leading system prompt. Keeping a changing clock out of the prompt protects conversation-history caching in both cases. MCP tools are sorted by name within each configured server, keeping native declarations and Codemode's embedded catalog stable when a reconnect returns the same tools in another order.
 
-Pi Durable is experimental. Versions are pinned to 1.11.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.11.0/packages/durable).
+Pi Durable is experimental. Versions are pinned to 1.12.0, including `@earendil-works/chord`, which Pi Durable depends on at that exact version. The storage contracts, stable entry IDs, restart replay policies, and streaming/reconnect behavior are covered by integration tests. Storage errors now fail and close the native session; pending waits reject instead of retrying operations on it. Existing task and live-document versions migrate through Pi's native definitions. See the [Pi Durable announcement](https://earendil.com/posts/pi-durable/) and [upstream package documentation](https://github.com/earendil-works/pi/tree/v1.12.0/packages/durable).
+
+## Pi 1.12.0
+
+No storage migration, and no adapter had to change. Chord removed its app kit and workers component; Carmel Agent uses neither.
+
+Adopted:
+
+- Codemode scripts get up to 1 MiB of a `bash` call's output instead of the last 2,000 lines or 50 KB the model sees. Pi reads it back from the spill file through the guarded environment. The sandbox redacts credentials before writing that file, so the redaction wrapper keeps `api.outputWindow` for `bash`; clearing it would limit scripts to the tail again. An agent with command permission but neither read nor edit permission also still gets the tail, because the guarded environment refuses the read. Nested results are stored in the session database until the script settles.
+- Compaction summaries have no output cap of their own. High thinking levels could use up the old cap, after which every later compaction of that conversation failed the same way. `reserveTokens`, including Carmel Agent's scaled values, now only decides when compaction starts.
+- Device-code sign-in opens the provider's `verificationUriComplete` when there is one, so the code is already filled in. The code is still shown for comparison. Radius is the first provider to send it separately.
+- `semver` 7.8.6 fixes a ReDoS (GHSA-rfgr-cjwv-66j6).
+
+Not adopted:
+
+- `ExecutionError.exited`: it explains a timeout caused by background processes that outlive the shell. On Podman the exec stream ends when the shell exits, so such a command returns its exit code immediately and never reaches the timeout.
+- `ToolExecutionApi.caller`: no Carmel Agent tool does extra work to build its `structuredOutput`.
+- `compareProviders`: it lists Pi's partner providers first. The settings page keeps alphabetical order.
+
+Reviewed against 1.12.0 and still custom: the items listed under 1.9.0 below.
+
+See the [Durable changelog](https://github.com/earendil-works/pi/blob/v1.12.0/packages/durable/CHANGELOG.md).
 
 ## Pi 1.11.0
 

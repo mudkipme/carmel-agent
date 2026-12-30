@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { TaskId, ToolRegistration } from "@earendil-works/pi-durable";
@@ -8,6 +10,7 @@ import { agents } from "../db/schema.ts";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createServerExecution } from "./tools.ts";
 import { agentEnvironmentId, createSession } from "../test-support.ts";
+import { executeNativeCodemode } from "../effectors/testing/codemode.ts";
 import { fauxHarnessModels, openTestHarness } from "../effectors/testing/pi-harness.ts";
 import {
   answerQuestion,
@@ -17,6 +20,7 @@ import {
 } from "../services/user-requests.ts";
 import { readEnvironmentSecretEnv, storeSessionSecret } from "../services/environment-secrets.ts";
 import { createBashTool, type ExecutionEnv } from "../effectors/pi-durable/index.ts";
+import { AgentExecutionEnv } from "./execution-env.ts";
 import {
   USER_REQUEST_SIGNAL_KEY,
   UserRequestResponse,
@@ -96,6 +100,40 @@ test("credential redaction preserves bash retained output and nested structured 
     await run.prompt("Check shell output");
   } finally {
     await run.close();
+    if (previous === undefined) delete process.env.CARMEL_SECRET_KEY;
+    else process.env.CARMEL_SECRET_KEY = previous;
+  }
+});
+
+test("scripts get bash output past the model's limit through the guarded environment and redaction", async () => {
+  const previous = process.env.CARMEL_SECRET_KEY;
+  process.env.CARMEL_SECRET_KEY = "bash-spill-test-key";
+  const fixture = createSession();
+  storeSessionSecret(fixture.userId, fixture.sessionId, "GITHUB_TOKEN", "spill-test-token");
+  const env = new AgentExecutionEnv(
+    db.select().from(agents).where(eq(agents.id, fixture.agentId)).get()!,
+  );
+  const output = `first line\n${"x".repeat(200_000)}\nlast line\n`;
+  const spill = join(env.tmpDir, "output-spill-test.txt");
+  env.exec = async (_command, options, context) => {
+    await writeFile(spill, output);
+    options?.onOutput?.(output, context, { stream: "stdout" });
+    return { ok: true, value: { exitCode: 0, spillPath: env.toContainerPath(spill) } };
+  };
+  try {
+    const result = await executeNativeCodemode(
+      tools(fixture, [createBashTool()]),
+      `const { output, truncated } = await tools.bash({ command: "test" });
+      text({ length: output.length, head: output.slice(0, 10), truncated });`,
+      { env },
+    );
+    const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+    assert.match(text, new RegExp(`"length":\\s*${output.length}`));
+    assert.match(text, /"head":\s*"first line"/);
+    assert.match(text, /"truncated":\s*false/);
+  } finally {
+    await rm(spill, { force: true });
+    await env.cleanup(BACKGROUND_CONTEXT);
     if (previous === undefined) delete process.env.CARMEL_SECRET_KEY;
     else process.env.CARMEL_SECRET_KEY = previous;
   }

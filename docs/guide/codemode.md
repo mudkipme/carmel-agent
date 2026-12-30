@@ -39,12 +39,13 @@ Nested calls appear with their status and duration under **Show work**, both liv
 
 Scripts run in a QuickJS WebAssembly sandbox with no direct filesystem, network, shell, imports, or access to secrets. Everything external goes through the injected tools, with the agent's normal permissions, workspace boundaries, and MCP allowlists.
 
-| Limit                 | Value                                     |
-| --------------------- | ----------------------------------------- |
-| Deadline              | 60 seconds                                |
-| Memory                | 64 MiB                                    |
-| Tool calls per script | 250 (also counted toward the run's limit) |
-| Text output           | 50 KiB / 2,000 lines                      |
+| Limit                  | Value                                     |
+| ---------------------- | ----------------------------------------- |
+| Deadline               | 60 seconds                                |
+| Memory                 | 64 MiB                                    |
+| Tool calls per script  | 250 (also counted toward the run's limit) |
+| Text output            | 50 KiB / 2,000 lines                      |
+| `bash` output per call | 1 MiB, then the middle is omitted         |
 
 A script can lower its own output budget and deadline with an optional first line:
 
