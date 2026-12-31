@@ -470,6 +470,7 @@ export const homeMemorySettings = sqliteTable(
       .default([]),
     generation: integer("generation").notNull().default(0),
     learnAfter: integer("learn_after").notNull().default(0),
+    crossSessionLearnAfter: integer("cross_session_learn_after"),
     lastCaptureAt: integer("last_capture_at"),
     /** Diagnostics for the most recent learning call, including failures. */
     lastCapture: text("last_capture", { mode: "json" }).$type<HomeMemoryCaptureReport>(),
@@ -497,6 +498,7 @@ export const homeMemories = sqliteTable(
     title: text("title").notNull().default(""),
     contributorId: text("contributor_id"),
     slot: text("slot").notNull().default(""),
+    aboutUser: integer("about_user", { mode: "boolean" }).notNull().default(false),
     pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
     origin: text("origin").$type<"manual" | "explicit" | "automatic">().notNull(),
     sourceEventId: text("source_event_id").references(() => homeEvents.id, {
@@ -504,12 +506,48 @@ export const homeMemories = sqliteTable(
     }),
     sourceEntryId: text("source_entry_id"),
     sourceQuote: text("source_quote"),
+    sources: text("sources", { mode: "json" })
+      .$type<{ sessionId: string; entryId: string }[]>()
+      .notNull()
+      .default([]),
     expiresAt: integer("expires_at"),
     revision: integer("revision").notNull().default(1),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [index("home_memories_owner").on(table.userId, table.agentId)],
+);
+
+export const forgottenMessages = sqliteTable(
+  "forgotten_messages",
+  {
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sessionId, table.entryId] })],
+);
+
+export const homeMemoryUndo = sqliteTable(
+  "home_memory_undo",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    after: text("after").notNull(),
+    changes: text("changes", { mode: "json" })
+      .$type<{
+        restore: (typeof homeMemories.$inferSelect)[];
+        created: string[];
+      }>()
+      .notNull(),
+  },
+  (table) => [index("home_memory_undo_owner").on(table.userId, table.agentId, table.id)],
 );
 
 export const homeMemoryRevisions = sqliteTable(

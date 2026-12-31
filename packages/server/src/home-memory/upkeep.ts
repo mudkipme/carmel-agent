@@ -1,6 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   HomeMemoryCaptureReport,
@@ -8,16 +6,17 @@ import type {
   HomeMemoryOverview,
   HomeMemoryTidyReport,
 } from "@carmel-agent/shared";
-import { db, sqlite } from "../db/index.ts";
-import { agents, homeEvents, homeMemories, sessions } from "../db/schema.ts";
+import { db } from "../db/index.ts";
+import { agents, homeEvents, homeMemories, homeMemoryUndo, sessions } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
 import { HttpError } from "../errors.ts";
-import { dataDir } from "../paths.ts";
+import { protectJsonSecret, revealJsonSecret } from "../security.ts";
 import { getActiveAgentRunForSessionId } from "../runtime/run-stream.ts";
 import { readHome } from "../services/agent-homes.ts";
 import { byId, columnValues, deleteRows, findAll, findOne } from "../services/db-helpers.ts";
 import { resolveModelContext } from "../services/model-context.ts";
-import { readSessionMessages } from "../services/session-store.ts";
+import { readSessionMessageEntries } from "../services/session-store.ts";
+import { forgottenEntryIds } from "../services/session-memory-links.ts";
 import {
   askJsonModel,
   emptyCaptureReport,
@@ -36,7 +35,6 @@ import {
   deleteMemoriesById,
   factIdentity,
   homeMemoryOwner,
-  isAboutUserSlot,
   isHomeMemoryForgotten,
   memoryIdentity,
   mergeAliases,
@@ -64,50 +62,72 @@ const STALE_WORK_LOG =
   /\b(?:merged|shipped|deployed|released|completed|resolved|cancelled|closed|fixed\s+in\s+pr|pull\s+request\s+#?\d+\s+is\s+done)\b/iu;
 
 type MemoryRow = typeof homeMemories.$inferSelect;
-type UndoSnapshot = { at: number; rows: MemoryRow[] };
-type DreamLine = { by: "user" | "assistant"; text: string };
+type DreamLine = { entryId?: string; by: "user" | "assistant"; text: string };
 type DreamConversation = { sessionId: string; title: string; lines: DreamLine[] };
 type Contradiction = { a: number; b: number; keep: "a" | "b"; remainder?: string };
 type TopicMove = { memoryId: string; scope: string; aliases: string[] };
 
 const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
-const undoFilePath = (userId: string, agentId: string) =>
-  resolve(dataDir, "home-memory-undo", `${sha256(JSON.stringify([userId, agentId]))}.json`);
+const undoOwner = (userId: string, agentId: string) =>
+  and(eq(homeMemoryUndo.userId, userId), eq(homeMemoryUndo.agentId, agentId));
 
-function readUndoSnapshots(userId: string, agentId: string): UndoSnapshot[] {
-  const path = undoFilePath(userId, agentId);
-  if (!existsSync(path)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((x): x is UndoSnapshot =>
-          Boolean(
-            x &&
-            typeof x === "object" &&
-            typeof (x as UndoSnapshot).at === "number" &&
-            Array.isArray((x as UndoSnapshot).rows),
-          ),
-        )
-      : [];
-  } catch {
-    return [];
-  }
+export const clearHomeMemoryUpkeepUndo = (userId: string, agentId: string) =>
+  deleteRows(homeMemoryUndo, undoOwner(userId, agentId));
+
+const notebookVersion = (rows: Pick<MemoryRow, "id" | "revision">[]) =>
+  sha256(
+    rows
+      .map((r) => r.id + ":" + r.revision)
+      .sort()
+      .join("\n"),
+  );
+
+const undoHistory = (userId: string, agentId: string) =>
+  db
+    .select({ id: homeMemoryUndo.id, after: homeMemoryUndo.after })
+    .from(homeMemoryUndo)
+    .where(undoOwner(userId, agentId))
+    .orderBy(desc(homeMemoryUndo.id))
+    .all();
+
+export function hasHomeMemoryUpkeepUndo(userId: string, agentId: string, rows: MemoryRow[]) {
+  const latest = undoHistory(userId, agentId)[0];
+  return !!latest && latest.after === notebookVersion(rows);
 }
 
-function writeUndoSnapshots(userId: string, agentId: string, snapshots: UndoSnapshot[]) {
-  const path = undoFilePath(userId, agentId);
-  if (!snapshots.length) return rmSync(path, { force: true });
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(snapshots.slice(-3)), "utf8");
-}
+const noteVersions = (userId: string, agentId: string) =>
+  db
+    .select({ id: homeMemories.id, revision: homeMemories.revision })
+    .from(homeMemories)
+    .where(homeMemoryOwner(userId, agentId))
+    .all();
 
-export const hasHomeMemoryUpkeepUndo = (userId: string, agentId: string) =>
-  readUndoSnapshots(userId, agentId).length > 0;
-function popUndo(userId: string, agentId: string): UndoSnapshot | null {
-  const current = readUndoSnapshots(userId, agentId),
-    latest = current.pop() ?? null;
-  if (latest) writeUndoSnapshots(userId, agentId, current);
-  return latest;
+function saveUndo(userId: string, agentId: string, before: MemoryRow[]) {
+  const after = noteVersions(userId, agentId);
+  const revisions = new Map(after.map((n) => [n.id, n.revision]));
+  const restore = before.filter((note) => {
+    const revision = revisions.get(note.id);
+    revisions.delete(note.id);
+    return revision !== note.revision;
+  });
+  if (!restore.length && !revisions.size) return;
+  const changes = protectJsonSecret({ restore, created: [...revisions.keys()] })!;
+  db.transaction(() => {
+    const history = undoHistory(userId, agentId);
+    if (history.length && history[0].after !== notebookVersion(before))
+      clearHomeMemoryUpkeepUndo(userId, agentId);
+    else if (history.length >= 3)
+      deleteRows(
+        homeMemoryUndo,
+        inArray(
+          homeMemoryUndo.id,
+          history.slice(2).map((r) => r.id),
+        ),
+      );
+    db.insert(homeMemoryUndo)
+      .values({ userId, agentId, after: notebookVersion(after), changes })
+      .run();
+  });
 }
 
 const cleanScope = (raw: string) =>
@@ -269,35 +289,42 @@ const dreamPrompt = (input: {
         .join("\n") || "(empty)"
     }`,
     `Existing topics:\n${input.topics?.trim() || "(none yet)"}`,
-    'Notice cross-conversation patterns: "learned" (lasting pattern in >=2 conversations, 3rd person, absolute YYYY-MM-DD dates, 1-based "from", matching "evidence" quotes, optional aboutUser/topic/topicAliases, confidence>=0.7), "outdated" (0-based notebook "line", current fact "now", "from", "evidence"), "ideas" (<=3 recurring automations with >=2 "from").',
-    'Answer ONLY JSON: {"learned": [{"text": "...", "from": [1, 2], "evidence": ["q1", "q2"], "aboutUser": false, "topic": "optional", "topicAliases": ["..."], "confidence": 0.85}], "outdated": [{"line": 0, "now": "...", "from": [1], "evidence": ["q1"]}], "ideas": [{"text": "...", "from": [1, 2]}]}',
+    'Use only direct quotes from the user as evidence. Notice cross-conversation patterns: "learned" (lasting pattern in >=2 conversations, 3rd person, absolute YYYY-MM-DD dates, 1-based "from", matching "evidence" quotes, optional topic/topicAliases, confidence>=0.7), "outdated" (0-based notebook "line", current fact "now", "from", "evidence"), "ideas" (<=3 recurring automations with >=2 "from").',
+    'Answer ONLY JSON: {"learned": [{"text": "...", "from": [1, 2], "evidence": ["q1", "q2"], "topic": "optional", "topicAliases": ["..."], "confidence": 0.85}], "outdated": [{"line": 0, "now": "...", "from": [1], "evidence": ["q1"]}], "ideas": [{"text": "...", "from": [1, 2]}]}',
   ].join("\n\n");
 
-export function checkDreamFacts(
+function dreamEvidence(
   statement: string,
   from: readonly number[],
   evidence: readonly string[] | undefined,
   conversations: readonly DreamConversation[],
-): boolean {
-  if (!evidence || evidence.length < from.length) return false;
+) {
+  if (!evidence || evidence.length < from.length) return;
+  const sources: MemoryRow["sources"] = [];
   const combinedQuotes: string[] = [];
   for (let i = 0; i < from.length; i++) {
     const conv = conversations[from[i]! - 1],
       quote = evidence[i]?.trim() ?? "";
-    if (!conv || quote.length < 4) return false;
+    if (!conv || quote.length < 4) return;
     const folded = foldQuote(quote);
-    if (!foldQuote(conv.lines.map((l) => l.text).join(" ")).includes(folded)) return false;
+    const matches = conv.lines.filter((l) => l.by === "user" && foldQuote(l.text).includes(folded));
+    if (matches.length !== 1) return;
+    const entryId = matches[0]!.entryId;
+    if (entryId) sources.push({ sessionId: conv.sessionId, entryId });
     combinedQuotes.push(folded);
   }
   const allQuotes = combinedQuotes.join(" ");
   for (const num of statement
     .replace(/\b\d{4}-\d{2}-\d{2}\b/gu, "")
     .match(/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?(?![\p{L}\p{N}])/gu) ?? [])
-    if (!allQuotes.includes(num.toLowerCase())) return false;
+    if (!allQuotes.includes(num.toLowerCase())) return;
   for (const url of statement.match(/https?:\/\/\S+/giu) ?? [])
-    if (!allQuotes.includes(url.toLowerCase())) return false;
-  return true;
+    if (!allQuotes.includes(url.toLowerCase())) return;
+  return sources;
 }
+
+export const checkDreamFacts = (...args: Parameters<typeof dreamEvidence>) =>
+  Boolean(dreamEvidence(...args));
 
 function parseDream(text: string, conversationCount: number, noteCount: number) {
   const parsed = parseJsonObject(text);
@@ -320,10 +347,6 @@ function parseDream(text: string, conversationCount: number, noteCount: number) 
     text: cleanSentence,
     from: cite(DREAM_MIN_CONVERSATIONS),
     evidence: optionalEvidence,
-    aboutUser: z
-      .unknown()
-      .optional()
-      .transform((v) => v === true),
     topic: z
       .unknown()
       .optional()
@@ -382,81 +405,48 @@ async function withUpkeepLock<T>(
   }
 }
 
-function deduplicateNotes(userId: string, agentId: string, at: number): number {
+const tidyCandidates = (userId: string, agentId: string, background: boolean) =>
+  activeHomeMemories(userId, agentId).filter(
+    (n) => !n.pinned && !n.aboutUser && (!background || n.origin === "automatic"),
+  );
+
+function deduplicateNotes(
+  userId: string,
+  agentId: string,
+  at: number,
+  background: boolean,
+): number {
   let removed = 0;
-  for (const group of groupBy(
-    activeHomeMemories(userId, agentId),
-    (n) => factIdentity(n.content) || undefined,
-  ).values()) {
+  for (const group of groupBy(tidyCandidates(userId, agentId, background), (n) => {
+    const fact = factIdentity(n.content);
+    return fact ? JSON.stringify([fact, n.expiresAt]) : undefined;
+  }).values()) {
     if (group.length < 2) continue;
     const [winner, ...rest] = [...group].sort(
       (a, b) =>
-        Number(b.pinned) - Number(a.pinned) ||
-        Number(b.placement === "core") - Number(a.placement === "core") ||
         Number(a.origin === "automatic") - Number(b.origin === "automatic") ||
+        Number(b.placement === "core") - Number(a.placement === "core") ||
         b.updatedAt - a.updatedAt ||
         a.id.localeCompare(b.id),
     );
     const losers = rest.filter(
       (l) =>
-        !l.pinned &&
-        (!winner!.scope || !l.scope || memoryIdentity(winner!.scope) === memoryIdentity(l.scope)),
+        !winner!.scope || !l.scope || memoryIdentity(winner!.scope) === memoryIdentity(l.scope),
     );
     if (!losers.length) continue;
     const aliases = mergeAliases(winner!.aliases, ...losers.map((i) => i.aliases));
     const scope = winner!.scope || losers.find((i) => i.scope)?.scope || "",
       title = winner!.title || losers.find((i) => i.title)?.title || "";
-    const slot =
-      isAboutUserSlot(winner!.slot) || !losers.some((i) => isAboutUserSlot(i.slot))
-        ? winner!.slot
-        : losers.find((i) => isAboutUserSlot(i.slot))!.slot;
     if (
       scope !== winner!.scope ||
       title !== winner!.title ||
-      slot !== winner!.slot ||
       JSON.stringify(aliases) !== JSON.stringify(winner!.aliases)
     )
-      bumpMemory(winner!, { scope, title, slot, aliases }, at);
+      bumpMemory(winner!, { scope, title, aliases }, at);
     deleteMemoriesById(losers.map((i) => i.id));
     removed += losers.length;
   }
   return removed;
-}
-
-function coalesceTopicNotes(userId: string, agentId: string, at: number): number {
-  let coalesced = 0;
-  const groups = groupBy(activeHomeMemories(userId, agentId), (n) =>
-    n.pinned ||
-    n.placement !== "topic" ||
-    n.origin !== "automatic" ||
-    n.expiresAt !== null ||
-    !n.scope.trim() ||
-    n.content.length > 400
-      ? undefined
-      : memoryIdentity(n.scope),
-  );
-  for (const group of groups.values()) {
-    if (group.length < 3) continue;
-    const sorted = [...group].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-    const [primary, ...others] = sorted;
-    const seen = new Set<string>(),
-      lines: string[] = [];
-    for (const item of sorted)
-      for (const rawLine of item.content.split("\n")) {
-        const line = rawLine.replace(/^\s*[-*•]\s+/u, "").trim(),
-          key = factIdentity(line);
-        if (key && !seen.has(key)) {
-          seen.add(key);
-          lines.push(`- ${line}`);
-        }
-      }
-    const content = lines.join("\n").slice(0, 20_000);
-    if (!content) continue;
-    bumpMemory(primary!, { content, aliases: mergeAliases(...sorted.map((i) => i.aliases)) }, at);
-    deleteMemoriesById(others.map((i) => i.id));
-    coalesced += others.length;
-  }
-  return coalesced;
 }
 
 export async function organizeHomeMemories(
@@ -464,20 +454,19 @@ export async function organizeHomeMemories(
   agentId: string,
   at = now(),
   resolveModel = resolveModelContext,
+  background = false,
 ): Promise<number> {
   const settings = readHomeMemorySettings(userId, agentId);
   if (settings.mode === "off") return 0;
   const judgedCore = new Set(settings.lastCapture?.judgedCore ?? []),
-    active = activeHomeMemories(userId, agentId);
+    active = tidyCandidates(userId, agentId, background);
   const candidates = active
     .filter(
       (n) =>
-        !n.pinned &&
         n.placement === "core" &&
-        !isAboutUserSlot(n.slot) &&
         !alwaysCoreMemory(n.content, n.scope) &&
         !PERSON_RULE.test(n.content.trim()) &&
-        !judgedCore.has(factIdentity(n.content)),
+        !judgedCore.has(sha256(factIdentity(n.content))),
     )
     .slice(0, 60);
   if (!candidates.length) return 0;
@@ -500,10 +489,12 @@ export async function organizeHomeMemories(
     const proposed = answer !== null ? parseOrganizeMoves(answer, remaining) : null;
     if (proposed) {
       const movedIds = new Set(proposed.map((m) => m.memoryId));
-      for (const n of remaining) if (!movedIds.has(n.id)) judgedCore.add(factIdentity(n.content));
+      for (const n of remaining)
+        if (!movedIds.has(n.id)) judgedCore.add(sha256(factIdentity(n.content)));
       moves = [...moves, ...proposed].slice(0, 20);
     }
   }
+  if (readHomeMemorySettings(userId, agentId).generation !== settings.generation) return 0;
   let movedCount = 0;
   db.transaction(() => {
     for (const move of moves) {
@@ -512,6 +503,11 @@ export async function organizeHomeMemories(
         and(eq(homeMemories.id, move.memoryId), homeMemoryOwner(userId, agentId)),
       );
       if (!current || current.pinned || current.placement !== "core") continue;
+      try {
+        rejectHomeMemorySecrets(agentId, [move.scope, ...move.aliases].join("\n"));
+      } catch {
+        continue;
+      }
       bumpMemory(
         current,
         {
@@ -563,12 +559,11 @@ async function checkGroupContradictions(
       if (pair.remainder) {
         try {
           rejectHomeMemorySecrets(agentId, pair.remainder);
-          bumpMemory(loser, { content: pair.remainder }, at);
-          superseded++;
+        } catch {
           continue;
-        } catch {}
-      }
-      deleteRows(homeMemories, eq(homeMemories.id, loser.id));
+        }
+        bumpMemory(loser, { content: pair.remainder }, at);
+      } else deleteRows(homeMemories, eq(homeMemories.id, loser.id));
       superseded++;
     }
   });
@@ -580,29 +575,33 @@ async function tidyHomeMemoriesUnlocked(
   agentId: string,
   at: number,
   resolveModel = resolveModelContext,
+  background = false,
 ): Promise<{ result: HomeMemoryTidyReport; changed: boolean }> {
   const expiredIds = columnValues(
     homeMemories,
     homeMemories.id,
     and(
       homeMemoryOwner(userId, agentId),
+      eq(homeMemories.pinned, false),
+      eq(homeMemories.aboutUser, false),
+      background ? eq(homeMemories.origin, "automatic") : undefined,
       sql`${homeMemories.expiresAt} IS NOT NULL AND ${homeMemories.expiresAt} <= ${at}`,
     ),
   );
   deleteMemoriesById(expiredIds);
-  const duplicates = deduplicateNotes(userId, agentId, at),
-    coalesced = coalesceTopicNotes(userId, agentId, at);
-  const organized = await organizeHomeMemories(userId, agentId, at, resolveModel);
+  const duplicates = deduplicateNotes(userId, agentId, at, background);
+  const organized = await organizeHomeMemories(userId, agentId, at, resolveModel, background);
 
   let superseded = 0,
     contradictionsChecked = false;
-  const active = activeHomeMemories(userId, agentId);
-  const coreNotes = active.filter((i) => i.pinned || i.placement === "core");
+  const active =
+    readHomeMemorySettings(userId, agentId).mode === "off"
+      ? []
+      : tidyCandidates(userId, agentId, background);
+  const coreNotes = active.filter((i) => i.placement === "core");
   const topicGroups = [
     ...groupBy(active, (i) =>
-      i.pinned || i.placement === "core"
-        ? undefined
-        : memoryIdentity(i.scope || i.title || "General"),
+      i.placement === "core" ? undefined : memoryIdentity(i.scope || i.title || "General"),
     ).values(),
   ]
     .filter((g) => g.length >= 2)
@@ -619,49 +618,48 @@ async function tidyHomeMemoriesUnlocked(
     duplicates,
     superseded,
     organized,
-    coalesced,
+    coalesced: 0,
     contradictionsChecked,
     note: null,
   };
   saveUpkeepState(userId, agentId, { lastTidy: result }, at);
   return {
     result,
-    changed: expiredIds.length + duplicates + coalesced + organized + superseded > 0,
+    changed: expiredIds.length + duplicates + organized + superseded > 0,
   };
 }
 
 const cleanDreamText = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 600);
 const byteLen = (s: string) => Buffer.byteLength(s, "utf8");
 
-async function readSessionDreamMessages(sessionId: string): Promise<DreamLine[]> {
+async function readSessionDreamMessages(
+  sessionId: string,
+  learnAfter: number,
+  hidden: Set<string>,
+): Promise<DreamLine[]> {
   try {
-    const msgs = (await readSessionMessages(sessionId))
-      .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({
-        by: m.role as "user" | "assistant",
-        text: cleanDreamText(
-          typeof m.content === "string"
-            ? m.content
-            : m.content
-                .filter((p) => p.type === "text")
-                .map((p) => p.text)
-                .join("\n"),
-        ),
-      }))
-      .filter((m) => m.text.length > 0);
-    if (msgs.length) return msgs;
-  } catch {}
-  const rows = sqlite
-    .prepare(
-      "SELECT text FROM session_search WHERE session_id = ? AND entry_id != 'title' ORDER BY rowid ASC",
-    )
-    .all(sessionId) as Array<{ text: string }>;
-  return rows
-    .map((r, i) => ({
-      by: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
-      text: cleanDreamText(r.text),
-    }))
-    .filter((m) => m.text.length > 0);
+    const entries = await readSessionMessageEntries(sessionId);
+
+    return entries.flatMap(({ entryId, message }) => {
+      if (
+        (message.role !== "user" && message.role !== "assistant") ||
+        !(message.timestamp > learnAfter) ||
+        hidden.has(entryId)
+      )
+        return [];
+      const text = cleanDreamText(
+        typeof message.content === "string"
+          ? message.content
+          : message.content
+              .filter((p) => p.type === "text")
+              .map((p) => p.text)
+              .join(" "),
+      );
+      return text ? [{ entryId, by: message.role, text }] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 function sliceDreamMessages(
@@ -700,6 +698,10 @@ function sliceDreamMessages(
 }
 
 async function loadDreamBatch(userId: string, agentId: string, since: number) {
+  const settings = readHomeMemorySettings(userId, agentId);
+  if (settings.mode !== "automatic" || settings.crossSessionLearnAfter === null)
+    return { conversations: [], hasMore: false, lastConsumedUpdatedAt: null };
+  const learnAfter = Math.max(settings.learnAfter, settings.crossSessionLearnAfter);
   const rows = db
     .select({ id: sessions.id, title: sessions.title, updatedAt: sessions.updatedAt })
     .from(sessions)
@@ -707,7 +709,10 @@ async function loadDreamBatch(userId: string, agentId: string, since: number) {
       and(
         eq(sessions.userId, userId),
         eq(sessions.agentId, agentId),
-        sql`${sessions.updatedAt} > ${since}`,
+        isNull(sessions.taskId),
+        isNull(sessions.issueId),
+        isNull(sessions.collaborationId),
+        sql`${sessions.updatedAt} > ${Math.max(since, learnAfter)}`,
       ),
     )
     .orderBy(asc(sessions.updatedAt))
@@ -723,7 +728,8 @@ async function loadDreamBatch(userId: string, agentId: string, since: number) {
       hasMore = true;
       break;
     }
-    const messages = await readSessionDreamMessages(session.id);
+    const hidden = forgottenEntryIds(session.id);
+    const messages = await readSessionDreamMessages(session.id, learnAfter, hidden);
     if (!messages.length) {
       lastConsumedUpdatedAt = session.updatedAt;
       continue;
@@ -736,7 +742,7 @@ async function loadDreamBatch(userId: string, agentId: string, since: number) {
       hasMore = true;
       break;
     }
-    collected.push({ sessionId: session.id, title: session.title, lines });
+    collected.push({ sessionId: session.id, title: hidden.size ? "" : session.title, lines });
     totalBytes += bytes;
     lastConsumedUpdatedAt = session.updatedAt;
   }
@@ -771,12 +777,21 @@ async function dreamHomeMemoriesUnlocked(
     return { result, changed: false };
   };
   const settings = readHomeMemorySettings(userId, agentId);
-  if (settings.mode !== "automatic") return bail(0, "Automatic learning is off.", false);
+  if (settings.mode !== "automatic" || settings.crossSessionLearnAfter === null)
+    return bail(0, "Cross-session learning is off.", false);
   const { conversations, hasMore, lastConsumedUpdatedAt } = await loadDreamBatch(
     userId,
     agentId,
     settings.lastCapture?.dreamedTo ?? at - DREAM_FIRST_LOOKBACK_MS,
   );
+  const stillLearning = () => {
+    const current = readHomeMemorySettings(userId, agentId);
+    return (
+      current.generation === settings.generation &&
+      current.crossSessionLearnAfter === settings.crossSessionLearnAfter
+    );
+  };
+  if (!stillLearning()) return bail(0, "Memory settings changed.", false);
   if (conversations.length < DREAM_MIN_CONVERSATIONS)
     return bail(
       conversations.length,
@@ -797,6 +812,7 @@ async function dreamHomeMemoriesUnlocked(
     resolveModel,
     60_000,
   );
+  if (!stillLearning()) return bail(0, "Memory settings changed.", false);
   if (answer === null)
     return bail(conversations.length, "The consolidation model call did not answer in time.");
   const parsed = parseDream(answer, conversations.length, notes.length);
@@ -809,12 +825,13 @@ async function dreamHomeMemoriesUnlocked(
     from: readonly number[],
     evidence?: readonly string[],
   ) =>
-    checkDreamFacts(content, from, evidence, conversations) &&
-    !isHomeMemoryForgotten(userId, agentId, { content, scope });
-  let aboutMe = 0;
+    !isHomeMemoryForgotten(userId, agentId, { content, scope }) &&
+    dreamEvidence(content, from, evidence, conversations);
   for (const item of parsed.outdated) {
     const target = notes[item.line];
-    if (!target || !validFact(item.now, target.scope, item.from, item.evidence)) continue;
+    if (!target) continue;
+    const sources = validFact(item.now, target.scope, item.from, item.evidence);
+    if (!sources) continue;
     const { title, scope, kind, placement, aliases, expiresAt } = target;
     const updated = updateAutomaticHomeMemory(
       userId,
@@ -823,16 +840,19 @@ async function dreamHomeMemoriesUnlocked(
       target.revision,
       { content: item.now, title, scope, kind, placement, aliases, expiresAt },
       {
-        eventId: target.sourceEventId ?? "",
-        entryId: target.sourceEntryId ?? "",
+        eventId: null,
+        entryId: null,
+        sources,
         quote: item.evidence?.[0] ?? item.now,
         slot: target.slot || dreamSlot(scope || item.now),
       },
     );
     if (updated) savedOutdated.push({ was: target.content, now: item.now });
   }
+  const savedIds = new Set(notes.map((n) => n.id));
   for (const item of parsed.learned) {
-    if (!validFact(item.text, item.topic, item.from, item.evidence)) continue;
+    const sources = validFact(item.text, item.topic, item.from, item.evidence);
+    if (!sources) continue;
     try {
       const saved = saveHomeMemory(
         userId,
@@ -841,20 +861,21 @@ async function dreamHomeMemoriesUnlocked(
           content: item.text,
           scope: item.topic,
           kind: "preference",
-          placement: item.topic && !item.aboutUser ? "topic" : "core",
+          placement: item.topic ? "topic" : "core",
           aliases: item.topicAliases,
-          aboutUser: item.aboutUser,
         },
         {
           origin: "automatic",
           eventId: "",
           entryId: null,
+          sources,
           quote: item.evidence?.[0] ?? item.text,
           slot: dreamSlot(item.topic || item.text),
         },
       );
+      if (savedIds.has(saved.id)) continue;
+      savedIds.add(saved.id);
       savedLearned.push({ content: saved.content, scope: saved.scope });
-      if (item.aboutUser) aboutMe++;
     } catch {}
   }
   const result: HomeMemoryDreamReport = {
@@ -863,7 +884,7 @@ async function dreamHomeMemoriesUnlocked(
     learned: savedLearned,
     outdated: savedOutdated,
     ideas: parsed.ideas,
-    aboutMe,
+    aboutMe: 0,
     note: null,
   };
   saveUpkeepState(
@@ -881,7 +902,6 @@ async function dreamHomeMemoriesUnlocked(
 const runWithUndoSnapshot = <T>(
   userId: string,
   agentId: string,
-  at: number,
   fn: () => Promise<{ result: T; changed: boolean }>,
   throwOnBusy = true,
 ) =>
@@ -889,13 +909,11 @@ const runWithUndoSnapshot = <T>(
     userId,
     agentId,
     async () => {
+      const { generation } = readHomeMemorySettings(userId, agentId);
       const beforeRows = readAllRows(userId, agentId);
       const { result, changed } = await fn();
-      if (changed)
-        writeUndoSnapshots(userId, agentId, [
-          ...readUndoSnapshots(userId, agentId),
-          { at, rows: beforeRows },
-        ]);
+      if (changed && readHomeMemorySettings(userId, agentId).generation === generation)
+        saveUndo(userId, agentId, beforeRows);
       return result;
     },
     throwOnBusy,
@@ -907,7 +925,7 @@ export const tidyHomeMemories = (
   at = now(),
   resolveModel = resolveModelContext,
 ) =>
-  runWithUndoSnapshot(userId, agentId, at, () =>
+  runWithUndoSnapshot(userId, agentId, () =>
     tidyHomeMemoriesUnlocked(userId, agentId, at, resolveModel),
   ) as Promise<HomeMemoryTidyReport>;
 
@@ -917,7 +935,7 @@ export const dreamHomeMemories = (
   at = now(),
   resolveModel = resolveModelContext,
 ) =>
-  runWithUndoSnapshot(userId, agentId, at, () =>
+  runWithUndoSnapshot(userId, agentId, () =>
     dreamHomeMemoriesUnlocked(userId, agentId, at, resolveModel),
   ) as Promise<HomeMemoryDreamReport>;
 
@@ -928,7 +946,7 @@ export const tidyAndDreamHomeMemories = (
   at = now(),
   resolveModel = resolveModelContext,
 ) =>
-  runWithUndoSnapshot(userId, agentId, at, async () => {
+  runWithUndoSnapshot(userId, agentId, async () => {
     const tidyRun = await tidyHomeMemoriesUnlocked(userId, agentId, at, resolveModel);
     const dreamRun = options.dream
       ? await dreamHomeMemoriesUnlocked(userId, agentId, at, resolveModel)
@@ -945,10 +963,17 @@ export const undoHomeMemoryUpkeep = (
   at = now(),
 ): Promise<HomeMemoryOverview> =>
   withUpkeepLock(userId, agentId, async () => {
-    const snapshot = popUndo(userId, agentId);
+    readHomeMemorySettings(userId, agentId);
+    const [snapshot, previous] = undoHistory(userId, agentId);
     if (!snapshot) throw new HttpError("No recent tidy snapshot to undo.", 404);
+    const currentRows = noteVersions(userId, agentId);
+    if (snapshot.after !== notebookVersion(currentRows))
+      throw new HttpError("Memory has changed since the last tidy.", 409);
+    const { restore, created } = revealJsonSecret(
+      findOne(homeMemoryUndo, eq(homeMemoryUndo.id, snapshot.id))!.changes,
+    )!;
     const eventIds = [
-      ...new Set(snapshot.rows.map((r) => r.sourceEventId).filter((v): v is string => !!v)),
+      ...new Set(restore.map((r) => r.sourceEventId).filter((v): v is string => !!v)),
     ];
     const validEventIds = new Set(
       eventIds.length
@@ -956,11 +981,9 @@ export const undoHomeMemoryUpkeep = (
         : [],
     );
     db.transaction(() => {
-      const currentRows = readAllRows(userId, agentId),
-        currentById = new Map(currentRows.map((r) => [r.id, r])),
-        snapshotIds = new Set(snapshot.rows.map((r) => r.id));
-      deleteMemoriesById(currentRows.filter((r) => !snapshotIds.has(r.id)).map((r) => r.id));
-      for (const snap of snapshot.rows) {
+      const currentById = new Map(currentRows.map((r) => [r.id, r]));
+      deleteMemoriesById(created);
+      for (const snap of restore) {
         const sourceEventId =
           snap.sourceEventId && validEventIds.has(snap.sourceEventId) ? snap.sourceEventId : null;
         const existing = currentById.get(snap.id);
@@ -982,6 +1005,12 @@ export const undoHomeMemoryUpkeep = (
           );
         }
       }
+      deleteRows(homeMemoryUndo, eq(homeMemoryUndo.id, snapshot.id));
+      if (previous)
+        db.update(homeMemoryUndo)
+          .set({ after: notebookVersion(noteVersions(userId, agentId)) })
+          .where(eq(homeMemoryUndo.id, previous.id))
+          .run();
     });
     await pruneHomeMemoryIndex(userId, agentId);
     return readHomeMemoryOverview(userId, agentId);
@@ -994,31 +1023,35 @@ export async function runHomeMemoryUpkeep(
   for (const { agent_homes: home, home_memory_settings: settings } of listAutomaticHomes()) {
     if (!readHome(home.userId, home.agentId) || getActiveAgentRunForSessionId(home.sessionId))
       continue;
+    const lastTidyAt = settings.lastCapture?.lastTidy?.at ?? 0;
+    const dreamDue =
+      settings.crossSessionLearnAfter !== null &&
+      at - (settings.lastCapture?.lastDream?.at ?? 0) >= UPKEEP_INTERVAL_MS;
+    const tidyDue =
+      at - lastTidyAt >= UPKEEP_INTERVAL_MS &&
+      Boolean(
+        findOne(
+          homeMemories,
+          and(
+            homeMemoryOwner(home.userId, home.agentId),
+            eq(homeMemories.origin, "automatic"),
+            eq(homeMemories.pinned, false),
+            sql`(${homeMemories.updatedAt} > ${lastTidyAt} OR (${homeMemories.expiresAt} IS NOT NULL AND ${homeMemories.expiresAt} <= ${at}))`,
+          ),
+        ),
+      );
+    if (!tidyDue && !dreamDue) continue;
     await runWithUndoSnapshot(
       home.userId,
       home.agentId,
-      at,
       async () => {
-        const lastTidyAt = settings.lastCapture?.lastTidy?.at ?? 0;
         const runIf = async (cond: boolean, fn: () => Promise<{ changed: boolean }>) =>
           cond && Boolean((await fn().catch(() => null))?.changed);
-        const tidyDue =
-          at - lastTidyAt >= UPKEEP_INTERVAL_MS &&
-          Boolean(
-            findOne(
-              homeMemories,
-              and(
-                homeMemoryOwner(home.userId, home.agentId),
-                sql`(${homeMemories.updatedAt} > ${lastTidyAt} OR (${homeMemories.expiresAt} IS NOT NULL AND ${homeMemories.expiresAt} <= ${at}))`,
-              ),
-            ),
-          );
         const tidyChanged = await runIf(tidyDue, () =>
-          tidyHomeMemoriesUnlocked(home.userId, home.agentId, at, resolveModel),
+          tidyHomeMemoriesUnlocked(home.userId, home.agentId, at, resolveModel, true),
         );
-        const dreamChanged = await runIf(
-          at - (settings.lastCapture?.lastDream?.at ?? 0) >= UPKEEP_INTERVAL_MS,
-          () => dreamHomeMemoriesUnlocked(home.userId, home.agentId, at, resolveModel),
+        const dreamChanged = await runIf(dreamDue, () =>
+          dreamHomeMemoriesUnlocked(home.userId, home.agentId, at, resolveModel),
         );
         return { result: undefined, changed: tidyChanged || dreamChanged };
       },

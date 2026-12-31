@@ -199,7 +199,7 @@ export const GitStatusSchema = id(
 );
 export const HomeMemorySchema = strict("HomeMemory", {
   ...memoryBody,
-  ...p("aboutUser:b? id revision:i1 pinned:b"),
+  ...p("aboutUser:b? hasSources:b? id revision:i1 pinned:b"),
   origin: ew("manual explicit automatic"),
   ...p("contributorId:s! sourceEventId:s! sourceEntryId:s! sourceQuote:s! createdAt:i updatedAt:i"),
 });
@@ -228,6 +228,7 @@ export const HomeMemoryCaptureReportSchema = obj("HomeMemoryCaptureReport", {
   ...p("at:n model:s!"),
   route: ew("tool text none"),
   ...p("stopReason candidates:i curated:i saved:i rejected:s[]"),
+  changes: arr(rec(p("id revision:i1"))).optional(),
   usage: rec(p("input:n output:n totalTokens:n cost:n")).nullable(),
   error: str.nullable(),
   ...upkeepRefs,
@@ -235,6 +236,7 @@ export const HomeMemoryCaptureReportSchema = obj("HomeMemoryCaptureReport", {
 });
 export const HomeMemoryOverviewSchema = obj("HomeMemoryOverview", {
   mode: S.homeMemoryModeSchema,
+  crossSessionLearning: bool,
   retrieval: KnowledgeSettingsSchema,
   indexStatus: KnowledgeStatusSchema,
   embeddingModel: str.nullable(),

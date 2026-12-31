@@ -12,10 +12,27 @@ import {
   homeMemories,
   homeMemoryCaptures,
   homeMemoryRevisions,
+  homeMemoryUndo,
   modelRefs,
   sessions,
   users,
 } from "../db/schema.ts";
+import { revealJsonSecret } from "../security.ts";
+import {
+  searchGlobalSessions,
+  searchSessions,
+  readSessionExcerpt,
+  recallHomeConversations,
+  buildHomeRecentWorkBrief,
+} from "../services/session-search.ts";
+import { deleteSessionShare, publishSessionShare } from "../services/session-shares.ts";
+import { readSessionMessageEntries } from "../services/session-store.ts";
+import {
+  readPiSessionMessageEntry,
+  replacePiSessionMessages,
+  rewritePiSessionMessage,
+  forkPiSession,
+} from "../services/pi-session-storage.ts";
 import { createSession, createUser } from "../test-support.ts";
 import { ensureHome, resetHome } from "../services/agent-homes.ts";
 import { createHomeMemoryRoutes } from "./routes.ts";
@@ -27,7 +44,10 @@ import {
   setHomeMemorySettings,
   saveHomeMemory,
   editHomeMemory,
+  previewHomeMemorySources,
+  deleteHomeMemorySources,
   forgetHomeMemory,
+  forgetHomeMemoryByQuery,
   searchHomeMemories,
   homeMemoryHistory,
   restoreHomeMemory,
@@ -37,8 +57,11 @@ import {
   factIdentity,
 } from "./service.ts";
 import {
+  runHomeMemoryUpkeep,
   tidyHomeMemories,
+  undoHomeMemoryUpkeep,
   dreamHomeMemories,
+  dreamConversations,
   checkDreamFacts,
   ORGANIZE_MARKER,
   TIDY_MARKER,
@@ -625,14 +648,76 @@ test("revision-safe edits and forgetting purge search and all revision text", as
   );
 });
 
-test("expired notes are inspectable but never recalled; secrets are not stored", () => {
+test("forget by keywords requires every word and keeps unrelated notes", async () => {
+  const { userId, agentId } = fixture();
+  const keep = saveHomeMemory(userId, agentId, { content: "Visited Kyoto last summer." });
+  saveHomeMemory(userId, agentId, { content: "The bakery is in Kyoto." });
+  assert.equal(await forgetHomeMemoryByQuery(userId, agentId, "Kyoto bakery"), 1);
+  assert.deepEqual(
+    activeHomeMemories(userId, agentId).map((n) => n.id),
+    [keep.id],
+  );
+});
+
+test("undo tidy respects later changes, and forgetting clears saved snapshots", async () => {
+  const { userId, agentId } = fixture();
+  const tidy = async () => {
+    saveHomeMemory(userId, agentId, { content: "Expired.", expiresAt: 1 });
+    await tidyHomeMemories(userId, agentId);
+    assert.equal(readHomeMemoryOverview(userId, agentId).canUndoUpkeep, true);
+  };
+  await tidy();
+  assert.equal((await undoHomeMemoryUpkeep(userId, agentId)).total, 1);
+  await forgetHomeMemory(userId, agentId);
+  await tidy();
+  saveHomeMemory(userId, agentId, { content: "Added after tidy." });
+  assert.equal(readHomeMemoryOverview(userId, agentId).canUndoUpkeep, false);
+  await assert.rejects(undoHomeMemoryUpkeep(userId, agentId));
+  assert.equal(activeHomeMemories(userId, agentId)[0]?.content, "Added after tidy.");
+  await tidy();
+  await forgetHomeMemoryByQuery(userId, agentId, "Added after tidy");
+  assert.equal(readHomeMemoryOverview(userId, agentId).canUndoUpkeep, false);
+  await assert.rejects(undoHomeMemoryUpkeep(userId, agentId));
+  assert.equal(readHomeMemoryOverview(userId, agentId).total, 0);
+});
+
+test("undo keeps only changed rows in the database and leaves unrelated revisions intact", async () => {
+  const { userId, agentId } = fixture();
+  const keep = saveHomeMemory(userId, agentId, { content: "Unchanged" });
+  const expired = saveHomeMemory(userId, agentId, { content: "Expired", expiresAt: 1 });
+  await tidyHomeMemories(userId, agentId);
+  const entries = () =>
+    db.select().from(homeMemoryUndo).where(eq(homeMemoryUndo.agentId, agentId)).all();
+  assert.equal(entries().length, 1);
+  const changes = revealJsonSecret(entries()[0].changes)!;
+  assert.deepEqual(
+    changes.restore.map((r) => r.id),
+    [expired.id],
+  );
+  assert.deepEqual(changes.created, []);
+  await undoHomeMemoryUpkeep(userId, agentId);
+  assert.equal(entries().length, 0);
+  assert.equal(homeMemoryHistory(userId, agentId, keep.id).length, 1);
+  await tidyHomeMemories(userId, agentId);
+  await forgetHomeMemory(userId, agentId);
+  assert.equal(entries().length, 0);
+});
+
+test("expired notes are inspectable but never recalled; secrets are not stored", async () => {
   const value = fixture();
-  saveHomeMemory(value.userId, value.agentId, {
+  const expired = saveHomeMemory(value.userId, value.agentId, {
     content: "Saffron old deadline",
     placement: "core",
     expiresAt: Date.now() - 1,
   });
   assert.equal(readHomeMemoryOverview(value.userId, value.agentId).total, 1);
+  const event = source(value, "Read that note");
+  const tools = createHomeMemoryTools(value.userId, value.agentId, value.sessionId, event.id);
+  const read = tools.find((tool) => tool.name === "memory_read")!;
+  await assert.rejects(
+    async () => read.execute({ id: expired.id }, undefined as never, undefined as never),
+    /not found/,
+  );
   assert.deepEqual(searchHomeMemories(value.userId, value.agentId, "Saffron"), []);
   assert.deepEqual(readHomeMemoryOverview(value.userId, value.agentId).coreIds, []);
   assert.throws(
@@ -714,6 +799,24 @@ test("capture rejects forged evidence, questions, background notices and results
       settings.generation,
       [question],
       [candidate(question)],
+    ),
+    [],
+  );
+  const suggestion = { ...source(value, "Show me some options."), reply: "Use PostgreSQL." };
+  recordHomeMemoryInput(suggestion, "durable:suggestion");
+  assert.deepEqual(
+    commitHomeCapture(
+      value.userId,
+      value.agentId,
+      settings.generation,
+      [suggestion],
+      [
+        candidate(suggestion, {
+          kind: "decision",
+          content: "Use PostgreSQL.",
+          evidence: "Use PostgreSQL.",
+        }),
+      ],
     ),
     [],
   );
@@ -915,6 +1018,9 @@ test("idle capture saves the usable candidate and records what the model returne
   });
   await captureHomeMemories(Date.now() + 180000, resolve);
   assert.equal(readHomeMemoryOverview(value.userId, value.agentId).total, 1);
+  const notice = await appFor(value.userId).request(`/agents/${value.agentId}/home/memory/notice`);
+  const [note] = activeHomeMemories(value.userId, value.agentId);
+  assert.deepEqual((await notice.json()).changes, [{ id: note.id, revision: note.revision }]);
   const settings = readHomeMemorySettings(value.userId, value.agentId);
   assert.equal(settings.error, null);
   assert.equal(settings.lastCapture?.stopReason, "stop");
@@ -1316,9 +1422,14 @@ test("editing one message keeps the rest of the pending batch", () => {
   const edited = source(value, "For Carmel, I prefer minimal UI labels.");
   recordHomeMemoryInput(keep, "durable:80");
   recordHomeMemoryInput(edited, "durable:81");
+  const other = fixture();
+  const unrelated = source(other, "I prefer tea.");
+  recordHomeMemoryInput(unrelated, "durable:81");
   invalidateHomeMemorySources(value.sessionId, ["durable:81"]);
   const rows = db.select().from(homeMemoryCaptures).all();
   assert.equal(rows.find((row) => row.eventId === edited.id)?.status, "skipped");
+  assert.equal(rows.find((row) => row.eventId === unrelated.id)?.status, "pending");
+  setHomeMemorySettings(other.userId, other.agentId, { mode: "manual" });
   assert.equal(rows.find((row) => row.eventId === keep.id)?.status, "pending");
   assert.equal(readHomeMemorySettings(value.userId, value.agentId).generation, generation);
   const saved = commitHomeCapture(
@@ -1445,6 +1556,7 @@ test("Home memory tool results stay bounded when many long notes match", async (
   for (let index = 0; index < 20; index++)
     saveHomeMemory(value.userId, value.agentId, {
       content: `Saffron choice ${index}: ${"specific project detail ".repeat(75)}`,
+      aliases: Array.from({ length: 12 }, (_, i) => `alias ${i} ${"word ".repeat(6)}`),
     });
   const models = fauxHarnessModels();
   models.faux.setResponses([
@@ -1475,6 +1587,69 @@ test("Home memory tool results stay bounded when many long notes match", async (
   } finally {
     await harness.close();
   }
+});
+
+test("agent edits require one unambiguous note and cannot grant or change sharing", async () => {
+  const value = fixture();
+  const { userId, agentId, sessionId } = value;
+  const event = source(value, "Change my preferred color.");
+  const tools = createHomeMemoryTools(userId, agentId, sessionId, event.id);
+  const run = async (name: string, args: unknown) =>
+    tools
+      .find((t) => t.name === name)!
+      .execute(args as never, undefined as never, undefined as never);
+  const first = saveHomeMemory(userId, agentId, { content: "Use blue.", scope: "Day" });
+  const second = saveHomeMemory(userId, agentId, { content: "Use blue.", scope: "Night" });
+  await assert.rejects(
+    run("memory_edit", { query: "blue", patch: { content: "Use red." } }),
+    /Multiple memories/,
+  );
+  await assert.rejects(
+    run("memory_edit", { edits: [{ oldText: "blue", newText: "red" }] }),
+    /Multiple memories/,
+  );
+  await assert.rejects(
+    run("memory_save", { replaces: "blue", content: "Use red." }),
+    /Multiple memories/,
+  );
+  await assert.rejects(
+    run("memory_save", { replaces: "missing", content: "Use red." }),
+    /not found/,
+  );
+  await assert.rejects(run("memory_save", { content: "Share me.", aboutUser: true }));
+  await assert.rejects(run("memory_edit", { id: first.id, patch: { aboutUser: true } }));
+  assert.equal(readHomeMemoryOverview(userId, agentId).total, 2);
+  assert.ok(activeHomeMemories(userId, agentId).every((n) => n.revision === 1));
+  await run("memory_edit", { id: first.id, patch: { content: "Use red." } });
+  assert.equal(
+    activeHomeMemories(userId, agentId).find((n) => n.id === first.id)?.content,
+    "Use red.",
+  );
+  editHomeMemory(userId, agentId, second.id, { expectedRevision: 1, aboutUser: true });
+  await assert.rejects(
+    run("memory_edit", { id: second.id, patch: { content: "New personal fact." } }),
+    /shared note/,
+  );
+  const other = createSession({ userId });
+  const learned = saveHomeMemory(
+    userId,
+    agentId,
+    { content: "An unapproved fact.", aboutUser: true },
+    {
+      origin: "automatic",
+      eventId: event.id,
+      entryId: null,
+      quote: event.prompt.text,
+      slot: "about-user:me",
+    },
+  );
+  assert.ok(!learned.aboutUser);
+  assert.deepEqual(
+    readHomeMemoryOverview(userId, other.agentId).sharedMemories?.map((n) => n.id),
+    [second.id],
+  );
+  editHomeMemory(userId, agentId, second.id, { expectedRevision: 2, aboutUser: false });
+  assert.deepEqual(readHomeMemoryOverview(userId, other.agentId).sharedMemories, []);
 });
 
 test("1-step memory tools save with until/replaces, edit by query, and forget by phrase; CJK queries recall naturally", async () => {
@@ -1635,7 +1810,49 @@ test("capture includes assistant replies, keeps messages with attachments, and u
   setHomeMemorySettings(value.userId, value.agentId, { mode: "manual" });
 });
 
-test("tidy removes expired notes, merges duplicates preserving signs/symbols, coalesces topics, organizes core, and resolves contradictions with remainder", async () => {
+test("scheduled tidy keeps topic facts independently editable with their own sources", async () => {
+  const value = fixture();
+  const { userId, agentId } = value;
+  const manual = saveHomeMemory(userId, agentId, { content: "Use dark mode.", scope: "UI" });
+  const facts = ["- Use dark mode", "Use Japanese.", "Avoid tooltips."].map((content, i) => {
+    const event = source(value, content);
+    return saveHomeMemory(
+      userId,
+      agentId,
+      { content, scope: "UI" },
+      {
+        origin: "automatic",
+        quote: content,
+        eventId: event.id,
+        entryId: "entry-" + i,
+        slot: "ui/" + i,
+      },
+    );
+  });
+  await runHomeMemoryUpkeep(Date.now(), async () => ({ ok: false, reason: "no_auth" }));
+  const notes = activeHomeMemories(userId, agentId);
+  assert.equal(notes.length, 4);
+  assert.equal(notes.find((n) => n.id === manual.id)?.revision, 1);
+  for (const fact of facts) {
+    const current = notes.find((n) => n.id === fact.id)!;
+    assert.equal(current.sourceEntryId, fact.sourceEntryId);
+    assert.equal(current.sourceQuote, fact.content);
+    assert.equal(current.revision, 1);
+  }
+  assert.match(
+    buildHomeMemorySections(userId, agentId, "UI preferences", 100000).home_memory_topics!,
+    /UI — 4 notes/,
+  );
+  invalidateHomeMemorySources(value.sessionId, ["entry-1"]);
+  assert.deepEqual(
+    activeHomeMemories(userId, agentId)
+      .map((n) => n.id)
+      .sort(),
+    [manual.id, facts[0].id, facts[2].id].sort(),
+  );
+});
+
+test("tidy removes expired notes, merges duplicates preserving signs/symbols, preserves topic facts, organizes core, and resolves contradictions with remainder", async () => {
   const value = fixture();
   assert.equal(factIdentity("- The user is vegetarian."), "the user is vegetarian");
   assert.notEqual(factIdentity("Balance is -10"), factIdentity("Balance is 10"));
@@ -1662,7 +1879,7 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
     placement: "core",
   });
 
-  // 3. Three fragmented automatic topic notes on the same scope -> coalesced
+  // 3. Three independent facts in a single topic
   const saffronFacts = [
     "Saffron uses port 8080.",
     "Saffron deploys to fly.io.",
@@ -1738,7 +1955,7 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
 
   assert.equal(report.expired, 1);
   assert.equal(report.duplicates, 1);
-  assert.equal(report.coalesced, 2);
+  assert.equal(report.coalesced, 0);
   assert.equal(report.organized, 1);
   assert.equal(report.superseded, 1);
   assert.equal(report.contradictionsChecked, true);
@@ -1754,16 +1971,60 @@ test("tidy removes expired notes, merges duplicates preserving signs/symbols, co
   );
   assert.ok(active.some((note) => note.id === newer.id));
   const saffronNotes = active.filter((note) => note.scope === "Saffron");
-  assert.equal(saffronNotes.length, 2); // 1 coalesced note + 1 moved stale work log
-  const coalescedNote = saffronNotes.find((note) => note.id !== staleLog.id)!;
   assert.deepEqual(
-    coalescedNote.content.split("\n").sort(),
-    saffronFacts.map((fact) => `- ${fact}`).sort(),
+    saffronNotes
+      .filter((n) => n.id !== staleLog.id)
+      .map((n) => n.content)
+      .sort(),
+    saffronFacts.sort(),
   );
   setHomeMemorySettings(value.userId, value.agentId, { mode: "manual" });
 });
 
-test("dreams consolidate cross-session patterns with fact checks, and shared aboutUser memories reach the user's other agents", async () => {
+test("consolidation respects learning mode, human evidence and session boundaries", async () => {
+  const { userId, agentId, sessionId } = createSession();
+  setHomeMemorySettings(userId, agentId, { mode: "manual" });
+  setHomeMemorySettings(userId, agentId, { mode: "automatic" });
+  assert.equal(readHomeMemoryOverview(userId, agentId).crossSessionLearning, false);
+  const response = await appFor(userId).request(`/agents/${agentId}/home/memory/settings`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ crossSessionLearning: true }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).crossSessionLearning, true);
+  const learnAfter = readHomeMemorySettings(userId, agentId).crossSessionLearnAfter!;
+  await replacePiSessionMessages(sessionId, [
+    { role: "user", content: "Before enabling learning.", timestamp: learnAfter - 1 },
+    { role: "user", content: "After enabling learning.", timestamp: learnAfter + 1 },
+    fauxAssistantMessage("I suggest violet.", { timestamp: learnAfter + 2 }),
+  ]);
+  db.update(sessions)
+    .set({ updatedAt: learnAfter + 3 })
+    .where(eq(sessions.id, sessionId))
+    .run();
+  const conversations = await dreamConversations(userId, agentId, 0);
+  assert.equal(conversations.length, 1);
+  assert.doesNotMatch(JSON.stringify(conversations), /Before enabling/);
+  assert.equal(checkDreamFacts("Likes violet.", [1], ["I suggest violet."], conversations), false);
+  assert.equal(
+    checkDreamFacts("After enabling learning.", [1], ["After enabling"], conversations),
+    true,
+  );
+  setHomeMemorySettings(userId, agentId, { crossSessionLearning: false });
+  assert.deepEqual(await dreamConversations(userId, agentId, 0), []);
+  const enabled = setHomeMemorySettings(userId, agentId, { crossSessionLearning: true });
+  await replacePiSessionMessages(sessionId, [
+    { role: "user", content: "Task prompt", timestamp: enabled.crossSessionLearnAfter! + 1 },
+  ]);
+  db.update(sessions)
+    .set({ taskId: "task", updatedAt: enabled.crossSessionLearnAfter! + 1 })
+    .where(eq(sessions.id, sessionId))
+    .run();
+  assert.deepEqual(await dreamConversations(userId, agentId, 0), []);
+});
+
+test("cross-session learning requires opt-in and only the user can share learned facts", async () => {
   const userId = createUser();
   const agentA = createSession({ userId });
   ensureHome(userId, agentA.agentId);
@@ -1773,26 +2034,27 @@ test("dreams consolidate cross-session patterns with fact checks, and shared abo
   const otherUser = createUser();
   ensureHome(otherUser, agentB.agentId);
 
-  // Add a second conversation on agentA so dream has 2 conversations
   const secondSession = createSession({ userId });
-  db.update(sessions)
-    .set({ agentId: agentA.agentId, title: "Release checklist", updatedAt: Date.now() })
-    .where(eq(sessions.id, secondSession.sessionId))
-    .run();
-  sqlite
-    .prepare("INSERT INTO session_search(session_id, entry_id, text) VALUES (?, ?, ?)")
-    .run(
-      agentA.sessionId,
-      "durable:1",
-      "Please keep summaries under 80 words and I am based in Kyoto.",
-    );
-  sqlite
-    .prepare("INSERT INTO session_search(session_id, entry_id, text) VALUES (?, ?, ?)")
-    .run(
-      secondSession.sessionId,
-      "durable:1",
-      "Again, keep summaries under 80 words when reviewing.",
-    );
+  const setUpMessages = async (timestamp: number) => {
+    for (const id of [agentA.sessionId, secondSession.sessionId]) {
+      db.update(sessions)
+        .set({ agentId: agentA.agentId, updatedAt: timestamp })
+        .where(eq(sessions.id, id))
+        .run();
+      await replacePiSessionMessages(id, [
+        { role: "user", content: "Please keep summaries under 80 words.", timestamp },
+      ]);
+    }
+  };
+  await setUpMessages(Date.now() - 1000);
+  assert.deepEqual(await dreamConversations(userId, agentA.agentId, 0), []);
+  const off = await dreamHomeMemories(userId, agentA.agentId);
+  assert.equal(off.conversations, 0);
+  const { crossSessionLearnAfter } = setHomeMemorySettings(userId, agentA.agentId, {
+    crossSessionLearning: true,
+  });
+  assert.deepEqual(await dreamConversations(userId, agentA.agentId, 0), []);
+  await setUpMessages(crossSessionLearnAfter! + 1);
 
   assert.equal(
     checkDreamFacts(
@@ -1872,10 +2134,32 @@ test("dreams consolidate cross-session patterns with fact checks, and shared abo
     },
   }));
   assert.equal(dream.learned.length, 1);
-  assert.equal(dream.aboutMe, 1);
+  assert.equal(dream.aboutMe, 0);
   assert.equal(dream.ideas.length, 1);
 
-  // Agent B (owned by the same user) receives the shared aboutUser preference in core and overview
+  assert.equal(
+    buildHomeMemorySections(userId, agentB.agentId, "Hello", 100000).home_memory_core,
+    undefined,
+  );
+  const learned = readHomeMemoryOverview(userId, agentA.agentId).memories[0]!;
+  assert.equal(
+    (await previewHomeMemorySources(userId, agentA.agentId, learned.id)).conversations.length,
+    2,
+  );
+  const approve = await appFor(userId).request(
+    `/agents/${agentA.agentId}/home/memory/${learned.id}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: learned.revision,
+        aboutUser: true,
+        content: learned.content,
+      }),
+    },
+  );
+  assert.equal(approve.status, 200);
+  assert.equal((await approve.json()).sourceQuote, learned.sourceQuote);
   const agentBSections = buildHomeMemorySections(userId, agentB.agentId, "Hello", 100000);
   assert.match(agentBSections.home_memory_core!, /summaries under 80 words/);
   const agentBOverview = readHomeMemoryOverview(userId, agentB.agentId);
@@ -1890,7 +2174,13 @@ test("dreams consolidate cross-session patterns with fact checks, and shared abo
   // Forgetting the shared memory from Agent B removes it everywhere for userId
   const sharedNote = agentBOverview.sharedMemories![0]!;
   await forgetHomeMemory(userId, agentB.agentId, sharedNote.id, sharedNote.revision);
-  assert.equal(readHomeMemoryOverview(userId, agentA.agentId).total, 0);
+  assert.deepEqual(await dreamConversations(userId, agentA.agentId, 0), []);
+  assert.deepEqual(await searchSessions(userId, agentA.agentId, "summaries"), []);
+  assert.ok((await searchGlobalSessions(userId, "summaries")).length);
+  const afterForget = readHomeMemoryOverview(userId, agentA.agentId);
+  assert.equal(afterForget.total, 0);
+  assert.equal(afterForget.canUndoUpkeep, false);
+  assert.doesNotMatch(JSON.stringify(afterForget), /summaries under 80/);
   assert.equal(readHomeMemoryOverview(userId, agentB.agentId).sharedMemories?.length, 0);
 
   // Verify POST /agents/:agentId/home/memory/tidy route
@@ -1903,4 +2193,196 @@ test("dreams consolidate cross-session patterns with fact checks, and shared abo
   assert.equal(res.status, 200);
   const body = (await res.json()) as { tidy: { expired: number } };
   assert.equal(typeof body.tidy.expired, "number");
+});
+
+test("Delete note keeps recall, Forget hides only linked exchanges from agents", async () => {
+  const { userId, agentId, sessionId } = createSession();
+  const home = ensureHome(userId, agentId);
+  const { crossSessionLearnAfter } = setHomeMemorySettings(userId, agentId, {
+    crossSessionLearning: true,
+  });
+  const timestamp = crossSessionLearnAfter! + 1;
+  await replacePiSessionMessages(sessionId, [
+    { role: "user", content: "Keep this adjacent exchange.", timestamp },
+    { role: "user", content: "I prefer marigolds.", timestamp },
+    fauxAssistantMessage("I will remember marigolds.", { timestamp }),
+  ]);
+  db.update(sessions)
+    .set({ updatedAt: timestamp, title: "About marigolds" })
+    .where(eq(sessions.id, sessionId))
+    .run();
+  const entries = await readSessionMessageEntries(sessionId);
+  const save = () =>
+    saveHomeMemory(
+      userId,
+      agentId,
+      { content: "Prefers marigolds." },
+      {
+        origin: "automatic",
+        eventId: "",
+        entryId: null,
+        quote: "I prefer marigolds.",
+        sources: [{ sessionId, entryId: entries[1]!.entryId }],
+      },
+    );
+  const note = save();
+  const recall = () => recallHomeConversations(userId, agentId, home.sessionId, "marigolds");
+  await forgetHomeMemory(userId, agentId, note.id, note.revision, false);
+  assert.equal((await recall()).length, 2);
+  assert.equal(isHomeMemoryForgotten(userId, agentId, note), false);
+  const learned = save();
+  await forgetHomeMemory(userId, agentId, learned.id, learned.revision);
+  assert.equal(isHomeMemoryForgotten(userId, agentId, note), true);
+  assert.deepEqual(await recall(), []);
+  assert.equal((await searchGlobalSessions(userId, "marigolds")).length, 3);
+  assert.equal((await readSessionMessageEntries(sessionId)).length, 3);
+  const excerpt = await readSessionExcerpt(userId, agentId, sessionId);
+  assert.deepEqual(
+    excerpt.messages.map((m) => m.text),
+    ["Keep this adjacent exchange."],
+  );
+  const brief = buildHomeRecentWorkBrief(userId, agentId, home.sessionId)!;
+  assert.match(brief, /adjacent/);
+  assert.doesNotMatch(brief, /marigolds/);
+  assert.doesNotMatch(JSON.stringify(await dreamConversations(userId, agentId, 0)), /marigolds/);
+  await rewritePiSessionMessage(
+    sessionId,
+    entries[0]!.entryId,
+    { role: "user", content: "Edited earlier.", timestamp },
+    false,
+  );
+  db.update(sessions).set({ revision: 1 }).where(eq(sessions.id, sessionId)).run();
+  const copy = createSession({ userId });
+  db.update(sessions).set({ agentId }).where(eq(sessions.id, copy.sessionId)).run();
+  await forkPiSession(
+    sessionId,
+    copy.sessionId,
+    (await readSessionMessageEntries(sessionId)).at(-1)!.entryId,
+  );
+  assert.deepEqual(await recall(), []);
+  assert.ok((await searchGlobalSessions(userId, "marigolds")).length);
+});
+
+test("permanent deletion verifies the reviewed exchange, clears Home and search, and preserves neighboring IDs", async () => {
+  const value = fixture();
+  const { userId, agentId, sessionId } = value;
+  const event = source(value, "I prefer marigolds.");
+  const models = fauxHarnessModels();
+  models.faux.setResponses([
+    fauxAssistantMessage("Noted marigolds."),
+    fauxAssistantMessage("Unrelated reply"),
+  ]);
+  const h = await openTestHarness(sessionId, models);
+  try {
+    await h.harness.prompt(event.prompt.text, undefined, h.context, undefined, {
+      requestId: "home:" + event.id,
+      source: { homeEventId: event.id, origin: "web" },
+      onSubmitted: (entryId) => recordHomeMemoryInput(event, entryId),
+    });
+    await h.harness.prompt("Unrelated question", undefined, h.context);
+  } finally {
+    await h.close();
+  }
+  const before = await readSessionMessageEntries(sessionId);
+  const provenance = {
+    origin: "explicit" as const,
+    eventId: event.id,
+    entryId: null,
+    quote: event.prompt.text,
+  };
+  const note = saveHomeMemory(userId, agentId, { content: "Likes marigolds." }, provenance);
+  const other = saveHomeMemory(userId, agentId, { content: "Second note." }, provenance);
+  const base = `/agents/${agentId}/home/memory/${note.id}`;
+  const app = appFor(userId);
+  const preview = await (await app.request(base + "/sources")).json();
+  assert.deepEqual(
+    preview.conversations[0].messages.map((m: { text: string }) => m.text),
+    [event.prompt.text, "Noted marigolds."],
+  );
+  assert.equal((await searchGlobalSessions(userId, "marigolds")).length, 2);
+  await assert.rejects(previewHomeMemorySources(createUser(), agentId, note.id), /not found/);
+  await assert.rejects(
+    deleteHomeMemorySources(userId, agentId, note.id, "0".repeat(64)),
+    /changed/,
+  );
+  assert.deepEqual(await readSessionMessageEntries(sessionId), before);
+  const res = await app.request(base + "/delete-sources", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version: preview.version }),
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await readSessionMessageEntries(sessionId), before.slice(2));
+  assert.equal(await readPiSessionMessageEntry(sessionId, before[0]!.entryId), undefined);
+  assert.deepEqual(await searchGlobalSessions(userId, "marigolds"), []);
+  assert.equal(
+    db.select().from(homeEvents).where(eq(homeEvents.id, event.id)).get()!.prompt.text,
+    "",
+  );
+  assert.equal(
+    db.select().from(homeMemoryCaptures).where(eq(homeMemoryCaptures.eventId, event.id)).get(),
+    undefined,
+  );
+  const remaining = readHomeMemoryOverview(userId, agentId).memories;
+  assert.deepEqual(
+    remaining.map((m) => m.id),
+    [other.id],
+  );
+  assert.equal(remaining[0]!.sourceQuote, null);
+  assert.equal(isHomeMemoryForgotten(userId, agentId, note), true);
+});
+
+test("multi-session source deletion respects public shares and removes complete tool exchanges", async () => {
+  const { userId, agentId, sessionId } = createSession();
+  const second = createSession({ userId });
+  db.update(sessions).set({ agentId }).where(eq(sessions.id, second.sessionId)).run();
+  const sources = [];
+  for (const id of [sessionId, second.sessionId]) {
+    const call = fauxToolCall("memory_save", { content: "Prefer Friday." });
+    const timestamp = Date.now();
+    await replacePiSessionMessages(id, [
+      { role: "user", content: "I prefer Friday.", timestamp },
+      fauxAssistantMessage([call], { stopReason: "toolUse" }),
+      {
+        role: "toolResult",
+        toolCallId: call.id,
+        toolName: call.name,
+        content: [{ type: "text", text: "Saved." }],
+        isError: false,
+        timestamp,
+      },
+      fauxAssistantMessage("Saved Friday."),
+      { role: "user", content: "Unrelated", timestamp },
+    ]);
+    sources.push({ sessionId: id, entryId: (await readSessionMessageEntries(id))[0]!.entryId });
+  }
+  const note = saveHomeMemory(
+    userId,
+    agentId,
+    { content: "Prefer Friday." },
+    {
+      origin: "automatic",
+      eventId: "",
+      entryId: null,
+      quote: "I prefer Friday.",
+      sources,
+    },
+  );
+  const preview = await previewHomeMemorySources(userId, agentId, note.id);
+  assert.equal(preview.conversations.length, 2);
+  assert.deepEqual(
+    preview.conversations[0]!.messages.map((m) => m.role),
+    ["user", "assistant", "toolResult", "assistant"],
+  );
+  await publishSessionShare(second.sessionId);
+  const erase = () => deleteHomeMemorySources(userId, agentId, note.id, preview.version);
+  await assert.rejects(erase(), /public conversation link/);
+  assert.equal((await readSessionMessageEntries(sessionId)).length, 5);
+  deleteSessionShare(second.sessionId);
+  await erase();
+  for (const id of [sessionId, second.sessionId]) {
+    const entries = await readSessionMessageEntries(id);
+    assert.equal(entries.length, 1);
+    assert.match(JSON.stringify(entries), /Unrelated/);
+  }
 });

@@ -247,7 +247,11 @@ export function PiChat(props: PiChatProps) {
 
   const homeActions = session.home && (
     <>
-      <HomeMemoryPanel key={`${activeUserId}:${agentConfig.id}`} agentId={agentConfig.id} />
+      <HomeMemoryPanel
+        key={`${activeUserId}:${agentConfig.id}`}
+        agentId={agentConfig.id}
+        onMessagesDeleted={() => void agent?.refreshConnection()}
+      />
       {homeStatus.data?.home?.paused && (
         <ActionBtn
           icon={PlayIcon}

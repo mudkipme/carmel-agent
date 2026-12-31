@@ -217,6 +217,33 @@ test(
         ),
         "Learn from Home",
       );
+      if (width === 1280) {
+        click("button", "Delete source messages");
+        browser("wait", '[role="alertdialog"]');
+        assert.match(
+          evaluate<string>("document.querySelector('[role=alertdialog]').textContent"),
+          /Thursday updates it is/,
+        );
+        click("button", "Cancel");
+        browser("wait", "--text", "Prefers Thursday updates.");
+        browser("set", "viewport", "390", "760");
+        open(path);
+        click("button", "Memory");
+        click("button", "Delete source messages");
+        browser("wait", '[role="alertdialog"]');
+        assert.ok(
+          evaluate("document.querySelector('[role=alertdialog]').scrollWidth <= innerWidth"),
+        );
+        click("button", "Delete permanently");
+        browser("wait", "--text", "No memories");
+        click("button", "Close");
+        browser("wait", "--fn", "!document.body.innerText.includes('Thursday updates it is.')");
+        browser("set", "viewport", String(width), "900");
+        open(path);
+        click("button", "Memory");
+      }
+      clickSelector('#home-memory-cross-session[data-state="unchecked"]');
+      browser("wait", '#home-memory-cross-session[data-state="checked"]');
       click("button", "Add");
       browser("fill", "#home-memory-title", "Carmel UI preference");
       browser("fill", "#home-memory-content", "Prefer minimal UI labels for Carmel.");
@@ -262,13 +289,17 @@ test(
         evaluate('document.querySelector("#memory-indexing").getAttribute("data-state")'),
         "checked",
       );
+      clickSelector('#home-memory-cross-session[data-state="checked"]');
+      browser("wait", '#home-memory-cross-session[data-state="unchecked"]');
       click("button", "Edit");
+      clickSelector('#home-memory-about-user[data-state="unchecked"]');
       assert.equal(value("#home-memory-title"), "Carmel UI preference");
       assert.equal(value("#home-memory-scope"), "Carmel UI");
       assert.equal(value("#home-memory-aliases"), "layout, labels");
       browser("fill", "#home-memory-content", "Prefer descriptive UI labels for Carmel.");
       click("button", "Save memory");
       browser("wait", "--text", "Prefer descriptive UI labels for Carmel.");
+      browser("wait", "--text", "Shared");
       click("button", "History");
       browser("wait", '[aria-label="Memory history"]');
       assert.match(

@@ -1,3 +1,4 @@
+import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import type { HomeMemory, HomeMemorySearchHit } from "@carmel-agent/shared";
 import { extractSearchTerms, hasCjk, sameSearchWord } from "../text-search.ts";
 
@@ -51,6 +52,31 @@ export function homeMemoryNotebookSize(notes: readonly Note[]) {
 export function homeMemoryNotebookFits(notes: readonly Note[]) {
   const size = homeMemoryNotebookSize(notes);
   return size.lines <= HOME_MEMORY_MAX_LINES && size.bytes <= HOME_MEMORY_MAX_BYTES;
+}
+
+export function packCoreNotes<T extends Note>(notes: readonly T[], tokenBudget = Infinity) {
+  let text = "",
+    bytes = 0,
+    lines = 0;
+  const overflow: T[] = [];
+  for (const note of notes) {
+    const rendered = renderHomeMemoryNotes([note]);
+    const nextLines = lines + rendered.split("\n").length;
+    const nextBytes = bytes + Buffer.byteLength(rendered) + (lines ? 1 : 0);
+    const next = text ? text + "\n" + rendered : rendered;
+    if (
+      nextLines > HOME_MEMORY_MAX_LINES ||
+      nextBytes > HOME_MEMORY_MAX_BYTES ||
+      estimateTextTokens(next) > tokenBudget
+    ) {
+      overflow.push(note);
+      continue;
+    }
+    text = next;
+    lines = nextLines;
+    bytes = nextBytes;
+  }
+  return { text, overflow };
 }
 
 export function homeMemoryTopicGroups(notes: readonly HomeMemory[]) {

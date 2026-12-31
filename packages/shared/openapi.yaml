@@ -1769,6 +1769,19 @@ components:
           type: array
           items:
             type: string
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              revision:
+                type: integer
+                minimum: 1
+            required:
+              - id
+              - revision
         usage:
           type: object
           nullable: true
@@ -1886,6 +1899,8 @@ components:
           minimum: 1
         aboutUser:
           type: boolean
+        hasSources:
+          type: boolean
         id:
           type: string
         revision:
@@ -1943,6 +1958,8 @@ components:
             - off
             - manual
             - automatic
+        crossSessionLearning:
+          type: boolean
         retrieval:
           $ref: "#/components/schemas/KnowledgeSettings"
         indexStatus:
@@ -1997,6 +2014,7 @@ components:
           nullable: true
       required:
         - mode
+        - crossSessionLearning
         - retrieval
         - indexStatus
         - embeddingModel
@@ -2094,6 +2112,8 @@ components:
               nullable: true
               minimum: 1
             aboutUser:
+              type: boolean
+            hasSources:
               type: boolean
             id:
               type: string
@@ -11212,6 +11232,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/home/memory/notice:
+    get:
+      operationId: getHomeMemoryNotice
+      tags:
+        - Agents
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lastCaptureAt:
+                    type: number
+                    nullable: true
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        revision:
+                          type: integer
+                      required:
+                        - id
+                        - revision
+                required:
+                  - lastCaptureAt
+                  - changes
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/agents/{agentId}/home/memory/settings:
     patch:
       operationId: setHomeMemorySettings
@@ -11236,6 +11311,8 @@ paths:
                     - off
                     - manual
                     - automatic
+                crossSessionLearning:
+                  type: boolean
                 retrieval:
                   type: object
                   properties:
@@ -11259,9 +11336,12 @@ paths:
                       - off
                       - manual
                       - automatic
+                  crossSessionLearning:
+                    type: boolean
                 required:
                   - retrieval
                   - mode
+                  - crossSessionLearning
         "400":
           description: Error
           content:
@@ -11625,6 +11705,137 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HomeMemory"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/home/memory/{id}/sources:
+    get:
+      operationId: getHomeMemorySources
+      tags:
+        - Agents
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: string
+                  conversations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                        messages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              role:
+                                type: string
+                                enum:
+                                  - user
+                                  - assistant
+                                  - toolResult
+                              text:
+                                type: string
+                              images:
+                                type: integer
+                            required:
+                              - role
+                              - text
+                              - images
+                      required:
+                        - title
+                        - messages
+                required:
+                  - version
+                  - conversations
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/home/memory/{id}/delete-sources:
+    post:
+      operationId: deleteHomeMemorySources
+      tags:
+        - Agents
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: string
+                  minLength: 64
+                  maxLength: 64
+              required:
+                - version
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
         "400":
           description: Error
           content:

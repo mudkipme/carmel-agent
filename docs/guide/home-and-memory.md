@@ -36,9 +36,11 @@ Learning makes background model calls, which may incur provider usage. Turning l
 
 ## What gets remembered
 
-Learning only uses your own words in human Home exchanges. Task reports, scheduled notices, and collaboration results are not sources.
+By default, automatic learning uses Home messages only. To include ordinary conversations with the same agent, turn on **Also learn from future messages in other sessions** under **Learn from Home**. The agent checks for recurring patterns daily and when you choose **Tidy**. It only considers messages sent after you enable the setting. Task runs, issue sessions, and collaborations are excluded.
 
-It saves lasting preferences, facts, confirmed answers, and settled decisions. It skips uncertain facts, one-off instructions, greetings, daily chatter, and traits it would have to infer. Dated facts are saved with an expiry; lasting facts have none. Each automatic note shows its supporting quote and a link to the message.
+This setting controls what gets saved as memory. Home can still search earlier conversations when answering you.
+
+The model can read assistant replies for context. Each automatically learned fact needs a supporting quote from you. Home looks for lasting preferences, confirmed facts, and settled decisions. It skips tentative plans and one-off instructions. Dated facts are saved with an expiry. Notes learned directly from Home link to the source message.
 
 When something new is remembered, a quiet **Remembered** notice appears. Open it to review the note or undo the change.
 
@@ -48,7 +50,7 @@ Memory has two layers.
 
 **Core** notes are loaded before every Home reply, without a tool call. They hold who you are, your lasting preferences and constraints, and standing decisions. Core is limited to 200 lines / 24,000 bytes; pinned notes and health or diet constraints take priority. When core fills, older unpinned notes move to topics automatically — nothing is deleted.
 
-**Topics** group details about a project, person, trip, place, or domain. Each topic can have aliases, such as **food → dinner, restaurants, cuisine**, which help recall find it. A compact topic index is always available to Home, and relevant passages are recalled automatically.
+**Topics** group details about a project, person, trip, place, or domain. Each fact keeps its own source and edit history. Topics can have aliases, such as **food → dinner, restaurants, cuisine**, which help recall find it. A compact topic index is always available to Home, and relevant passages are recalled automatically.
 
 Before each reply, Home automatically receives:
 
@@ -67,29 +69,37 @@ The **Memory** panel shows **Default context** with its line and byte usage, **T
 ![The Home memory panel with the Learn from Home mode selected and core notes for reply style, schedule, role, and travel](/screenshots/home-memory.webp){.screenshot}
 
 - **Use as core** and **Move to topics** control where a note lives.
-- **Shared across agents** marks a durable personal fact (such as your name or time zone) as available to all your agents.
+- **Edit** a note, enable **Share across my agents**, then select **Save memory** to share a personal fact. Only you can approve sharing or change a shared note. Turn off the same switch to make it private again.
 - Edit a note's text, title, aliases, or expiry in the editor. Edit history lets you restore earlier revisions.
-- **Tidy** removes expired notes, merges duplicates, coalesces fragmented topics, moves finished or subject-specific entries out of core, resolves contradictions, and consolidates recurring patterns across your recent sessions.
+- **Tidy** removes expired notes, merges duplicates, moves finished or subject-specific entries out of core, and checks for contradictions. Related facts stay separate within each topic.
 
-Automatic learning never overwrites your manual edits or pinned notes.
+Scheduled Tidy only changes private, unpinned notes learned automatically. When you choose **Tidy**, it can also change private, unpinned notes you wrote or edited yourself. **Undo tidy** is available until the notebook changes again. Deleting or forgetting a note clears the affected notebooks’ undo history.
 
-### Forgetting
+### Removing a memory
 
-- **Forget** removes a note and its revision history from memory and search, and prevents it from being learned again. If you later ask the agent to remember the fact, or add it yourself, the restriction is lifted.
-- **Delete note** removes only the saved copy; the fact may be learned again later.
-- **Forget all** clears all Home memory for this agent.
+All three actions remove the saved note and its revision history. Choose the action based on what you want to happen to the conversation.
 
-Neither action deletes the original conversation. Expired notes remain visible in the panel but are not recalled.
+| Action                     | What happens to the source messages?                                                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Delete note**            | The conversation stays searchable and available for recall. The agent may learn the fact again.                                                                                                                     |
+| **Forget**                 | You can still read and search the conversation. Home skips linked exchanges in automatic recall, recent work, agent search tools and future learning.                                                               |
+| **Delete source messages** | Review the linked exchanges and select **Delete permanently** to forget the note and erase those messages from the conversation and search. This includes replies, images and tool results. Other saved notes stay. |
+
+Choose **Delete source messages** while the note is still available, in the Home where it was saved. Only you can confirm deletion. Finish active replies and remove any public link to the conversation first. Separate copies, such as earlier forks, exports and messages in other apps, remain.
+
+**Forget all** applies Forget to every note saved in this Home. Forget blocks matching facts from automatic learning, though it can miss paraphrases. You can explicitly save a fact again. This leaves the original exchanges excluded from recall.
+
+Source filtering and deletion require a link to a specific message. Older notes may have only a quote. Home never guesses which message to delete. Forget leaves the current model context intact. Use **New context** if the detail is still in the current conversation.
 
 ## Search and indexing
 
-By default, recall uses keyword and alias matching. For semantic recall, open **Search and indexing** in the Memory panel and turn on **Semantic search**. It appears once an administrator has set up an [embedding endpoint](/guide/knowledge#semantic-search), and sends your notes to that endpoint. The index is separate for each person and agent, and Knowledge itself can stay disabled.
+By default, recall uses keyword and alias matching. For semantic recall, open **Search and indexing** in the Memory panel and turn on **Semantic search**. It appears once an administrator has set up an [embedding endpoint](/guide/knowledge#semantic-search). Semantic search sends note text and search queries, including Home messages used for recall, to that endpoint. The index is separate for each person and agent, and Knowledge itself can stay disabled.
 
-Recall has a short deadline and falls back to keywords, so an unavailable model never holds up a reply.
+Automatic recall falls back to keywords if semantic search fails or takes longer than five seconds.
 
 ## Privacy
 
-Home memory is visible only to you and that agent. Ordinary sessions, task runs, background notices, and other people using the same shared agent never receive your notes or topic index.
+Your notes are private to your Home with that agent unless marked **Shared across agents**. Ordinary sessions, task runs, background notices, and other people using the same shared agent never receive your notes or topic index.
 
 ## Troubleshooting learning
 
@@ -97,7 +107,7 @@ The Memory panel shows a last-check line with the outcome of the most recent lea
 
 ## Memory tools
 
-Home exposes these tools to the agent. They are not available in ordinary sessions or task runs.
+Home exposes these tools to the agent. They are not available in ordinary sessions or task runs. If an edit or replacement matches multiple notes, the agent must clarify which one you mean before retrying with its ID.
 
 | Tool            | Purpose                                                                                |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -109,6 +119,8 @@ Home exposes these tools to the agent. They are not available in ordinary sessio
 
 ## Storage
 
-The Home database is the source of truth. Derived Markdown and search indexes live under `CARMEL_AGENT_DATA_DIR/home-memory/<hashed-user-agent>/`. Forgetting a note purges its derived index data; rebuilding never touches another person's index or the shared model cache.
+The server database stores notes, revisions, search indexes, and up to three sets of changes per notebook for **Undo tidy**. Undo records contain the previous versions of changed or removed notes and the IDs of new notes. When `CARMEL_SECRET_KEY` is configured, the server encrypts the undo payloads. Forgetting a note removes its search entries and clears the affected notebooks’ undo history.
+
+When upgrading from a version that allowed automatic sharing, previously shared notes become private. You can share them again in the editor. The upgrade removes old file-based undo snapshots. Saved notes and their edit histories stay intact.
 
 Home memory follows the core-notebook and topic-note structure of [OpenMausBot](https://github.com/milind-soni/OpenMausBot).

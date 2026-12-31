@@ -8,6 +8,7 @@ import { db } from "../db/index.ts";
 import * as T from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { HttpError } from "../errors.ts";
+import { purgeHomeMemoryIndex } from "../home-memory/index.ts";
 import { serializeUser } from "../serializers.ts";
 import { readActiveRunLeaseForUser } from "../services/active-run-lease.ts";
 import { readUsableModelRef } from "../services/agent-access.ts";
@@ -100,6 +101,8 @@ export function createUserRoutes() {
     if (targetId === adminId) throw new HttpError("You cannot delete your own account.", 400);
     requireUser(targetId);
     assertNoActiveRun(readActiveRunLeaseForUser(targetId));
+    for (const home of findAll(T.homeMemorySettings, eq(T.homeMemorySettings.userId, targetId)))
+      await purgeHomeMemoryIndex(targetId, home.agentId);
     await deletePiSessions(findAll(T.sessions, eq(T.sessions.userId, targetId)));
 
     const ts = now();

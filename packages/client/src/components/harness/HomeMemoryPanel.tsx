@@ -9,6 +9,15 @@ import { ActionBtn, Segmented } from "@/components/chat/ui-kit";
 import { confirmRun } from "@/components/harness/settings/actions";
 import { FieldList, FormActions } from "@/components/harness/settings/FieldList";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useRemoteResource } from "@/hooks/use-remote-resource";
 import { useAsyncAction } from "@/hooks/use-ui-helpers";
 import { api } from "@/lib/api";
@@ -49,7 +59,17 @@ const draftFromNote = (note?: HomeMemory) => {
 };
 type MemoryDraft = ReturnType<typeof draftFromNote>;
 
-export function HomeMemoryPanel({ agentId }: { agentId: string }) {
+export function HomeMemoryPanel({
+  agentId,
+  onMessagesDeleted,
+}: {
+  agentId: string;
+  onMessagesDeleted: () => void;
+}) {
+  const [deletion, setDeletion] = useState<{
+    id: string;
+    preview: Awaited<ReturnType<typeof api.homeMemorySources>>;
+  }>();
   const { i18n } = useLingui();
   const userId = useHarnessStore((s) => s.activeUserId);
   const [open, setOpen] = useState(false);
@@ -65,7 +85,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
   const { data: noticeData, refresh: refreshNotices } = useRemoteResource({
     key: `home-memory-notices:${userId}:${agentId}`,
     topics: ["homes"],
-    load: (signal) => api.homeMemory(agentId, "", 0, signal),
+    load: (signal) => api.homeMemoryNotice(agentId, signal),
   });
   const overview = useRemoteResource({
     key: `home-memory:${userId}:${agentId}:${query}:${offset}`,
@@ -73,10 +93,12 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
     topics: ["homes"],
     load: (signal) => api.homeMemory(agentId, query, offset, signal),
   });
-  const searchMode = overview.data?.embeddingModel === null ? "fast" : selectedMode;
+  const searchMode =
+    overview.data?.embeddingModel && overview.data.mode !== "off" ? selectedMode : "fast";
+  const searching = Boolean(query.trim()) && searchMode !== "fast";
   const search = useRemoteResource({
     key: `home-memory-search:${userId}:${agentId}:${query}:${searchMode}`,
-    enabled: open && Boolean(query.trim()) && searchMode !== "fast",
+    enabled: open && searching,
     topics: ["homes"],
     load: (signal) => api.searchHomeMemory(agentId, { query, mode: searchMode }, signal),
   });
@@ -93,12 +115,10 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
 
   useEffect(() => {
     if (!noticeData?.lastCaptureAt || noticeData.lastCaptureAt <= notifiedAt.current) return;
-    const notes = noticeData.memories.filter(
-      (n) => n.origin === "automatic" && n.updatedAt > notifiedAt.current,
-    );
+    const notes = noticeData.changes;
     notifiedAt.current = noticeData.lastCaptureAt;
     if (!notes.length) return;
-    const undo = async (note: HomeMemory) => {
+    const undo = async (note: Pick<HomeMemory, "id" | "revision">) => {
       if (note.revision === 1) return api.forgetHomeMemory(agentId, note.id, note.revision);
       const prev = (await api.homeMemoryHistory(agentId, note.id)).find(
         (i) => i.revision === note.revision - 1,
@@ -125,8 +145,8 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
 
   const data = overview.data;
   const trimmedQuery = query.trim();
-  const memories =
-    searchMode !== "fast" && trimmedQuery ? (search.data?.memories ?? []) : (data?.memories ?? []);
+  const memories = searching ? search.data?.memories : data?.memories;
+  const sharedMemories = trimmedQuery ? [] : (data?.sharedMemories ?? []);
   const patch = (p: Partial<MemoryDraft>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev));
   const openDraft = (note?: HomeMemory) => {
     setDraft(draftFromNote(note));
@@ -134,9 +154,9 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
   };
 
   useEffect(() => {
-    if (data && history && !data.memories.some((n) => n.id === history.note.id))
+    if (memories && history && !memories.some((n) => n.id === history.note.id))
       setHistory(undefined);
-  }, [data, history]);
+  }, [memories, history]);
 
   const saveDraft = (e: FormEvent) => {
     e.preventDefault();
@@ -255,6 +275,20 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
           )}
           {btn(<Trans>Forget</Trans>, forget())}
           {!sharedOnly && btn(<Trans>Delete note</Trans>, forget(false))}
+          {!sharedOnly &&
+            note.hasSources &&
+            btn(
+              <Trans>Delete source messages</Trans>,
+              () =>
+                void run(async () => {
+                  try {
+                    const preview = await api.homeMemorySources(agentId, note.id);
+                    setDeletion({ id: note.id, preview });
+                  } catch (error) {
+                    showError(i18n._("Memory action failed"), error);
+                  }
+                }),
+            )}
         </CardFooter>
       </Card>
     );
@@ -373,6 +407,14 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
     </form>
   );
 
+  const topics = new Map<string, HomeMemory[]>();
+  for (const note of memories ?? []) {
+    if (coreIds.has(note.id)) continue;
+    const key = (note.scope || note.title || note.id).normalize("NFKC").toLowerCase();
+    const group = topics.get(key);
+    if (group) group.push(note);
+    else topics.set(key, [note]);
+  }
   const listView = data && (
     <>
       <div className="flex flex-wrap gap-2">
@@ -383,7 +425,7 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
           value={query}
           onChange={(e) => resetFilter(setQuery)(e.target.value)}
         />
-        {data.embeddingModel && (
+        {data.embeddingModel && data.mode !== "off" && (
           <SearchModeSelect
             value={searchMode}
             triggerClassName="w-32"
@@ -401,7 +443,11 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => void act(() => api.tidyHomeMemory(agentId, true))}
+            onClick={() =>
+              void act(() =>
+                api.tidyHomeMemory(agentId, data.mode === "automatic" && data.crossSessionLearning),
+              )
+            }
           >
             <Trans>Tidy</Trans>
           </Button>
@@ -442,12 +488,14 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
         />
       )}
       {search.loading && <ResourceLoading label={i18n._("Searching…")} />}
-      {!memories.length && !search.loading && <EmptyState title={<Trans>No memories</Trans>} />}
+      {!memories?.length && !sharedMemories.length && !search.loading && (
+        <EmptyState title={<Trans>No memories</Trans>} />
+      )}
       {(
         [
-          [i18n._("Default context"), memories.filter((n) => coreIds.has(n.id)), false],
-          [i18n._("Topics"), memories.filter((n) => !coreIds.has(n.id)), false],
-          [i18n._("Shared across agents"), trimmedQuery ? [] : (data.sharedMemories ?? []), true],
+          [i18n._("Default context"), (memories ?? []).filter((n) => coreIds.has(n.id)), false],
+          [i18n._("Topics"), [...topics.values()].flat(), false],
+          [i18n._("Shared across agents"), sharedMemories, true],
         ] as const
       )
         .filter(([, notes]) => notes.length > 0)
@@ -460,14 +508,14 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
       <div className="flex justify-between gap-2">
         <Button
           variant="ghost"
-          disabled={offset === 0 || searchMode !== "fast"}
+          disabled={offset === 0 || searching}
           onClick={() => setOffset(Math.max(0, offset - 50))}
         >
           <Trans>Previous</Trans>
         </Button>
         <Button
           variant="ghost"
-          disabled={offset + 50 >= data.total || searchMode !== "fast"}
+          disabled={offset + 50 >= data.total || searching}
           onClick={() => setOffset(offset + 50)}
         >
           <Trans>Next</Trans>
@@ -561,6 +609,21 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                   </Trans>
                 </p>
               )}
+              {data.mode === "automatic" && (
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="home-memory-cross-session">
+                    <Trans>Also learn from future messages in other sessions</Trans>
+                  </FieldLabel>
+                  <Switch
+                    id="home-memory-cross-session"
+                    checked={data.crossSessionLearning}
+                    disabled={busy}
+                    onCheckedChange={(enabled) =>
+                      void act(() => api.setCrossSessionLearning(agentId, enabled))
+                    }
+                  />
+                </Field>
+              )}
               {data.error && alertBox(data.error)}
               {capture && (
                 <p className="text-xs text-muted-foreground">
@@ -583,7 +646,9 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
                   {tidySummary || i18n._("clean")}
                 </p>
               )}
-              {Boolean(data.lastDream?.ideas?.length) &&
+              {data.mode === "automatic" &&
+                data.crossSessionLearning &&
+                Boolean(data.lastDream?.ideas?.length) &&
                 alertBox(
                   <ul className="list-disc pl-4 text-xs">
                     {data.lastDream!.ideas.map((idea) => (
@@ -596,6 +661,74 @@ export function HomeMemoryPanel({ agentId }: { agentId: string }) {
           )}
         </DialogContent>
       </Dialog>
+      {deletion && (
+        <AlertDialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setDeletion(undefined);
+          }}
+        >
+          <AlertDialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                <Trans>Delete source messages?</Trans>
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                <Trans>
+                  This will forget the note and permanently delete the exchanges below, including
+                  replies, images and tool results. Other saved notes stay. This cannot be undone.
+                </Trans>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="min-h-0 space-y-4 overflow-y-auto text-sm wrap-anywhere">
+              {deletion.preview.conversations.map((conversation, i) => (
+                <section key={i} className="space-y-2">
+                  <h3 className="font-semibold">{conversation.title}</h3>
+                  {conversation.messages.map((message, j) => (
+                    <div key={j} className="border-l-2 pl-3">
+                      <p className="text-xs text-muted-foreground">
+                        {message.role === "user" ? (
+                          <Trans>User</Trans>
+                        ) : message.role === "assistant" ? (
+                          <Trans>Agent</Trans>
+                        ) : (
+                          <Trans>Tool result</Trans>
+                        )}
+                      </p>
+                      <p className="whitespace-pre-wrap">{message.text}</p>
+                      {message.images > 0 && (
+                        <p>
+                          <Trans>Images</Trans> · {message.images}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </section>
+              ))}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>
+                <Trans>Cancel</Trans>
+              </AlertDialogCancel>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await api.deleteHomeMemorySources(agentId, deletion.id, {
+                      version: deletion.preview.version,
+                    });
+                    setDeletion(undefined);
+                    onMessagesDeleted();
+                  })
+                }
+              >
+                <Trans>Delete permanently</Trans>
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }

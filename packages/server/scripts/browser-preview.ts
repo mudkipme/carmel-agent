@@ -559,6 +559,26 @@ await replacePiSessionMessages(issueHome.sessionId, [
   ),
 ]);
 
+const { saveHomeMemory } = await import("../src/home-memory/service.ts");
+const memoryPrompt = "I prefer updates on Thursdays.";
+const memoryEntry = await withPiSession(issueHome.sessionId, async (pi) => {
+  const entry = await appendPiMessage(pi, userMsg(memoryPrompt));
+  await appendPiMessage(pi, fauxAssistantMessage("Thursday updates it is."));
+  return entry;
+});
+saveHomeMemory(
+  fixture.userId,
+  secondAgentId,
+  { content: "Prefers Thursday updates." },
+  {
+    origin: "automatic",
+    eventId: "",
+    entryId: null,
+    quote: memoryPrompt,
+    sources: [{ sessionId: issueHome.sessionId, entryId: memoryEntry }],
+  },
+);
+
 const seedSubtask = (sessionId: string, agentId: string, longConversation = false) =>
   withPiSession(sessionId, (taskSession) =>
     taskSession.conversation.commit(async (tx) => {

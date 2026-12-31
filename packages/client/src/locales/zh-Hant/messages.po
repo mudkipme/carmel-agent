@@ -492,6 +492,10 @@ msgstr "過去 7 天"
 msgid "Previous 30 days"
 msgstr "過去 30 天"
 
+#: src/components/harness/HomeMemoryPanel.tsx:578
+msgid "Also learn from future messages in other sessions"
+msgstr "也從今後在其他工作階段中傳送的訊息學習"
+
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSessionsPage.tsx:167
 #: src/components/harness/AgentSessionsPage.tsx:168
@@ -6327,3 +6331,19 @@ msgstr "所選文字過長，請縮小選取範圍。"
 #: src/components/PiChat.tsx:646
 msgid "Create task from selection"
 msgstr "從所選文字建立任務"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete source messages"
+msgstr "刪除來源訊息"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete source messages?"
+msgstr "刪除來源訊息？"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "This will forget the note and permanently delete the exchanges below, including replies, images and tool results. Other saved notes stay. This cannot be undone."
+msgstr "這會忘記該筆記並永久刪除以下對話內容，包括回覆、圖片和工具結果。其他已儲存的筆記會保留。此操作無法復原。"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete permanently"
+msgstr "永久刪除"

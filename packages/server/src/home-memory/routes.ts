@@ -45,17 +45,34 @@ export function createHomeMemoryRoutes() {
       ),
   );
   on(
+    "GET /agents/{agentId}/home/memory/notice getHomeMemoryNotice",
+    {
+      ok: z.object({
+        lastCaptureAt: z.number().nullable(),
+        changes: z.array(z.object({ id: z.string(), revision: z.number().int() })),
+      }),
+    },
+    (c) => {
+      const { mode, lastCaptureAt, lastCapture } = svc.readHomeMemorySettings(...scope(c));
+      return { lastCaptureAt, changes: mode === "automatic" ? (lastCapture?.changes ?? []) : [] };
+    },
+  );
+  on(
     "PATCH /agents/{agentId}/home/memory/settings setHomeMemorySettings",
     {
       body: Shared.homeMemorySettingsSchema,
       ok: z.object({
         retrieval: S.KnowledgeSettingsSchema,
         mode: z.enum(["off", "manual", "automatic"]),
+        crossSessionLearning: z.boolean(),
       }),
     },
     (c) => {
-      const { mode, retrieval } = svc.setHomeMemorySettings(...scope(c), c.req.valid("json"));
-      return { mode, retrieval };
+      const { mode, retrieval, crossSessionLearnAfter } = svc.setHomeMemorySettings(
+        ...scope(c),
+        c.req.valid("json"),
+      );
+      return { mode, retrieval, crossSessionLearning: crossSessionLearnAfter !== null };
     },
   );
   raw(
@@ -150,6 +167,40 @@ export function createHomeMemoryRoutes() {
     (c) => {
       const { revision, expectedRevision } = c.req.valid("json");
       return svc.restoreHomeMemory(...scope(c), c.req.param("id"), revision, expectedRevision);
+    },
+  );
+
+  on(
+    "GET /agents/{agentId}/home/memory/{id}/sources getHomeMemorySources",
+    {
+      ok: z.object({
+        version: z.string(),
+        conversations: z.array(
+          z.object({
+            title: z.string(),
+            messages: z.array(
+              z.object({
+                role: z.enum(["user", "assistant", "toolResult"]),
+                text: z.string(),
+                images: z.number().int(),
+              }),
+            ),
+          }),
+        ),
+      }),
+    },
+    (c) => svc.previewHomeMemorySources(...scope(c), c.req.param("id")),
+  );
+  on(
+    "POST /agents/{agentId}/home/memory/{id}/delete-sources deleteHomeMemorySources",
+    { body: z.object({ version: z.string().length(64) }).strict(), ok: S.OKSchema },
+    async (c) => {
+      await svc.deleteHomeMemorySources(
+        ...scope(c),
+        c.req.param("id"),
+        c.req.valid("json").version,
+      );
+      return { ok: true };
     },
   );
 

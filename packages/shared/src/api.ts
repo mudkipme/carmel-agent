@@ -498,6 +498,10 @@ export interface ApiSchemas {
     curated: number;
     saved: number;
     rejected: Array<string>;
+    changes?: Array<{
+      id: string;
+      revision: number;
+    }>;
     usage: {
       input: number;
       output: number;
@@ -529,6 +533,7 @@ export interface ApiSchemas {
     aliases: Array<string>;
     expiresAt: number | null;
     aboutUser?: boolean;
+    hasSources?: boolean;
     id: string;
     revision: number;
     pinned: boolean;
@@ -542,6 +547,7 @@ export interface ApiSchemas {
   };
   HomeMemoryOverview: {
     mode: "off" | "manual" | "automatic";
+    crossSessionLearning: boolean;
     retrieval: ApiSchemas["KnowledgeSettings"];
     indexStatus: ApiSchemas["KnowledgeStatus"];
     embeddingModel: string | null;
@@ -580,6 +586,7 @@ export interface ApiSchemas {
     aliases: Array<string>;
     expiresAt: number | null;
     aboutUser?: boolean;
+    hasSources?: boolean;
     id: string;
     revision: number;
     pinned: boolean;
@@ -3048,6 +3055,20 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["OK"];
   };
+  getHomeMemoryNotice: {
+    path: {
+      agentId: string;
+    };
+    query: never;
+    body: never;
+    response: {
+      lastCaptureAt: number | null;
+      changes: Array<{
+        id: string;
+        revision: number;
+      }>;
+    };
+  };
   setHomeMemorySettings: {
     path: {
       agentId: string;
@@ -3055,6 +3076,7 @@ export interface ApiOperations {
     query: never;
     body: {
       mode?: "off" | "manual" | "automatic";
+      crossSessionLearning?: boolean;
       retrieval?: {
         enabled?: boolean;
       };
@@ -3062,6 +3084,7 @@ export interface ApiOperations {
     response: {
       retrieval: ApiSchemas["KnowledgeSettings"];
       mode: "off" | "manual" | "automatic";
+      crossSessionLearning: boolean;
     };
   };
   searchHomeMemory: {
@@ -3148,6 +3171,36 @@ export interface ApiOperations {
       expectedRevision: number;
     };
     response: ApiSchemas["HomeMemory"];
+  };
+  getHomeMemorySources: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: never;
+    response: {
+      version: string;
+      conversations: Array<{
+        title: string;
+        messages: Array<{
+          role: "user" | "assistant" | "toolResult";
+          text: string;
+          images: number;
+        }>;
+      }>;
+    };
+  };
+  deleteHomeMemorySources: {
+    path: {
+      agentId: string;
+      id: string;
+    };
+    query: never;
+    body: {
+      version: string;
+    };
+    response: ApiSchemas["OK"];
   };
   getSessionHelpers: {
     path: {
@@ -3374,6 +3427,7 @@ export const apiRoutes = {
   getHomeMemory: { method: "GET", path: "/api/agents/{agentId}/home/memory" },
   createHomeMemory: { method: "POST", path: "/api/agents/{agentId}/home/memory" },
   clearHomeMemory: { method: "DELETE", path: "/api/agents/{agentId}/home/memory" },
+  getHomeMemoryNotice: { method: "GET", path: "/api/agents/{agentId}/home/memory/notice" },
   setHomeMemorySettings: { method: "PATCH", path: "/api/agents/{agentId}/home/memory/settings" },
   searchHomeMemory: { method: "POST", path: "/api/agents/{agentId}/home/memory/search" },
   refreshHomeMemoryIndex: { method: "POST", path: "/api/agents/{agentId}/home/memory/refresh" },
@@ -3383,6 +3437,8 @@ export const apiRoutes = {
   forgetHomeMemory: { method: "DELETE", path: "/api/agents/{agentId}/home/memory/{id}" },
   getHomeMemoryHistory: { method: "GET", path: "/api/agents/{agentId}/home/memory/{id}/history" },
   restoreHomeMemory: { method: "POST", path: "/api/agents/{agentId}/home/memory/{id}/restore" },
+  getHomeMemorySources: { method: "GET", path: "/api/agents/{agentId}/home/memory/{id}/sources" },
+  deleteHomeMemorySources: { method: "POST", path: "/api/agents/{agentId}/home/memory/{id}/delete-sources" },
   getSessionHelpers: { method: "GET", path: "/api/sessions/{id}/helpers" },
   getSessionHelper: { method: "GET", path: "/api/sessions/{id}/helpers/{helperId}" },
   resumeSessionHelpers: { method: "POST", path: "/api/sessions/{id}/helpers/resume" },

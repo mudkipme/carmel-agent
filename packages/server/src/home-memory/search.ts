@@ -8,7 +8,8 @@ import {
   type HomeMemorySearchResult,
   type KnowledgeStatus,
 } from "@carmel-agent/shared";
-import { homeMemorySettings } from "../db/schema.ts";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { homeMemories, homeMemorySettings } from "../db/schema.ts";
 import { HttpError, errorMessage } from "../errors.ts";
 import { embeddingEndpoint, embedQuery } from "../knowledge/embeddings.ts";
 import { createIndexRunner, EMPTY_INDEX_STATUS } from "../knowledge/index-runner.ts";
@@ -24,10 +25,11 @@ import {
 } from "../knowledge/index-store.ts";
 import { dataDir } from "../paths.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
-import { findAll } from "../services/db-helpers.ts";
+import { findAll, findOne } from "../services/db-helpers.ts";
 import { sha256 } from "./llm.ts";
 import {
   activeHomeMemories,
+  homeMemoryOwner,
   patchHomeMemorySettings,
   readHomeMemorySettings,
   searchHomeMemories,
@@ -86,10 +88,10 @@ export async function searchHomeMemory(
   const args = homeMemorySearchSchema.parse(input);
   const settings = readHomeMemorySettings(userId, agentId);
   if (settings.mode === "off") return { memories: [], mode: "fast" };
-  const keyword = () =>
+  const keyword = (active = activeHomeMemories(userId, agentId)) =>
     args.query
-      ? searchHomeMemories(userId, agentId, args.query)
-      : activeHomeMemories(userId, agentId).map(serializeHomeMemory);
+      ? searchHomeMemories(userId, agentId, args.query, 20, active)
+      : active.map(serializeHomeMemory);
   if (!args.query || args.mode === "fast") return { memories: keyword(), mode: "fast" };
   const key = homeMemoryIndexKey(userId, agentId);
   const endpoint = settings.retrieval.enabled ? embeddingEndpoint() : undefined;
@@ -104,7 +106,8 @@ export async function searchHomeMemory(
     const hits = await searchVectors(key, [SOURCE], endpoint, query, 20, signal);
     const current = readHomeMemorySettings(userId, agentId);
     if (current.mode === "off" || !current.retrieval.enabled) return { memories: [], mode: "fast" };
-    const notesByPath = new Map(activeHomeMemories(userId, agentId).map((n) => [notePath(n), n]));
+    const active = activeHomeMemories(userId, agentId);
+    const notesByPath = new Map(active.map((n) => [notePath(n), n]));
     const semantic: HomeMemorySearchHit[] = [];
     let stale = false;
     for (const hit of hits) {
@@ -123,10 +126,12 @@ export async function searchHomeMemory(
     }
     let memories: HomeMemorySearchHit[];
     if (args.mode === "deep")
-      memories = fuseRankings([semantic, keyword()], (note) => note.id).map(({ item }) => item);
+      memories = fuseRankings([semantic, keyword(active)], (note) => note.id).map(
+        ({ item }) => item,
+      );
     else {
       const seen = new Set(semantic.map((note) => note.id));
-      memories = [...semantic, ...keyword().filter((note) => !seen.has(note.id))];
+      memories = [...semantic, ...keyword(active).filter((note) => !seen.has(note.id))];
     }
     if (stale) patchHomeMemorySettings(userId, agentId, { indexDirty: true });
     const staleWarning =
@@ -194,7 +199,14 @@ async function updateIndex(userId: string, agentId: string, signal: AbortSignal)
   if (!endpoint || !indexCounts(key, endpoint).needsEmbedding) return true;
   setStatus(userId, agentId, { ...indexCounts(key, endpoint), state: "embedding" });
   const loadNote = (path: string) =>
-    activeHomeMemories(userId, agentId).find((note) => notePath(note) === path);
+    findOne(
+      homeMemories,
+      and(
+        homeMemoryOwner(userId, agentId),
+        eq(homeMemories.id, path.slice(0, -3)),
+        or(isNull(homeMemories.expiresAt), gt(homeMemories.expiresAt, Date.now())),
+      ),
+    );
   return embedPending(
     key,
     endpoint,
@@ -222,7 +234,10 @@ const runner = createIndexRunner({
   label: "Memory indexing",
   // Earlier versions kept plain-text copies of notes here for the runner.
   // Forgetting a note no longer reaches them, so they must not stay behind.
-  onStart: () => rm(resolve(dataDir, "home-memory"), { recursive: true, force: true }),
+  async onStart() {
+    for (const folder of ["home-memory", "home-memory-undo"])
+      await rm(resolve(dataDir, folder), { recursive: true, force: true });
+  },
   tick() {
     if (!embeddingEndpoint()) return;
     const nowMs = Date.now();

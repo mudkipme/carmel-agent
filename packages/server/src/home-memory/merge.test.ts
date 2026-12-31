@@ -112,6 +112,22 @@ test("semantic results stay with their owner, follow edits, and fall back to key
   assert.deepEqual((await search("mushroom")).memories, []);
 });
 
+test("forgetting a shared note prunes the source agent's index by id and by phrase", async () => {
+  const { userId, agentId } = fixture();
+  const other = createSession({ userId });
+  for (const byQuery of [false, true]) {
+    const note = memory.saveHomeMemory(userId, agentId, {
+      content: "Lives in Kyoto",
+      aboutUser: true,
+    });
+    await enableIndex(userId, agentId);
+    assert.deepEqual(indexedNotes(userId, agentId), [`${note.id}.md`]);
+    if (byQuery) await memory.forgetHomeMemoryByQuery(userId, other.agentId, "Kyoto");
+    else await memory.forgetHomeMemory(userId, other.agentId, note.id, note.revision);
+    assert.deepEqual(indexedNotes(userId, agentId), []);
+  }
+});
+
 test("automatic recall falls back to keywords when the endpoint misses its deadline", async () => {
   const value = fixture();
   const note = memory.saveHomeMemory(value.userId, value.agentId, {
@@ -237,7 +253,11 @@ test("startup removes the plain-text notes earlier versions kept for the runner"
   const legacy = join(root, "home-memory", "scope", "notes");
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, "note.md"), "private");
+  const undo = join(root, "home-memory-undo");
+  await mkdir(undo);
+  await writeFile(join(undo, "a".repeat(64) + ".json"), "private");
   await startHomeMemoryIndexes();
+  assert.equal(existsSync(undo), false);
   assert.equal(existsSync(join(root, "home-memory")), false);
   await stopHomeMemoryIndexes();
 });

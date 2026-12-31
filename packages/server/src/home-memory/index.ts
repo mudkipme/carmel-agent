@@ -1,5 +1,5 @@
 export { createHomeMemoryRoutes } from "./routes.ts";
-export { invalidateHomeMemorySources } from "./service.ts";
+export { invalidateHomeMemorySources, readHomeMemorySettings } from "./service.ts";
 export {
   purgeHomeMemoryIndex,
   recallHomeMemories,

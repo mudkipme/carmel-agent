@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import {
   clampThinkingLevel,
   getSupportedThinkingLevels,
@@ -18,7 +18,7 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 
 export const listAutomaticHomes = () =>
   db
-    .select()
+    .select({ agent_homes: agentHomes, home_memory_settings: homeMemorySettings })
     .from(agentHomes)
     .innerJoin(
       homeMemorySettings,
@@ -27,7 +27,13 @@ export const listAutomaticHomes = () =>
         eq(agentHomes.agentId, homeMemorySettings.agentId),
       ),
     )
-    .where(eq(homeMemorySettings.mode, "automatic"))
+    .innerJoin(agents, eq(agents.id, agentHomes.agentId))
+    .where(
+      and(
+        eq(homeMemorySettings.mode, "automatic"),
+        or(eq(agents.ownerUserId, agentHomes.userId), eq(agents.shared, true)),
+      ),
+    )
     .all();
 
 export const emptyCaptureReport = (

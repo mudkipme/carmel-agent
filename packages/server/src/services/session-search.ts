@@ -5,6 +5,7 @@ import { sqlite } from "../db/index.ts";
 import { errorMessage } from "../errors.ts";
 import * as TS from "../text-search.ts";
 import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
+import { forgottenEntryIds } from "./session-memory-links.ts";
 import { readVisibleAgent } from "./agent-access.ts";
 import {
   displayEntries,
@@ -44,6 +45,14 @@ const sqlAll = <T>(query: string, ...params: unknown[]) =>
   sqlite.prepare(query).all(...params) as T[];
 const sqlGet = <T>(query: string, ...params: unknown[]) =>
   sqlite.prepare(query).get(...params) as T | undefined;
+const recallTitle = `CASE WHEN EXISTS (
+  SELECT 1 FROM forgotten_messages h WHERE h.session_id = s.id
+) THEN '' ELSE s.title END`;
+
+const availableForRecall = `NOT EXISTS (
+  SELECT 1 FROM forgotten_messages h WHERE h.session_id = f.session_id AND h.entry_id = f.entry_id
+)`;
+
 const sessionLink = (agentId: string, sessionId: string, entryId?: string | null) =>
   `/agents/${agentId}/sessions/${sessionId}${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`;
 const textOf = (entry: ReturnType<typeof displayEntries>[number]) =>
@@ -86,7 +95,8 @@ async function indexSession(sessionId: string, revision: number): Promise<void> 
       throw error;
     }
     sqlite.transaction(() => {
-      if (!sqlGet("SELECT 1 FROM sessions WHERE id = ?", sessionId)) return;
+      if (!sqlGet("SELECT 1 FROM sessions WHERE id = ? AND revision = ?", sessionId, revision))
+        return;
       sqlite.prepare("DELETE FROM session_search WHERE session_id = ?").run(sessionId);
       const ins = sqlite.prepare(
         "INSERT INTO session_search(session_id, entry_id, text) VALUES (?, ?, ?)",
@@ -258,9 +268,9 @@ export async function searchSessions(
   const candidates = new Map<string, SearchRow & { ftsOrder: number }>();
   const addRows = (where: string, orderBy: string, extra: unknown[] = [], offset = 0) => {
     sqlAll<SearchRow>(
-      `SELECT f.session_id AS sessionId, f.entry_id AS entryId, s.title, f.text, s.updated_at AS updatedAt
+      `SELECT f.session_id AS sessionId, f.entry_id AS entryId, ${recallTitle} AS title, f.text, s.updated_at AS updatedAt
        FROM session_search f JOIN sessions s ON s.id = f.session_id
-       WHERE ${where} AND s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
+       WHERE ${where} AND ${availableForRecall} AND s.user_id = ? AND s.agent_id = ? AND (? OR s.archived_at IS NULL)
        ORDER BY ${orderBy} LIMIT ?`,
       ...extra,
       userId,
@@ -376,8 +386,8 @@ export function buildHomeRecentWorkBrief(
        ) AS detail
      FROM issues i WHERE i.user_id = @userId AND i.agent_id = @agentId AND i.updated_at >= @since
      UNION ALL
-     SELECT 'session' AS kind, s.id, s.title, NULL AS status, s.updated_at AS updatedAt,
-       (SELECT f.text FROM session_search f WHERE f.session_id = s.id ORDER BY f.rowid DESC LIMIT 1) AS detail
+     SELECT 'session' AS kind, s.id, ${recallTitle} AS title, NULL AS status, s.updated_at AS updatedAt,
+       (SELECT f.text FROM session_search f WHERE f.session_id = s.id AND ${availableForRecall} ORDER BY f.rowid DESC LIMIT 1) AS detail
      FROM sessions s
      WHERE s.user_id = @userId AND s.agent_id = @agentId AND s.id != @homeSessionId AND s.updated_at >= @since
        AND s.archived_at IS NULL AND s.issue_id IS NULL
@@ -421,7 +431,7 @@ export async function readSessionExcerpt(
 ) {
   if (!readVisibleAgent(userId, agentId)) throw new Error("Agent not found.");
   const session = sqlGet<{ title: string }>(
-    "SELECT title FROM sessions WHERE id = ? AND user_id = ? AND agent_id = ?",
+    `SELECT ${recallTitle} AS title FROM sessions s WHERE id = ? AND user_id = ? AND agent_id = ?`,
     sessionId,
     userId,
     agentId,
@@ -437,9 +447,11 @@ export async function readSessionExcerpt(
     );
     if (maxEntryId && page.items[0]?.id !== maxEntryId)
       return { sessionId, title: session.title, messages: [], truncated: false };
+    const hidden = forgottenEntryIds(sessionId);
     let remaining = 12000;
     const messages = displayEntries(page.items, sessionId)
       .flatMap((entry) => {
+        if (hidden.has(entry.id)) return [];
         const text = textOf(entry).slice(0, Math.min(2000, remaining));
         remaining -= text.length;
         return text ? [{ entryId: entry.id, text }] : [];

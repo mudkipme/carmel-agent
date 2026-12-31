@@ -6,6 +6,9 @@ import { requireAuth, type AuthVariables } from "../auth.ts";
 import { db, initialize } from "../db/index.ts";
 import { agents, modelRefs, sessions, users } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
+import { saveHomeMemory } from "../home-memory/service.ts";
+import { homeMemoryIndexKey } from "../home-memory/search.ts";
+import { documentStamps, putDocument } from "../knowledge/index-store.ts";
 import { createAgent, createModelRef, createSession } from "../test-support.ts";
 import { createAuthRoutes } from "./auth.ts";
 import { createProviderConfigRoutes } from "./provider-configs.ts";
@@ -264,6 +267,19 @@ test("admin can delete another user; their agents/models transfer and sessions a
   });
   const carolId = (await created.json()).id;
   const { sessionId, modelRefId, agentId } = createSession({ userId: carolId });
+  const memory = saveHomeMemory(carolId, agentId, { content: "Private to Carol" });
+  const scope = homeMemoryIndexKey(carolId, agentId);
+  putDocument(
+    scope,
+    {
+      sourceId: "memories",
+      path: memory.id + ".md",
+      title: "",
+      content: memory.content,
+      stamp: "1",
+    },
+    false,
+  );
   const ownedModel = createModelRef({ ownerUserId: carolId });
   const ownedAgent = createAgent({ ownerUserId: carolId, defaultModelRefId: modelRefId });
 
@@ -278,6 +294,7 @@ test("admin can delete another user; their agents/models transfer and sessions a
     headers: { cookie: adminCookie },
   });
   assert.equal(deleted.status, 200);
+  assert.equal(documentStamps(scope, "memories").size, 0);
 
   assert.equal(db.select().from(users).where(eq(users.id, carolId)).get(), undefined);
   assert.equal(db.select().from(sessions).where(eq(sessions.id, sessionId)).get(), undefined);

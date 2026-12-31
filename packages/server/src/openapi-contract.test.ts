@@ -216,6 +216,7 @@ test("representative response fixtures satisfy every response component", async 
     },
     HomeMemoryOverview: {
       mode: "manual",
+      crossSessionLearning: false,
       retrieval: { enabled: false, acceleration: "auto" },
       indexStatus: {
         state: "disabled",

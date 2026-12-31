@@ -451,6 +451,7 @@ export const homeMemoryPatchSchema = z
 export const homeMemoryTidySchema = strict({ dream: bool.optional() });
 export const homeMemorySettingsSchema = strict({
   mode: homeMemoryModeSchema.optional(),
+  crossSessionLearning: bool.optional(),
   retrieval: knowledgeSettingsSchema.optional(),
 });
 export const homeMemorySearchSchema = strict({

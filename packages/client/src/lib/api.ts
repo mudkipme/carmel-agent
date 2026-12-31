@@ -404,6 +404,8 @@ export const api = {
   moveHomeToSession: by1("moveHomeToSession", "agentId"),
   homeMemory: (agentId: string, q = "", offset = 0, signal?: AbortSignal) =>
     call("getHomeMemory", { path: { agentId }, query: { q, offset }, signal }),
+  homeMemoryNotice: by1("getHomeMemoryNotice", "agentId"),
+  setCrossSessionLearning: by1Field("setHomeMemorySettings", "agentId", "crossSessionLearning"),
   setHomeMemoryMode: by1Field("setHomeMemorySettings", "agentId", "mode"),
   setHomeMemoryRetrieval: by1Field("setHomeMemorySettings", "agentId", "retrieval"),
   searchHomeMemory: by1Body("searchHomeMemory", "agentId"),
@@ -416,6 +418,8 @@ export const api = {
   forgetHomeMemory: (agentId: string, id: string, revision: number, preventLearning = true) =>
     call("forgetHomeMemory", { path: { agentId, id }, query: { revision, preventLearning } }),
   clearHomeMemory: by1("clearHomeMemory", "agentId"),
+  homeMemorySources: by2("getHomeMemorySources", "agentId", "id"),
+  deleteHomeMemorySources: by2Body("deleteHomeMemorySources", "agentId", "id"),
   homeMemoryHistory: by2("getHomeMemoryHistory", "agentId", "id"),
   restoreHomeMemory: (agentId: string, id: string, revision: number, expectedRevision: number) =>
     call("restoreHomeMemory", { path: { agentId, id }, body: { revision, expectedRevision } }),

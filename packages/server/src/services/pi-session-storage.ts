@@ -12,10 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sessions } from "../db/schema.ts";
+import { HttpError } from "../errors.ts";
 import { dataDir } from "../paths.ts";
 import { piClientIdentity } from "../runtime/model-runtime.ts";
 import { publishUserStateChange } from "../state-changes.ts";
 import { byId } from "./db-helpers.ts";
+import { copyForgottenEntries, remapMemoryLinks } from "./session-memory-links.ts";
 import { legacyUserRequestReceipt } from "./user-requests.ts";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -495,44 +497,49 @@ export const rewritePiSessionMessage = (
 ) =>
   withPiSession(sessionId, async (session) => {
     const targetId = await resolveEntryId(session, id);
-    return (
-      await switchConversation(session, async (tx, agent) => {
-        const cid = session.conversation.id;
-        const entries = await scanEntries(tx, cid);
-        const index = entries.findIndex((e) => e.id === targetId);
-        if (index < 0 || displayEntries([entries[index]!])[0]?.type !== "message")
-          throw new SessionEntryNotFoundError(id);
-        const src = index ? { conversationId: cid, entryId: entries[index - 1]!.id } : undefined;
-        const next = await createForkedConversation(tx, agent, src);
-        const replacement = await tx.appendEntry(next.id, messageDraft(message));
-        const remaps = new Map<number, D.EntryId>([[targetId, replacement.id]]);
-        if (!truncate) {
-          for (const { id: oldId, conversationId: _c, byTaskId: _t, ...draft } of entries.slice(
-            index + 1,
-          )) {
-            const data =
-              draft.data && typeof draft.data === "object" && !Array.isArray(draft.data)
-                ? (({ carmelEntryId: _drop, ...rest }) => rest)(draft.data)
-                : draft.data;
-            const copy: D.EntryDraft = {
-              ...draft,
-              ...(data !== undefined ? { data } : {}),
-              ...(draft.head ? { head: remaps.get(draft.head) ?? draft.head } : {}),
-              ...(draft.edits
-                ? {
-                    edits: draft.edits.map((e) => ({
-                      ...e,
-                      target: remaps.get(e.target) ?? e.target,
-                    })),
-                  }
-                : {}),
-            };
-            remaps.set(oldId, (await tx.appendEntry(next.id, copy)).id);
-          }
+    const result = await switchConversation(session, async (tx, agent) => {
+      const cid = session.conversation.id;
+      const entries = await scanEntries(tx, cid);
+      const index = entries.findIndex((e) => e.id === targetId);
+      if (index < 0 || displayEntries([entries[index]!])[0]?.type !== "message")
+        throw new SessionEntryNotFoundError(id);
+      const src = index ? { conversationId: cid, entryId: entries[index - 1]!.id } : undefined;
+      const next = await createForkedConversation(tx, agent, src);
+      const replacement = await tx.appendEntry(next.id, messageDraft(message));
+      const remaps = new Map<number, D.EntryId>([[targetId, replacement.id]]);
+      if (!truncate) {
+        for (const { id: oldId, conversationId: _c, byTaskId: _t, ...draft } of entries.slice(
+          index + 1,
+        )) {
+          const data =
+            draft.data && typeof draft.data === "object" && !Array.isArray(draft.data)
+              ? (({ carmelEntryId: _drop, ...rest }) => rest)(draft.data)
+              : draft.data;
+          const copy: D.EntryDraft = {
+            ...draft,
+            ...(data !== undefined ? { data } : {}),
+            ...(draft.head ? { head: remaps.get(draft.head) ?? draft.head } : {}),
+            ...(draft.edits
+              ? {
+                  edits: draft.edits.map((e) => ({
+                    ...e,
+                    target: remaps.get(e.target) ?? e.target,
+                  })),
+                }
+              : {}),
+          };
+          remaps.set(oldId, (await tx.appendEntry(next.id, copy)).id);
         }
-        return { conversation: next.id, entry: displayId(replacement) };
-      })
-    ).entry;
+      }
+      const replacements = new Map<string, string>();
+      for (const old of entries.slice(index)) {
+        const newId = remaps.get(old.id);
+        if (newId) replacements.set(displayId(old), `durable:${newId}`);
+      }
+      return { conversation: next.id, entry: displayId(replacement), replacements };
+    });
+    remapMemoryLinks(sessionId, id, result.replacements);
+    return result.entry;
   });
 
 export const forkPiSession = (sourceId: string, targetId: string, id: string) =>
@@ -551,6 +558,7 @@ export const forkPiSession = (sourceId: string, targetId: string, id: string) =>
     }
     try {
       await withPiSession(targetId, (target) => navigatePiSession(target, id));
+      copyForgottenEntries(sourceId, targetId);
     } catch (error) {
       rmSync(targetPath, { force: true });
       throw error;
@@ -605,4 +613,28 @@ function resolvePiStorageDirectory() {
     return ephemeral;
   }
   return join(dataDir, "pi-sessions.sqlite.durable");
+}
+
+export function deletePiMessageEntries(groups: { sessionId: string; ids: number[] }[]) {
+  const stores: Database.Database[] = [];
+  try {
+    for (const { sessionId, ids } of groups) {
+      if (leases.has(sessionId) || opening.has(sessionId) || closing.has(sessionId))
+        throw new HttpError("The conversation is busy. Try again when it is idle.", 409);
+      const store = new Database(durableSessionPath(sessionId), { fileMustExist: true });
+      stores.push(store);
+      store.exec("BEGIN IMMEDIATE");
+      // Durable has no single-entry deletion API. Preserve IDs and branch heads, removing
+      // both the display payload and the model input so later messages keep their links.
+      const erase = store.prepare(`UPDATE entries SET record = json_remove(
+        json_set(record, '$.kind', 'carmel.deleted'), '$.model', '$.data', '$.edits')
+        WHERE id = ? AND json_extract(record, '$.kind') != 'carmel.deleted'`);
+      for (const id of ids)
+        if (erase.run(id).changes !== 1)
+          throw new HttpError("The conversation changed. Review the messages again.", 409);
+    }
+    for (const store of stores) store.exec("COMMIT");
+  } finally {
+    for (const store of stores) store.close();
+  }
 }

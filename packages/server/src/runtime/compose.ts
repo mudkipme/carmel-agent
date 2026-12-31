@@ -18,6 +18,7 @@ import {
   createHomeMemoryTools,
   humanHomeMemoryEvent,
   recallHomeMemories,
+  readHomeMemorySettings,
 } from "../home-memory/index.ts";
 import {
   createSendUserMessageTool,
@@ -74,7 +75,9 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
   const promptText = ctx.promptInput?.text ?? "";
 
   const memorySections =
-    home && humanHomeMemoryEvent(session.userId, agent.id, session.id, eventId)
+    home &&
+    humanHomeMemoryEvent(session.userId, agent.id, session.id, eventId) &&
+    readHomeMemorySettings(session.userId, agent.id).mode !== "off"
       ? buildHomeMemorySections(
           session.userId,
           agent.id,

@@ -169,6 +169,20 @@
       "when": 1798704735341,
       "tag": "0023_workflow_handoffs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798706500242,
+      "tag": "0024_memory_privacy_and_undo",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798707479157,
+      "tag": "0025_memory_sources",
+      "breakpoints": true
     }
   ]
 }

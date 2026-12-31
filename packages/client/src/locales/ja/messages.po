@@ -492,6 +492,10 @@ msgstr "過去 7 日間"
 msgid "Previous 30 days"
 msgstr "過去 30 日間"
 
+#: src/components/harness/HomeMemoryPanel.tsx:578
+msgid "Also learn from future messages in other sessions"
+msgstr "他のセッションで今後送信するメッセージからも学習する"
+
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSessionsPage.tsx:167
 #: src/components/harness/AgentSessionsPage.tsx:168
@@ -6327,3 +6331,19 @@ msgstr "タスクの詳細に収まるよう、選択範囲を短くしてくだ
 #: src/components/PiChat.tsx:646
 msgid "Create task from selection"
 msgstr "選択範囲からタスクを作成"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete source messages"
+msgstr "元のメッセージを削除"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete source messages?"
+msgstr "元のメッセージを削除しますか？"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "This will forget the note and permanently delete the exchanges below, including replies, images and tool results. Other saved notes stay. This cannot be undone."
+msgstr "このメモを忘れ、返信、画像、ツールの結果を含む以下のやり取りを完全に削除します。他の保存済みメモは残ります。この操作は取り消せません。"
+
+#: src/components/harness/HomeMemoryPanel.tsx
+msgid "Delete permanently"
+msgstr "完全に削除"
