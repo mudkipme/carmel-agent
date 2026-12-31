@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AuthVariables } from "../auth.ts";
 import { db, initialize } from "../db/index.ts";
-import { homeEvents, users } from "../db/schema.ts";
+import { homeEvents, users, issues } from "../db/schema.ts";
 import { createActiveAgentRun, finishAgentRun } from "../runtime/run-stream.ts";
 import { ensureHome } from "../services/agent-homes.ts";
 import { admitHomeInput } from "../services/home-events.ts";
@@ -223,4 +223,25 @@ test("moving Home to a session forks into a standalone session and resets Home c
   assert.equal(created.home, undefined);
   assert.equal(created.title, "Help me refactor the session sidebar");
   assert.equal(created.messages.length, 2);
+});
+
+test("the Tasks badge counts failed and stopped work until queued or closed", async () => {
+  const { userId, agentId } = createSession();
+  const { createIssue } = await import("../issues/service.ts");
+  for (const [status, lastRunOutcome] of [
+    ["backlog", "failed"],
+    ["backlog", "cancelled"],
+    ["queued", "failed"],
+    ["cancelled", "cancelled"],
+    ["in_review", "succeeded"],
+    ["backlog", "succeeded"],
+  ] as const) {
+    const issue = createIssue(userId, agentId, { title: status, description: "" });
+    db.update(issues).set({ status, lastRunOutcome }).where(eq(issues.id, issue.id)).run();
+  }
+  const summaries = (await (await createTestApp(userId).request("/homes")).json()) as {
+    agentId: string;
+    tasksAttentionCount: number;
+  }[];
+  assert.equal(summaries.find((s) => s.agentId === agentId)?.tasksAttentionCount, 3);
 });

@@ -31,14 +31,8 @@ const scheduleFields = {
 };
 const taskIdSchema = z.object({ taskId: z.string().min(1) }).strict();
 
-function validateScheduleInput(
-  kind: string,
-  value: string,
-  timezone: string | undefined,
-  action: string,
-) {
+function validateScheduleInput(kind: string, timezone: string | undefined, action: string) {
   if (timezone) timezoneSchema.parse(timezone);
-  if (kind === "once") z.iso.datetime({ offset: true }).parse(value);
   if (kind === "cron" && !timezone)
     throw new Error(`Ask the user for their time zone before ${action} a calendar schedule.`);
 }
@@ -83,12 +77,7 @@ export function createSchedulingTools(context: SchedulingContext): ToolRegistrat
         ) {
           const merged = { ...current, ...patch };
           patch.timezone = merged.timezone ?? context.timezone;
-          validateScheduleInput(
-            merged.scheduleKind,
-            merged.scheduleValue,
-            patch.timezone,
-            "changing",
-          );
+          validateScheduleInput(merged.scheduleKind, patch.timezone, "changing");
         }
         return updateAgentTask(user, context.agentId, taskId, patch);
       },
@@ -112,7 +101,7 @@ export function createScheduleTaskTool(context: SchedulingContext): ToolRegistra
   return defineJsonTool({
     name: "schedule_task",
     description:
-      "Create a reminder or scheduled task for anything due at a time, after a delay, or repeatedly; never substitute promises, memory saves, or waiting. Use once for a single reminder, cron for calendar recurrence, interval for elapsed-time recurrence. Ask about missing or ambiguous content or timing first. Runs use this agent and the current model; results appear in Tasks history. Confirm only after success, using the returned time, time zone, and destination.",
+      "Create a reminder or scheduled task for anything due at a time, after a delay, or repeatedly; never substitute promises, memory saves, or waiting. Use once for a single reminder, cron for calendar recurrence, interval for elapsed-time recurrence. Ask about missing or ambiguous content or timing first. Runs use this agent and the current model; results appear in Schedules history. Confirm only after success, using the returned time, time zone, and destination.",
     schema: z
       .object({
         ...scheduleFields,
@@ -136,7 +125,7 @@ export function createScheduleTaskTool(context: SchedulingContext): ToolRegistra
     includeDetails: true,
     execute: (input) => {
       const timezone = input.timezone ?? context.timezone;
-      validateScheduleInput(input.scheduleKind, input.scheduleValue, timezone, "creating");
+      validateScheduleInput(input.scheduleKind, timezone, "creating");
       const user = db.select().from(users).where(eq(users.id, context.userId)).get();
       if (!user) throw new Error("User not found.");
       const task = createAgentTask(user, context.agentId, {
@@ -148,9 +137,10 @@ export function createScheduleTaskTool(context: SchedulingContext): ToolRegistra
       return {
         task,
         nextRunAt: new Date(task.nextRunAt!).toISOString(),
+        link: `/agents/${context.agentId}/schedules?task=${task.id}`,
         delivery: task.notifyPlatform
-          ? `The result will appear in Tasks run history. The future run is instructed to notify you via ${task.notifyPlatform} when the prompt's conditions apply.`
-          : "The result will appear in this agent's Tasks run history. No push or email notification is sent automatically.",
+          ? `The result will appear in Schedules run history. The future run is instructed to notify you via ${task.notifyPlatform} when the prompt's conditions apply.`
+          : "The result will appear in this agent's Schedules run history. No push or email notification is sent automatically.",
       };
     },
   });

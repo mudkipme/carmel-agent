@@ -67,7 +67,8 @@ test("chat scheduling belongs to the speaker on a shared agent and uses their mo
   assert.equal(task.timezone, "Asia/Singapore");
   assert.equal(task.status, "active");
   assert.ok(task.nextRunAt! > Date.now());
-  assert.match(JSON.stringify(result.output), /Tasks run history/);
+  assert.match(JSON.stringify(result.output), /Schedules run history/);
+  assert.equal(resultValue(result).link, `/agents/${f.agentId}/schedules?task=${task.id}`);
   const other = { id: createUser(), role: "user" as const };
   assert.deepEqual(readAgentTasks(other, f.agentId), []);
 });

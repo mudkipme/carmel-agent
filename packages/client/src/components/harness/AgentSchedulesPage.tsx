@@ -149,17 +149,13 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
           />
         ) : null}
         {tasks.loading ? (
-          <ResourceLoading label={i18n._("Loading tasks")} />
+          <ResourceLoading label={i18n._("Loading schedules")} />
         ) : tasks.data?.length === 0 && !tasks.error ? (
           <EmptyState
             className="min-h-48 border"
             icon={<CalendarClockIcon />}
             title={<Trans>No schedules</Trans>}
-            description={
-              <Trans>
-                Create a task to run this agent on a schedule, even while the app is closed.
-              </Trans>
-            }
+            description={<Trans>Run this agent on a schedule while the server is running.</Trans>}
           />
         ) : (
           <ul className="flex min-w-0 flex-col gap-3">
@@ -180,7 +176,7 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                     <p className="mt-1 text-sm break-words text-muted-foreground">
                       {describeTaskSchedule(task)}
                     </p>
-                    {task.status === "active" || task.status === "disabled" ? (
+                    {task.status === "active" || task.status === "disabled" || task.lastRunAt ? (
                       <p className="mt-1 text-xs break-words text-muted-foreground">
                         {describeTaskState(task)}
                       </p>
@@ -197,10 +193,10 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                         void act(async () => {
                           const res = await api.runAgentTaskNow(agent.id, task.id);
                           if (res.outcome !== "running")
-                            throw new Error(res.detail ?? i18n._("The task did not run."));
+                            throw new Error(res.detail ?? i18n._("The schedule did not run."));
                           setHistoryTaskId(task.id);
                           setHistoryRevision((r) => r + 1);
-                        }, i18n._("Unable to run task"))
+                        }, i18n._("Unable to run schedule"))
                       }
                     />
                     <ActionBtn
@@ -213,19 +209,21 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                         setHistoryTaskId(historyTaskId === task.id ? undefined : task.id)
                       }
                     />
-                    <ActionBtn
-                      label={task.status === "active" ? i18n._("Pause") : i18n._("Resume")}
-                      disabled={action.busy}
-                      onClick={() =>
-                        void act(
-                          () =>
-                            api.updateAgentTask(agent.id, task.id, {
-                              status: task.status === "active" ? "paused" : "active",
-                            }),
-                          i18n._("Unable to update task"),
-                        )
-                      }
-                    />
+                    {task.status !== "completed" && (
+                      <ActionBtn
+                        label={task.status === "active" ? i18n._("Pause") : i18n._("Resume")}
+                        disabled={action.busy}
+                        onClick={() =>
+                          void act(
+                            () =>
+                              api.updateAgentTask(agent.id, task.id, {
+                                status: task.status === "active" ? "paused" : "active",
+                              }),
+                            i18n._("Unable to save schedule"),
+                          )
+                        }
+                      />
+                    )}
                     <ActionBtn
                       icon={PencilIcon}
                       label={<Trans>Edit</Trans>}
@@ -243,7 +241,7 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                           [
                             i18n._("Delete “{name}”?", { name: task.name }),
                             i18n._(
-                              "This deletes the task and its run conversations. Runs moved to your session list are kept.",
+                              "This deletes the schedule and its run conversations. Runs moved to your session list are kept.",
                             ),
                             i18n._("Delete schedule"),
                           ],
@@ -253,7 +251,7 @@ export function AgentSchedulesPage({ agent }: { agent: AgentConfig }) {
                               clearSessionDraft(draftStorageKey(userId, agent.id, "task", task.id));
                               if (historyTaskId === task.id) setHistoryTaskId(undefined);
                               if (editor?.id === task.id) setEditor(undefined);
-                            }, i18n._("Unable to delete task")),
+                            }, i18n._("Unable to delete schedule")),
                         )
                       }
                     />
@@ -364,7 +362,8 @@ function TaskForm({
                 id: "task-schedule",
                 required: true,
                 type: isInterval ? "number" : "text",
-                min: isInterval ? 1 : undefined,
+                min: isInterval ? 0.5 : undefined,
+                step: isInterval ? "any" : undefined,
                 label: isInterval
                   ? i18n._("Minutes")
                   : draft.scheduleKind === "once"
@@ -404,7 +403,7 @@ function TaskForm({
                   v === "none" ? undefined : (v as AgentTaskCreateCommand["notifyPlatform"]),
               })) as (v: never) => void,
             options: [
-              { value: "none", label: <Trans>Task history only</Trans> },
+              { value: "none", label: <Trans>Run history only</Trans> },
               { value: "telegram", label: "Telegram" },
               { value: "feishu", label: <Trans>Feishu</Trans> },
               { value: "lark", label: "Lark" },

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type {
   AgentRunResult,
   CollaborationConnection,
@@ -20,6 +20,7 @@ import {
   createIssue,
   runIssue,
   cancelIssue,
+  releaseIssueWait,
   addIssueNote,
   sendIssueUpdate,
 } from "../issues/service.ts";
@@ -168,11 +169,16 @@ export function createCollaboration(
     addExchange(collaborationId, owner.agentId, request);
     if (!targetIssue) return;
     updateRows(issues, { collaborationId }, eq(issues.id, targetIssue.id));
+    const sourcePath = source.issueId
+      ? `tasks/${source.issueId}`
+      : sessionHome(source.id)
+        ? "home"
+        : `sessions/${source.id}`;
     addIssueNote(
       owner.userId,
       target,
       targetIssue.id,
-      `Requested by [${readVisibleAgent(owner.userId, owner.agentId)!.name}](/agents/${owner.agentId}/${source.issueId ? `tasks/${source.issueId}` : `sessions/${source.id}`})`,
+      `Requested by [${readVisibleAgent(owner.userId, owner.agentId)!.name}](/agents/${owner.agentId}/${sourcePath})`,
     );
     if (source.issueId)
       addIssueNote(
@@ -200,15 +206,17 @@ export async function sendCollaborationMessage(
     authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, "queueTask");
   if (fromSource && row.kind === "consult" && row.status === "working")
     throw new HttpError("Wait for the current consultation to finish before following up.", 403);
+  const issue = fromSource && row.targetIssueId ? byId(issues, row.targetIssueId) : undefined;
+  if (fromSource && row.kind === "task" && (!issue || ["done", "cancelled"].includes(issue.status)))
+    throw new HttpError("The delegated task is closed or deleted. No message was sent.", 409);
   addExchange(collaborationId, owner.agentId, text);
   if (!fromSource) patchCollab(row.id, { answer: text });
   else if (row.kind === "consult")
     patchCollab(row.id, { request: text, answer: null, status: "queued", deliveredKey: null });
-  else if (row.targetIssueId) {
-    const issue = byId(issues, row.targetIssueId);
-    if (issue?.status === "in_progress")
+  else if (issue) {
+    if (issue.status === "in_progress")
       await sendIssueUpdate(row.userId, row.targetAgentId, issue.id, text);
-    else if (issue && !["done", "cancelled"].includes(issue.status)) {
+    else {
       patchCollab(row.id, { status: "queued", answer: null });
       if (issue.status === "queued") addIssueNote(row.userId, row.targetAgentId, issue.id, text);
       else await runIssue(row.userId, row.targetAgentId, issue.id, { instructions: text });
@@ -218,7 +226,9 @@ export async function sendCollaborationMessage(
 }
 
 export function cancelCollaboration(owner: CollaborationOwner, collaborationId: string) {
-  cancelCollaborationRow(readCollaboration(owner, collaborationId), cancelIssue);
+  const row = readCollaboration(owner, collaborationId);
+  cancelCollaborationRow(row, cancelIssue);
+  if (row.waiting && row.sourceIssueId) releaseIssueWait(row.sourceIssueId);
   return { cancelled: true };
 }
 
@@ -315,7 +325,13 @@ export async function dispatchCollaborations() {
         throw new HttpError("The delegated task was deleted.", 403);
       if (row.kind === "task" && row.targetIssueId) {
         const issue = byId(issues, row.targetIssueId);
-        const attempt = findAll(issueAttempts, eq(issueAttempts.issueId, row.targetIssueId)).at(-1);
+        const attempt = db
+          .select()
+          .from(issueAttempts)
+          .where(eq(issueAttempts.issueId, row.targetIssueId))
+          .orderBy(desc(issueAttempts.createdAt))
+          .limit(1)
+          .get();
         if (issue?.status === "cancelled" && !attempt)
           await settle(
             "The delegated task was cancelled before it started.",
@@ -330,23 +346,31 @@ export async function dispatchCollaborations() {
           )
         )
           await settle(
-            [attempt.summary, attempt.evidence].filter(Boolean).join("\n\n"),
+            [attempt.summary ?? issue.lastRunDetail, attempt.evidence]
+              .filter(Boolean)
+              .join("\n\n") || "The delegated task ended without a report.",
             attempt.outcome === "succeeded" ? "answered" : "failed",
             attempt.id,
           );
       } else if (["answered", "failed"].includes(row.status) && !row.deliveredKey)
         await deliver(row, row.answer ?? "No answer.", `${row.id}:${row.targetSessionId}`);
     } catch (error) {
+      if (row.deliveredKey === `failure:${row.id}`) continue;
       const answer = errorMessage(error);
       patchCollab(row.id, { status: "failed", answer });
       try {
         await deliver(row, answer, `failure:${row.id}`);
       } catch {
         patchCollab(row.id, { waiting: false });
-        if (row.sourceIssueId)
+        if (row.waiting && row.sourceIssueId)
           updateRows(
             issues,
-            { status: "needs_input", updatedAt: now() },
+            {
+              status: "needs_input",
+              verdict: "needs_input",
+              verdictSummary: answer,
+              updatedAt: now(),
+            },
             and(eq(issues.id, row.sourceIssueId), eq(issues.status, "waiting")),
           );
       }

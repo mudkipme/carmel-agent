@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { issueCreateSchema, issuePatchSchema, issueRunSchema } from "@carmel-agent/shared";
+import {
+  issueCreateSchema,
+  issueNoteSchema,
+  issuePatchSchema,
+  issueRunSchema,
+} from "@carmel-agent/shared";
 import type { Context } from "@earendil-works/chord/context";
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { getCurrentSystemMessage, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
@@ -58,13 +63,10 @@ export function createHomeTools(userId: string, agentId: string): ToolRegistrati
     seq(
       "queue_task",
       "Queue/retry an existing task. Revisions reuse its conversation unless fresh is explicitly requested.",
-      taskId.extend({
-        instructions: z.string().max(40000).optional(),
-        fresh: z.boolean().optional(),
-      }),
+      taskId.extend(issueRunSchema.pick({ instructions: true, fresh: true }).shape),
       "unsafe",
       ({ taskId: id, instructions, fresh }) =>
-        runIssue(userId, agentId, id, issueRunSchema.parse({ instructions, fresh })),
+        runIssue(userId, agentId, id, { instructions, fresh }),
     ),
     seq(
       "update_task",
@@ -76,7 +78,7 @@ export function createHomeTools(userId: string, agentId: string): ToolRegistrati
     seq(
       "send_task_update",
       "Send an instruction to the explicitly selected running issue, or save a note for its next run.",
-      taskId.extend({ text: z.string().min(1).max(40000), sendNow: z.boolean().default(false) }),
+      taskId.extend({ text: issueNoteSchema.shape.body, sendNow: z.boolean().default(false) }),
       "unsafe",
       ({ taskId: id, text, sendNow }) =>
         sendNow

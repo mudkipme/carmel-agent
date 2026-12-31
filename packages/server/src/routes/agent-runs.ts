@@ -84,9 +84,9 @@ export function createAgentRunRoutes() {
       const sessionId = c.req.param("id");
       const session = requireOwnedSession(userId, sessionId);
       if (session.issueId) throw new HttpError("Stop the attempt from the issue.", 409);
-      updateRows(collaborations, { waiting: false }, eq(collaborations.sourceSessionId, sessionId));
       const home = sessionHome(sessionId);
       if (home) return void (await homeEvents.stopHome(userId, home.agentId));
+      updateRows(collaborations, { waiting: false }, eq(collaborations.sourceSessionId, sessionId));
       await withPiSession(sessionId, async (pi) => {
         const active = runtime.getActiveAgentRunForSession(userId, sessionId);
         if (active) return void runtime.abortAgentRun(userId, active.runId);

@@ -628,8 +628,8 @@ msgstr "未スケジュール"
 
 #. js-lingui-explicit-id
 #: src/lib/task-schedule.ts:104
-msgid "{next} · Last run: {value} · {value2}"
-msgstr "{next} · 前回の実行: {value} · {value2}"
+msgid "Last run: {value} · {value2}"
+msgstr "前回の実行: {value} · {value2}"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ToolCallView.tsx:190
@@ -1308,6 +1308,7 @@ msgstr "スケジュールを読み込めません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:146
+#: src/components/harness/AgentSchedulesPage.tsx:225
 msgid "Unable to save schedule"
 msgstr "スケジュールを保存できません"
 
@@ -1318,8 +1319,8 @@ msgstr "スケジュールを作成できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:152
-msgid "Loading tasks"
-msgstr "タスクを読み込み中"
+msgid "Loading schedules"
+msgstr "スケジュールを読み込み中"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:194
@@ -1328,13 +1329,13 @@ msgstr "{name} を今すぐ実行"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:200
-msgid "The task did not run."
-msgstr "タスクは実行されませんでした。"
+msgid "The schedule did not run."
+msgstr "スケジュールは実行されませんでした。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:203
-msgid "Unable to run task"
-msgstr "タスクを実行できません"
+msgid "Unable to run schedule"
+msgstr "スケジュールを実行できません"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:210
@@ -1352,7 +1353,6 @@ msgid "Resume"
 msgstr "再開"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:225
 #: src/components/harness/tasks/TaskView.tsx:204
 msgid "Unable to update task"
 msgstr "タスクを更新できません"
@@ -1374,8 +1374,8 @@ msgstr "「{name}」を削除しますか？"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:245
-msgid "This deletes the task and its run conversations. Runs moved to your session list are kept."
-msgstr "タスクとその実行履歴の会話が削除されます。セッション一覧に移動した実行は保持されます。"
+msgid "This deletes the schedule and its run conversations. Runs moved to your session list are kept."
+msgstr "スケジュールとその実行時の会話を削除します。セッション一覧に移動した会話は保持されます。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:248
@@ -1384,6 +1384,10 @@ msgstr "スケジュールを削除"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:256
+msgid "Unable to delete schedule"
+msgstr "スケジュールを削除できません"
+
+#. js-lingui-explicit-id
 #: src/components/harness/tasks/TaskView.tsx:322
 msgid "Unable to delete task"
 msgstr "タスクを削除できません"
@@ -4952,8 +4956,8 @@ msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "コアはホームの毎ターンで読み込まれます。トピックは関連する場合に読み込まれます。"
 
 #: src/components/harness/AgentSchedulesPage.tsx:159
-msgid "Create a task to run this agent on a schedule, even while the app is closed."
-msgstr "アプリを閉じている間も、このエージェントを定期実行するタスクを作成します。"
+msgid "Run this agent on a schedule while the server is running."
+msgstr "サーバーの稼働中にこのエージェントをスケジュールに従って実行します。"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:200
 #: src/components/harness/settings/ApiKeySettings.tsx:214
@@ -6098,12 +6102,12 @@ msgid "Target: {0} · {modelLabel}"
 msgstr ""
 
 #: src/components/harness/AgentSchedulesPage.tsx:407
-msgid "Task history only"
-msgstr "タスク履歴のみ"
+msgid "Run history only"
+msgstr "実行履歴のみ"
 
 #: src/components/harness/HarnessShell.tsx:520
-msgid "Task run ·"
-msgstr "タスク実行 ·"
+msgid "Scheduled run ·"
+msgstr "スケジュール実行 ·"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:166
 msgid "Template name"

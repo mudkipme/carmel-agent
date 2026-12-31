@@ -62,7 +62,10 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
   const owner = { userId: session.userId, agentId: agent.id, sessionId: session.id };
   const home = sessionHome(session.id);
   const collaboration = receiverCollaboration(session.id, session.issueId);
-  const platforms = notificationPlatforms(session.userId, agent.id);
+  const consultation = collaboration?.kind === "consult";
+  const platforms = collaboration ? [] : notificationPlatforms(session.userId, agent.id);
+  const userRequests = !session.issueId && !consultation;
+  const browser = agent.permissions.bash && !consultation;
   const helperExtension = !home && !collaboration ? createHelperExtension(owner) : undefined;
   const eventId =
     typeof ctx.promptDelivery?.source.homeEventId === "string"
@@ -107,7 +110,7 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
       : [];
 
   const tools: ToolRegistration[] = [
-    ...(!session.issueId
+    ...(userRequests
       ? createUserRequestTools({
           sessionId: session.id,
           userId: session.userId,
@@ -124,10 +127,10 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
         ]
       : []),
     ...schedulingTools,
-    ...(platforms.length && !collaboration ? [createSendUserMessageTool(owner)] : []),
+    ...(platforms.length ? [createSendUserMessageTool(owner)] : []),
   ];
 
-  const extensions: Extension[] = agent.permissions.bash
+  const extensions: Extension[] = browser
     ? [
         {
           name: "carmel.browser",
@@ -151,16 +154,14 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
     ] as Extension[],
     extensions,
     sectionsBeforeBase: {
-      ...(!session.issueId
-        ? { user_requests: userRequestInstructions(agent.permissions.bash) }
-        : {}),
+      ...(userRequests ? { user_requests: userRequestInstructions(agent.permissions.bash) } : {}),
       messaging:
         platforms.length || ctx.notifyPlatform
           ? messagingInstructions(platforms, ctx.notifyPlatform)
           : undefined,
     } as Record<string, string | undefined>,
     sections: (activeToolNames: readonly string[]): Record<string, string | undefined> => ({
-      ...(!session.issueId
+      ...(userRequests
         ? {
             user_request_credentials: userRequestCredentialsInstruction(
               session.userId,
@@ -184,7 +185,13 @@ export async function assembleRunConfig(ctx: RunAssemblyContext) {
               : undefined,
           }
         : {}),
-      ...(agent.permissions.bash ? { browser: browserInstructions } : {}),
+      ...(browser ? { browser: browserInstructions } : {}),
+      ...(session.issueId && helperExtension
+        ? {
+            subtasks:
+              "Use start_subtask for bounded read-only analysis or web research. Collect each background result with wait_subtask before reporting done.",
+          }
+        : {}),
       knowledge:
         buildKnowledgeInstructions(session.userId, agent.id, [...activeToolNames]) || undefined,
     }),

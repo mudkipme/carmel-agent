@@ -264,6 +264,7 @@ export async function stopHome(userId: string, agentId: string) {
   if (!home) return;
   db.transaction(() => {
     updateRows(AH, { paused: true }, eq(AH.sessionId, home.sessionId));
+    updateRows(C, { waiting: false }, eq(C.sourceSessionId, home.sessionId));
     updateRows(H, { status: "cancelled", finishedAt: now() }, pendingInputs(home.sessionId));
     const ids = columnValues(II, II.id, and(eq(II.userId, userId), eq(II.agentId, agentId)));
     if (ids.length)

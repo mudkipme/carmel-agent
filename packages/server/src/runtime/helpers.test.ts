@@ -65,6 +65,7 @@ test(
       .run();
     const addons = issueRunAddons(task.id, attemptId);
     let subtaskId = 0;
+    let retried = false;
     let release!: () => void;
     const research = new Promise<void>((resolve) => {
       release = resolve;
@@ -100,7 +101,22 @@ test(
         );
       }
       if (result.toolName === "report_task" && result.isError) {
-        release();
+        if (!retried) {
+          retried = true;
+          release();
+          const [child] = await readHelpers(pi.session);
+          await pi.session.native.waitForTask(child.reporterId as TaskId, TEST_CONTEXT);
+          return fauxAssistantMessage(
+            [
+              fauxToolCall("report_task", {
+                state: "done",
+                summary: "Complete",
+                evidence: "The subtask finished.",
+              }),
+            ],
+            { stopReason: "toolUse" },
+          );
+        }
         return fauxAssistantMessage([fauxToolCall("wait_subtask", { subtaskId })], {
           stopReason: "toolUse",
         });
@@ -135,9 +151,10 @@ test(
       );
       assert.deepEqual(
         results.map((result) => result.isError),
-        [true, false],
+        [true, true, false],
       );
       assert.match(JSON.stringify(results[0]), /Subtasks are still running/);
+      assert.match(JSON.stringify(results[1]), /wait_subtask/);
       assert.equal(
         db
           .select()
@@ -239,7 +256,10 @@ test("background sleep survives reopen, parent stop leaves it running, and its r
       (await readHelpers(pi.session))[0]!.reporterId as TaskId,
       TEST_CONTEXT,
     );
-    assert.equal((await readHelpers(pi.session))[0]?.answer, "Saved background result");
+    const [completed] = await readHelpers(pi.session);
+    assert.equal(completed.answer, "Saved background result");
+    await stopHelper(pi.session, completed.id);
+    assert.equal((await readHelpers(pi.session))[0]?.status, "done");
     const notices = (await pi.branch()).filter(
       (entry) => entry.type === "message" && entry.message.role === "homeNotice",
     );

@@ -97,7 +97,13 @@ export function createHomeRoutes() {
         .where(
           and(
             eq(issues.userId, userId),
-            inArray(issues.status, ["in_progress", "in_review", "needs_input", "blocked"]),
+            or(
+              inArray(issues.status, ["in_progress", "in_review", "needs_input", "blocked"]),
+              and(
+                inArray(issues.status, ["backlog", "todo"]),
+                inArray(issues.lastRunOutcome, ["failed", "interrupted", "cancelled"]),
+              ),
+            ),
           ),
         )
         .all();

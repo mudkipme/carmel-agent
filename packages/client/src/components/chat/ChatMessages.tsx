@@ -73,6 +73,7 @@ import { api } from "@/lib/api";
 import { clientHost } from "@/lib/client-host";
 import { showError } from "@/lib/errors";
 import { agentFilesPath } from "@/lib/file-links";
+import { issueLinkFromHome } from "@/lib/issue-navigation";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
@@ -804,7 +805,8 @@ function CollaborationReplyCard({
   const [expanded, setExpanded] = useState(false);
   const agent = useHarnessStore((s) => s.agents.find((a) => a.id === reply.agentId));
   const long = reply.answer.length > 400 || reply.answer.split("\n").length > 4;
-  const link = targetLink(reply.agentId, reply.taskId, reply.sessionId, "?from=home");
+  const { pathname } = useLocation();
+  const link = targetLink(reply.agentId, reply.taskId, reply.sessionId);
   return (
     <Card data-collaboration-reply={reply.id} className="min-w-0 gap-3">
       <CardHeader>
@@ -817,7 +819,7 @@ function CollaborationReplyCard({
         {link && (
           <CardAction>
             <Button asChild variant="ghost" size="sm">
-              <Link to={link}>
+              <Link to={issueLinkFromHome(link, pathname)}>
                 <ArrowUpRightIcon data-icon="inline-start" />
                 {reply.taskId ? i18n._("Open task") : i18n._("Open conversation")}
               </Link>
@@ -851,6 +853,7 @@ function CollaborationActivity(p: {
 }) {
   const { i18n } = useLingui();
   const agents = useHarnessStore((s) => s.agents);
+  const { pathname } = useLocation();
   return (
     <div className="flex flex-col gap-3 py-3">
       {p.items.map((row) => {
@@ -872,7 +875,7 @@ function CollaborationActivity(p: {
               <div className="flex gap-2">
                 {link && (
                   <Button asChild variant="link" size="sm">
-                    <Link to={link}>{i18n._("Open")}</Link>
+                    <Link to={issueLinkFromHome(link, pathname)}>{i18n._("Open")}</Link>
                   </Button>
                 )}
                 {row.sourceAgentId === p.agentId && ["queued", "working"].includes(row.status) && (

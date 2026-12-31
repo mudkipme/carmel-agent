@@ -58,7 +58,7 @@ import { showError } from "@/lib/errors";
 import { issueListSearch } from "@/lib/issue-navigation";
 import { priorityLabel } from "@/lib/labels";
 import { clearSessionDraft, draftStorageKey } from "@/lib/session-draft";
-import { sessionPath } from "@/lib/shell-route";
+import { agentHasHome, sessionPath } from "@/lib/shell-route";
 import { describeTaskOutcome } from "@/lib/task-schedule";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
@@ -127,9 +127,11 @@ function TaskWorkspace(
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const { running, status, attempts, notes, priority, sessionId } = issue;
-  const fromHome = params.get("from") === "home";
+  const sourceId = params.get("fromAgent") ?? agent.id;
+  const source = useHarnessStore((s) => s.agents.find((a) => a.id === sourceId));
+  const fromHome = params.get("from") === "home" && source && agentHasHome(source);
   const listPath = fromHome
-    ? `/agents/${agent.id}/home`
+    ? `/agents/${source.id}/home`
     : `/agents/${agent.id}/tasks${issueListSearch(params)}`;
   const briefDraftKey = draftStorageKey(userId, agent.id, issue.id, "brief");
   const replyDraftKey = draftStorageKey(userId, agent.id, issue.id, "reply");
@@ -159,9 +161,10 @@ function TaskWorkspace(
   const state = describeIssue(issue);
   const closed = isClosedIssue(issue);
   const queued = status === "queued";
-  const canEdit = !closed && !running && !queued;
+  const waiting = status === "waiting";
+  const canEdit = !closed && !running && !queued && !waiting;
   const stopped = issue.lastRunOutcome === "interrupted" || issue.lastRunOutcome === "cancelled";
-  const failed = !running && issue.lastRunOutcome && issue.lastRunOutcome !== "succeeded";
+  const failed = canEdit && issue.lastRunOutcome && issue.lastRunOutcome !== "succeeded";
   const inputRequest =
     !running && ["needs_input", "blocked"].includes(status)
       ? (issue.lastRunDetail ?? issue.verdictSummary ?? attempts[0]?.summary)
@@ -220,7 +223,7 @@ function TaskWorkspace(
     }, true);
   const saveNote = () => void act(() => api.addIssueNote(agent.id, issue.id, message), true);
   const canSend = !(action.busy || ui.editing) && Boolean(message.trim());
-  const canQueue = !closed && !queued;
+  const canQueue = !closed && !queued && !waiting;
   const submitReply = () => {
     if (!canSend) return;
     if (!canQueue) return saveNote();
@@ -235,30 +238,35 @@ function TaskWorkspace(
     opts?: Partial<ComponentProps<typeof ActionBtn>>,
   ) => <ActionBtn size="default" variant="default" label={label} onClick={onClick} {...opts} />;
 
-  const primaryAction = running
-    ? actBtn(<Trans>Stop run</Trans>, actIssue(api.interruptIssue), {
-        variant: "outline",
-        icon: SquareIcon,
-        disabled: action.busy,
-      })
-    : queued
-      ? null
-      : closed
-        ? actBtn(<Trans>Reopen task</Trans>, actIssue(api.reopenIssue), {
-            variant: "outline",
-            disabled: action.busy,
-          })
-        : status === "in_review"
-          ? actBtn(<Trans>Accept result</Trans>, actIssue(api.acceptIssue), {
-              icon: CheckIcon,
-              disabled: action.busy || ui.editing || Boolean(reviewingEarlier),
+  const primaryAction =
+    running || waiting
+      ? actBtn(<Trans>Stop run</Trans>, actIssue(api.interruptIssue), {
+          variant: "outline",
+          icon: SquareIcon,
+          disabled: action.busy,
+        })
+      : queued
+        ? null
+        : closed
+          ? actBtn(<Trans>Reopen task</Trans>, actIssue(api.reopenIssue), {
+              variant: "outline",
+              disabled: action.busy,
             })
-          : status === "needs_input"
-            ? actBtn(<Trans>Reply to agent</Trans>, focusReply)
-            : actBtn(failed ? i18n._("Retry task") : i18n._("Queue task"), () => void queueWork(), {
-                icon: PlayIcon,
-                disabled: action.busy || ui.editing,
-              });
+          : status === "in_review"
+            ? actBtn(<Trans>Accept result</Trans>, actIssue(api.acceptIssue), {
+                icon: CheckIcon,
+                disabled: action.busy || ui.editing || Boolean(reviewingEarlier),
+              })
+            : status === "needs_input"
+              ? actBtn(<Trans>Reply to agent</Trans>, focusReply)
+              : actBtn(
+                  failed ? i18n._("Retry task") : i18n._("Queue task"),
+                  () => void queueWork(),
+                  {
+                    icon: PlayIcon,
+                    disabled: action.busy || ui.editing,
+                  },
+                );
 
   const taskMenuItems: ComponentProps<typeof MenuBtn>["items"] = [
     canEdit && {
@@ -303,7 +311,7 @@ function TaskWorkspace(
       key: "delete",
       label: <Trans>Delete task</Trans>,
       destructive: true,
-      disabled: action.busy || running,
+      disabled: action.busy || running || waiting,
       onSelect: () =>
         void confirmRun(
           [
@@ -330,7 +338,7 @@ function TaskWorkspace(
         <Button asChild variant="ghost" size="icon-sm">
           <Link
             to={listPath}
-            aria-label={`${agent.name} / ${fromHome ? i18n._("Home") : i18n._("Tasks")}`}
+            aria-label={`${fromHome ? source.name : agent.name} / ${fromHome ? i18n._("Home") : i18n._("Tasks")}`}
           >
             <ArrowLeftIcon />
           </Link>
@@ -390,7 +398,7 @@ function TaskWorkspace(
   );
 
   const placeholder =
-    closed || queued
+    closed || queued || waiting
       ? i18n._("Leave a note…")
       : status === "needs_input"
         ? i18n._("Answer the agent’s question…")

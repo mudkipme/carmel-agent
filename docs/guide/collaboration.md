@@ -25,14 +25,14 @@ Agents also know their permitted collaborators — names, descriptions, and allo
 - **Consultations** receive only the explicit question and the exchange that follows.
 - **Delegated tasks** go through the receiving agent's normal [Tasks](/guide/tasks) queue, with its discussion, evidence, and review.
 
-While waiting for a reply, the requesting conversation pauses and resumes automatically when the answer arrives. Agents can also start several collaborations in the background and wait for all of them. Replies that arrive when nothing is waiting are saved as notices in Home.
+While waiting for a reply, the requesting conversation pauses and resumes automatically when the answer arrives. Agents can also start several collaborations in the background and wait for all of them. For background work, a reply goes into the requesting task’s notes or, for requests from chat, appears as a notice in Home.
 
 ## Following and stopping
 
 Conversations show collaboration status, requests, results, and links to the receiving conversation or task. Use **Stop** to cancel outstanding linked work.
 
 - Stopping a task cancels the collaborations it started.
-- Stopping Home leaves already-delegated tasks running.
+- Stopping Home leaves already-delegated tasks running. Later replies appear as notices without resuming the stopped request.
 - Cancelling keeps evidence and does not undo changes already made.
 
 Reported task results stay **In review** until you accept them. The requesting agent can use a reported result right away; both tasks keep their own acceptance step.

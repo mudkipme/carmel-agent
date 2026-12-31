@@ -29,6 +29,7 @@ import sql from "highlight.js/lib/languages/sql";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import { agentFilesPath, workspaceFileFromHref } from "@/lib/file-links";
+import { issueLinkFromHome } from "@/lib/issue-navigation";
 import { subtaskLinkTarget } from "@/lib/subtask-navigation";
 import { cn } from "@/lib/utils";
 import { workspaceChatPath } from "@/lib/workspace-layout";
@@ -329,11 +330,8 @@ function MarkdownLink({
           {children}
         </Link>
       );
-    const to = new URL(href, "http://localhost");
-    if (/\/(?:issues|tasks)\//.test(to.pathname) && location.pathname.endsWith("/home"))
-      to.searchParams.set("from", "home");
     return (
-      <Link {...props} to={`${to.pathname}${to.search}${to.hash}`}>
+      <Link {...props} to={issueLinkFromHome(href, location.pathname)}>
         {children}
       </Link>
     );

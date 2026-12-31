@@ -535,7 +535,7 @@ test("ordinary and Codemode chat calls persist a scheduled reminder and return i
     assert.equal(tasks[0].userId, run.userId);
     assert.equal(tasks[0].modelRefId, session.modelRefId);
     assert.equal(tasks[0].nextRunAt, Date.parse("2099-01-01T01:00:00Z"));
-    assert.match(JSON.stringify(session.messages), /Tasks run history/);
+    assert.match(JSON.stringify(session.messages), /Schedules run history/);
     const prompt = provider.systemPrompts
       .slice(firstRequest)
       .find((text) => text.includes("Current working directory:"))!;

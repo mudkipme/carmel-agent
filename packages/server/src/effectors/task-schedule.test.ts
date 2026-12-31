@@ -126,7 +126,10 @@ test("a due task whose schedule has gone bad is disabled, not retried forever", 
 
 test("validation rejects at write time what would otherwise disable later", () => {
   const now = at("2026-08-24T10:00:00Z");
-  assert.deepEqual(validateSchedule(cron("0 9 * * *", "UTC"), now), { ok: true });
+  assert.deepEqual(validateSchedule(cron("0 9 * * *", "UTC"), now), {
+    ok: true,
+    at: at("2026-08-25T09:00:00Z"),
+  });
   assert.equal(validateSchedule(cron("nope"), now).ok, false);
   assert.equal(validateSchedule({ kind: "interval", value: "10" }, now).ok, false);
   // A one-shot in the past would arm to null and complete without ever running.

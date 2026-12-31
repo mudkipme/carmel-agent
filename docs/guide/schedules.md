@@ -2,7 +2,7 @@
 
 Schedules run a prompt for you once or on a recurring basis: a reminder tomorrow morning, a weekday summary of your notes, a nightly build check.
 
-Each scheduled run starts in a fresh session with the schedule's prompt, so write prompts that make sense on their own. Results appear in the schedule's run history.
+Each scheduled run starts in a fresh session with the schedule's prompt, so write prompts that make sense on their own. Results appear in the schedule's run history. Scheduled runs use a separate scheduler and can overlap with [tasks](/guide/tasks) on the same agent.
 
 ## Ask in chat
 
@@ -34,8 +34,10 @@ Each schedule shows its next run and last result. From its actions you can run i
 
 ![The Schedules page with a weekday digest, a one-time reminder, and a paused weekly roundup](/screenshots/schedules.webp){.screenshot}
 
+- **Run now** starts an extra run and leaves the next scheduled time unchanged. This also works on a paused schedule.
 - **Pausing** prevents future runs and keeps the history. It does not interrupt a run in progress.
-- **Deleting** removes the schedule and its run history. It is unavailable while a run is in progress.
+- **Resuming** calculates the next run from the current time. For an expired or completed one-time schedule, edit the time first, then select **Resume**.
+- **Deleting** removes the schedule and its run history. Wait for any active run to finish first. To keep a conversation, open it and select **Move to sessions** before deleting the schedule.
 
 ## Notifications
 
@@ -47,7 +49,7 @@ The run then sends you a message when the conditions apply. Delivery depends on 
 
 ## How schedules run
 
-- The server must be running. Its scheduler checks for due work every 30 seconds.
+- The server must be running. Its scheduler checks for due work every 30 seconds. After downtime, one-time runs still fire. Recurring runs more than five minutes late are marked **Missed**.
 - Up to `CARMEL_AGENT_MAX_CONCURRENT_TASKS` scheduled runs (default 2) run at once.
 - Access to the agent and model is checked when the schedule is created and again each time it fires.
 - Scheduled runs cannot create, change, or delete schedules themselves, so a reminder can never reschedule itself.

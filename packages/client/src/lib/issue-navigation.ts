@@ -14,3 +14,14 @@ export function issueListSearch(params: URLSearchParams) {
   if (params.get("q")) query.set("q", params.get("q")!);
   return query.size ? `?${query}` : "";
 }
+
+export function issueLinkFromHome(href: string, pathname: string) {
+  const source = pathname.match(/^\/agents\/([^/]+)\/home\/?$/)?.[1];
+  const target = href.match(/^\/agents\/([^/]+)\/(?:issues|tasks)\//)?.[1];
+  if (!source || !target) return href;
+  const url = new URL(href, "http://localhost");
+  url.searchParams.set("from", "home");
+  if (target !== source) url.searchParams.set("fromAgent", source);
+  else url.searchParams.delete("fromAgent");
+  return `${url.pathname}${url.search}${url.hash}`;
+}

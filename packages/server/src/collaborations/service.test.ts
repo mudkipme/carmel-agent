@@ -14,6 +14,8 @@ import {
   cancelCollaboration,
   readCollaboration,
   dispatchCollaborations,
+  sendCollaborationMessage,
+  waitForCollaboration,
 } from "./service.ts";
 import { createServerExecution } from "../runtime/tools.ts";
 import { createCollaborationTools } from "./tools.ts";
@@ -232,4 +234,57 @@ test("early results keep a registered wait until the parent attempt settles", as
   db.update(issues).set({ status: "cancelled" }).where(eq(issues.id, parent.id)).run();
   await dispatchCollaborations();
   assert.equal(readCollaboration(f.owner, result.id).waiting, false);
+});
+
+test("stopping a collaboration releases the waiting parent without starting another run", async () => {
+  const f = fixture();
+  f.connect();
+  const { createIssue, readIssueView } = await import("../issues/service.ts");
+  const parent = createIssue(f.userId, f.source.agentId, brief);
+  db.update(sessions).set({ issueId: parent.id }).where(eq(sessions.id, f.source.id)).run();
+  db.update(issues)
+    .set({ sessionId: f.source.id, status: "in_progress" })
+    .where(eq(issues.id, parent.id))
+    .run();
+  const result = createCollaboration(f.owner, f.target, "ask", "Question");
+  waitForCollaboration(f.owner, result.id);
+  db.update(issues).set({ status: "waiting" }).where(eq(issues.id, parent.id)).run();
+  cancelCollaboration(f.owner, result.id);
+  const current = readIssueView(f.userId, f.source.agentId, parent.id);
+  assert.equal(current.status, "backlog");
+  assert.equal(current.verdictSummary, undefined);
+  assert.equal(current.attempts.length, 0);
+});
+
+test("a closed delegated task rejects a follow-up without recording a phantom exchange", async () => {
+  const f = fixture();
+  f.grant.queueTask = true;
+  f.connect();
+  const result = createCollaboration(f.owner, f.target, "task", "Brief", brief);
+  const { cancelIssue } = await import("../issues/service.ts");
+  cancelIssue(f.userId, f.target, result.targetIssueId!);
+  await assert.rejects(sendCollaborationMessage(f.owner, result.id, "Do more"), /closed/);
+  assert.equal(collaborationView(f.owner, result.id).messages.length, 1);
+});
+
+test("stopping Home leaves the delegation alive and makes its eventual reply passive", async () => {
+  const f = fixture();
+  f.connect();
+  const { ensureHome } = await import("../services/agent-homes.ts");
+  const { stopHome } = await import("../services/home-events.ts");
+  const { homeEvents } = await import("../db/schema.ts");
+  const home = ensureHome(f.userId, f.source.agentId);
+  const owner = { ...f.owner, sessionId: home.sessionId };
+  const row = createCollaboration(owner, f.target, "ask", "Question");
+  waitForCollaboration(owner, row.id);
+  await stopHome(f.userId, f.source.agentId);
+  assert.equal(readCollaboration(owner, row.id).status, "queued");
+  db.update(collaborations)
+    .set({ status: "answered", answer: "Peer evidence" })
+    .where(eq(collaborations.id, row.id))
+    .run();
+  await dispatchCollaborations();
+  const event = db.select().from(homeEvents).where(eq(homeEvents.sessionId, home.sessionId)).get();
+  assert.equal(event?.kind, "notice");
+  assert.equal(event?.prompt.collaboration?.answer, "Peer evidence");
 });

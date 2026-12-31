@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { CronExpressionParser } from "cron-parser";
 import { errorMessage } from "../errors.ts";
 
@@ -76,10 +77,17 @@ export function planTaskFiring(input: TaskFiringInput): TaskFiringPlan {
 export function validateSchedule(
   schedule: TaskSchedule,
   now: number,
-): { ok: true } | { ok: false; reason: string } {
+): { ok: true; at: number } | { ok: false; reason: string } {
+  if (
+    schedule.kind === "once" &&
+    !z.iso.datetime({ offset: true }).safeParse(schedule.value).success
+  )
+    return {
+      ok: false,
+      reason: "Include a time zone in the ISO date and time (Z or a UTC offset).",
+    };
   const next = computeNextRun(schedule, now);
   if (!next.ok) return next;
-  if (schedule.kind === "once" && next.at === null)
-    return { ok: false, reason: "That time is in the past." };
-  return { ok: true };
+  if (next.at === null) return { ok: false, reason: "That time is in the past." };
+  return { ok: true, at: next.at };
 }

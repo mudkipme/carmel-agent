@@ -49,6 +49,20 @@ test("a one-shot in the past is rejected rather than created already complete", 
   );
 });
 
+test("one-time schedules need an explicit zone and a future time when resumed", (t) => {
+  const { user, agentId } = fixture();
+  const once = draft({ scheduleKind: "once", scheduleValue: "2099-01-01T09:00:00" });
+  assert.throws(() => createAgentTask(user, agentId, once), /time zone/);
+  const task = createAgentTask(user, agentId, {
+    ...once,
+    status: "paused",
+    scheduleValue: once.scheduleValue + "Z",
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: task.nextRunAt! + 1 });
+  assert.throws(() => updateAgentTask(user, agentId, task.id, { status: "active" }), /past/);
+  assert.equal(readAgentTasks(user, agentId)[0].status, "paused");
+});
+
 test("tasks are listed per agent and not across users", () => {
   // A shared agent is visible to everyone who can use it, but a task carries a
   // prompt someone wrote and drives a session private to them.

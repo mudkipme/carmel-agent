@@ -91,21 +91,22 @@ export function describeTaskSchedule(
 }
 
 export function describeTaskState(task: AgentTask) {
-  if (task.status === "paused") return i18n._("Paused");
-  if (task.status === "completed") return i18n._("Completed");
   if (task.status === "disabled")
     return i18n._("Disabled · {value}", {
       value: task.lastError ?? i18n._("Unable to read the schedule"),
     });
-  const next = task.nextRunAt
-    ? i18n._("Next run: {value}", { value: formatTaskTime(task.nextRunAt) })
-    : i18n._("Not scheduled");
+  const next =
+    task.status !== "active"
+      ? ""
+      : task.nextRunAt
+        ? i18n._("Next run: {value}", { value: formatTaskTime(task.nextRunAt) })
+        : i18n._("Not scheduled");
   if (!task.lastRunAt) return next;
-  const last = i18n._("{next} · Last run: {value} · {value2}", {
-    next,
+  const result = i18n._("Last run: {value} · {value2}", {
     value: describeTaskOutcome(task.lastOutcome ?? "succeeded"),
     value2: formatTaskTime(task.lastRunAt),
   });
+  const last = next ? `${next} · ${result}` : result;
   return task.lastError && task.lastOutcome !== "succeeded" ? `${last} · ${task.lastError}` : last;
 }
 

@@ -22,7 +22,7 @@ import {
   steerAgentRun,
   type SessionRunAddons,
 } from "../runtime/agent-runtime.ts";
-import { readHelpers } from "../runtime/helpers.ts";
+import { isActiveHelper, readHelpers } from "../runtime/helpers.ts";
 import {
   abortAgentRun,
   getActiveAgentRunForSessionId,
@@ -211,11 +211,19 @@ const wakeQueue = (agentId: string) => {
     });
 };
 
+const issueWait = (issueId: string) =>
+  findOne(
+    collaborations,
+    and(eq(collaborations.sourceIssueId, issueId), eq(collaborations.waiting, true)),
+  );
+
 function enqueueIssue(userId: string, agentId: string, issueId: string, command: IssueRunCommand) {
   const current = readIssue(userId, agentId, issueId);
   requireIdle(current);
   if (closed(current)) throw new HttpError("Reopen the task before queueing work.", 409);
   if (current.status === "queued") throw new HttpError("This issue is already queued.", 409);
+  if (current.status === "waiting" && issueWait(issueId))
+    throw new HttpError("Stop the wait or let the agent reply before queueing this task.", 409);
   if (["in_review", "needs_input"].includes(current.status) && !command.instructions?.trim())
     throw new HttpError("Provide feedback or an answer before starting another run.", 400);
   const last = findAll(issues, eq(issues.agentId, agentId), desc(issues.queuePosition))[0];
@@ -447,8 +455,15 @@ export function issueRunAddons(
   attemptId: string,
   brief?: string,
 ): SessionRunAddons {
+  const instructions = [
+    "Durable task attempt: follow the brief and acceptance criteria in this agent's workspace. Inspect existing work first. Reuse this conversation unless the user requests a fresh start.",
+    "If a collaboration call yields, wait for the reply before reporting. Finish with report_task: done, needs_input, or blocked, with concrete verification evidence. Never poll or sleep. Only the user accepts completed work.",
+    brief && `\n## Task brief\n\n${brief}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
-    instructions: `Durable task attempt: follow the brief and acceptance criteria in this agent's workspace. Inspect existing work first; reuse this conversation unless the user requests a fresh start. Use start_subtask for bounded read-only analysis or web research (parallel allowed); wait_subtask before reporting done. Finish with report_task: done, needs_input, or blocked, with concrete verification evidence. Normal collaboration calls yield automatically; for background collaborations call wait_for_collaboration alone (no report_task afterward). Never poll or sleep. Only the user accepts completed work.${brief ? `\n\n## Task brief\n\n${brief}` : ""}`,
+    instructions,
     onQueueUpdate(entryIds) {
       for (const note of queuedNotes(issueId))
         if (note.entryId && !entryIds.includes(note.entryId))
@@ -492,25 +507,19 @@ export function issueRunAddons(
             issue?.status !== "in_progress"
           )
             throw new Error("This attempt is no longer active.");
-          if (
-            args.state === "done" &&
-            attempt.sessionId &&
-            (await withPiSession(attempt.sessionId, async (s) =>
-              (await readHelpers(s)).some((st) =>
-                ["working", "sleeping", "reporting"].includes(st.status),
-              ),
-            ))
-          )
-            throw new Error(
-              "Subtasks are still running. Use wait_subtask to collect their results before reporting this task complete.",
-            );
-          if (
-            args.state === "waiting" &&
-            !findOne(
-              collaborations,
-              and(eq(collaborations.sourceIssueId, issueId), eq(collaborations.waiting, true)),
-            )
-          )
+          if (args.state === "done" && attempt.sessionId) {
+            const helpers = await withPiSession(attempt.sessionId, readHelpers);
+            const pending = helpers.filter((h) => isActiveHelper(h) || h.uncollected);
+            if (pending.length) {
+              const reason = pending.some(isActiveHelper)
+                ? "Subtasks are still running."
+                : "Subtask results have not been collected.";
+              throw new Error(
+                `${reason} Use wait_subtask for each of these IDs before reporting done: ${pending.map((h) => h.id).join(", ")}.`,
+              );
+            }
+          }
+          if (args.state === "waiting" && !issueWait(issueId))
             throw new HttpError("Register wait_for_collaboration before reporting waiting.", 400);
           db.transaction(() => {
             patchAttempt(attemptId, {
@@ -568,6 +577,7 @@ export function finishIssueAttempt(attemptId: string, result: AgentRunResult) {
           : null),
       updatedAt: now(),
     });
+    if (status === "waiting" && !issueWait(issue.id)) releaseIssueWait(issue.id);
     addEvent(
       issue.id,
       `Attempt ${result.outcome}: ${result.detail ?? attempt.summary ?? "No result report was provided."}`,
@@ -579,7 +589,7 @@ export function finishIssueAttempt(attemptId: string, result: AgentRunResult) {
       and(eq(issueNotes.issueId, issue.id), eq(issueNotes.delivery, "queued")),
     );
   });
-  if (!closed(issue)) {
+  if (!closed(issue) && status !== "waiting") {
     const alreadyNotified =
       issue.notifyPlatform && attempt.sessionId
         ? db
@@ -669,6 +679,14 @@ export const reopenIssue = (userId: string, agentId: string, issueId: string): I
     true,
   );
 
+export function releaseIssueWait(issueId: string) {
+  updateRows(
+    issues,
+    { status: "backlog", verdict: null, verdictSummary: null, updatedAt: now() },
+    and(eq(issues.id, issueId), eq(issues.status, "waiting")),
+  );
+}
+
 export function interruptIssue(userId: string, agentId: string, issueId: string): IssueDetail {
   const issue = readIssue(userId, agentId, issueId);
   if (issue.sessionId) {
@@ -679,7 +697,7 @@ export function interruptIssue(userId: string, agentId: string, issueId: string)
       eq(collaborations.sourceSessionId, issue.sessionId),
     );
   }
-  if (issue.status === "waiting") patchIssue(issueId, { status: "backlog" });
+  if (issue.status === "waiting") releaseIssueWait(issueId);
   if (issue.status === "queued") return removeIssueFromQueue(userId, agentId, issueId);
   const attempt = activeAttempt(issueId),
     run = attempt?.sessionId ? getActiveAgentRunForSessionId(attempt.sessionId) : undefined;
@@ -701,7 +719,10 @@ export const cancelIssue = (userId: string, agentId: string, issueId: string): I
   }));
 
 export async function deleteIssue(userId: string, agentId: string, issueId: string) {
-  requireIdle(readIssue(userId, agentId, issueId));
+  const current = readIssue(userId, agentId, issueId);
+  requireIdle(current);
+  if (current.status === "waiting")
+    throw new HttpError("Stop the waiting task before deleting it.", 409);
   const rows = findAll(sessions, eq(sessions.issueId, issueId));
   db.transaction(() => {
     deleteRows(issues, eq(issues.id, issueId));

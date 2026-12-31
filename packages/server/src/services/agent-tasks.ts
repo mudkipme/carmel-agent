@@ -10,7 +10,7 @@ import { db } from "../db/index.ts";
 import { agentTaskRuns as R, agentTasks as T, sessions } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { INTERRUPTED_DETAIL } from "../effectors/run-outcome.ts";
-import { computeNextRun, validateSchedule, type TaskSchedule } from "../effectors/task-schedule.ts";
+import { validateSchedule, type TaskSchedule } from "../effectors/task-schedule.ts";
 import { HttpError } from "../errors.ts";
 import { listImDeliveries, resolveNotificationIntegration } from "../im/service.ts";
 import { readActiveRunLeaseForSession } from "./active-run-lease.ts";
@@ -50,13 +50,10 @@ function assertTaskRefs(userId: string, agentId: string, refs: Partial<AgentTask
   }
 }
 
-function nextArmedRun(schedule: TaskSchedule, at: number, validate: boolean) {
-  if (validate) {
-    const valid = validateSchedule(schedule, at);
-    if (!valid.ok) throw new HttpError(valid.reason, 400);
-  }
-  const next = computeNextRun(schedule, at);
-  return next.ok ? next.at : null;
+function nextArmedRun(schedule: TaskSchedule, at: number) {
+  const next = validateSchedule(schedule, at);
+  if (!next.ok) throw new HttpError(next.reason, 400);
+  return next.at;
 }
 
 const taskColumns = (s: Omit<AgentTaskDraft, "status"> | TaskRecord) => ({
@@ -110,7 +107,7 @@ export function createAgentTask(user: Actor, agentId: string, draft: AgentTaskDr
     userId: user.id,
     ...taskColumns(draft),
     status: draft.status ?? "active",
-    nextRunAt: nextArmedRun(scheduleOf(draft), ts, true),
+    nextRunAt: nextArmedRun(scheduleOf(draft), ts),
     lastRunAt: null,
     lastOutcome: null,
     lastError: null,
@@ -142,11 +139,11 @@ export function updateAgentTask(
   const row: TaskRecord = {
     ...current,
     ...taskColumns(merged),
-    status: patch.status ?? current.status,
+    status:
+      patch.status ??
+      (scheduleChanged && current.status === "completed" ? "paused" : current.status),
     nextRunAt:
-      scheduleChanged || resumed
-        ? nextArmedRun(scheduleOf(merged), ts, scheduleChanged)
-        : current.nextRunAt,
+      scheduleChanged || resumed ? nextArmedRun(scheduleOf(merged), ts) : current.nextRunAt,
     updatedAt: ts,
   };
   updateRows(T, row, eq(T.id, taskId));
@@ -241,7 +238,7 @@ export const markInterruptedTaskRuns = () =>
 export function updateTaskAfterRun(
   taskId: string,
   patch: {
-    nextRunAt: number | null;
+    nextRunAt?: number | null;
     status?: TaskRecord["status"];
     outcome: AgentTaskOutcome;
     error?: string | null;

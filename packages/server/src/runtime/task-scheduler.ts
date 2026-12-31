@@ -1,7 +1,7 @@
 import type { AgentTaskOutcome } from "@carmel-agent/shared";
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { users } from "../db/schema.ts";
+import { agentTasks, users } from "../db/schema.ts";
 import { now } from "../db/seed.ts";
 import { errorMessage } from "../errors.ts";
 import { computeNextRun, planTaskFiring } from "../effectors/task-schedule.ts";
@@ -112,13 +112,26 @@ export async function runTaskNow(
     running.delete(task.id);
     throw error;
   });
-  void firing.finished.finally(() => running.delete(task.id));
-  return firing.sessionId ? { outcome: "running", sessionId: firing.sessionId } : firing.finished;
+  const finished = firing.finished
+    .then((result) => {
+      updateTaskAfterRun(task.id, { outcome: result.outcome, error: result.detail });
+      return result;
+    })
+    .finally(() => running.delete(task.id));
+  if (!firing.sessionId) return finished;
+  void finished.catch((e) => console.warn("Manual schedule run failed:", errorMessage(e)));
+  return { outcome: "running", sessionId: firing.sessionId };
 }
 
 async function fireTask(task: TaskRecord, scheduledFor: number) {
   const { outcome, detail } = await (await startTask(task, scheduledFor)).finished;
-  const next = computeNextRun(scheduleOf(task), Math.max(scheduledFor, now()));
+  const current = db.select().from(agentTasks).where(eq(agentTasks.id, task.id)).get();
+  if (!current) return;
+  if (current.status !== "active" || current.nextRunAt !== scheduledFor) {
+    updateTaskAfterRun(task.id, { outcome, error: detail });
+    return;
+  }
+  const next = computeNextRun(scheduleOf(current), Math.max(scheduledFor, now()));
   updateTaskAfterRun(task.id, {
     nextRunAt: next.ok ? next.at : null,
     status: next.ok && next.at === null ? "completed" : undefined,

@@ -628,8 +628,8 @@ msgstr "未安排"
 
 #. js-lingui-explicit-id
 #: src/lib/task-schedule.ts:104
-msgid "{next} · Last run: {value} · {value2}"
-msgstr "{next} · 上次运行：{value} · {value2}"
+msgid "Last run: {value} · {value2}"
+msgstr "上次运行：{value} · {value2}"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ToolCallView.tsx:190
@@ -1308,6 +1308,7 @@ msgstr "无法加载定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:146
+#: src/components/harness/AgentSchedulesPage.tsx:225
 msgid "Unable to save schedule"
 msgstr "无法保存定时计划"
 
@@ -1318,8 +1319,8 @@ msgstr "无法创建定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:152
-msgid "Loading tasks"
-msgstr "正在加载任务"
+msgid "Loading schedules"
+msgstr "正在加载定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:194
@@ -1328,13 +1329,13 @@ msgstr "立即运行 {name}"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:200
-msgid "The task did not run."
-msgstr "任务未运行。"
+msgid "The schedule did not run."
+msgstr "定时计划未运行。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:203
-msgid "Unable to run task"
-msgstr "无法运行任务"
+msgid "Unable to run schedule"
+msgstr "无法运行定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:210
@@ -1352,7 +1353,6 @@ msgid "Resume"
 msgstr "恢复"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:225
 #: src/components/harness/tasks/TaskView.tsx:204
 msgid "Unable to update task"
 msgstr "无法更新任务"
@@ -1374,8 +1374,8 @@ msgstr "删除“{name}”？"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:245
-msgid "This deletes the task and its run conversations. Runs moved to your session list are kept."
-msgstr "这会删除任务及其运行对话。已移至会话列表的运行记录将保留。"
+msgid "This deletes the schedule and its run conversations. Runs moved to your session list are kept."
+msgstr "这会删除定时计划及其运行对话。已移至会话列表的运行记录将保留。"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:248
@@ -1384,6 +1384,10 @@ msgstr "删除定时计划"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:256
+msgid "Unable to delete schedule"
+msgstr "无法删除定时计划"
+
+#. js-lingui-explicit-id
 #: src/components/harness/tasks/TaskView.tsx:322
 msgid "Unable to delete task"
 msgstr "无法删除任务"
@@ -4952,8 +4956,8 @@ msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "每轮 Home 对话都会加载核心记忆。主题记忆会在相关时加载。"
 
 #: src/components/harness/AgentSchedulesPage.tsx:159
-msgid "Create a task to run this agent on a schedule, even while the app is closed."
-msgstr "创建定时任务，让此智能体按计划运行，即使应用已关闭也能执行。"
+msgid "Run this agent on a schedule while the server is running."
+msgstr "服务器运行时，按计划运行此智能体。"
 
 #: src/components/harness/settings/ApiKeySettings.tsx:200
 #: src/components/harness/settings/ApiKeySettings.tsx:214
@@ -6098,12 +6102,12 @@ msgid "Target: {0} · {modelLabel}"
 msgstr ""
 
 #: src/components/harness/AgentSchedulesPage.tsx:407
-msgid "Task history only"
-msgstr "仅记录任务历史"
+msgid "Run history only"
+msgstr "仅记录运行历史"
 
 #: src/components/harness/HarnessShell.tsx:520
-msgid "Task run ·"
-msgstr "任务运行 ·"
+msgid "Scheduled run ·"
+msgstr "定时运行 ·"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:166
 msgid "Template name"

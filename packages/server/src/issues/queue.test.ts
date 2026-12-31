@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { and, eq } from "drizzle-orm";
 import { db, initialize } from "../db/index.ts";
-import { agents, issueAttempts, issues, modelRefs } from "../db/schema.ts";
+import { agents, homeEvents, issueAttempts, issues, modelRefs } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import {
   agentEnvironmentId,
@@ -620,6 +620,13 @@ test("delegated results resume a waiting source task without accepting the recei
     await dispatchCollaborations();
     await waitFor(() => readIssueView(f.userId, source.agentId, parent.id).status === "in_review");
     assert.equal(f.detail(collaboration.targetIssueId!).status, "in_review");
+    const receiverPrompt = f.provider.requests
+      .flatMap((body) => body.messages)
+      .filter((message) => message.role === "system")
+      .map((message) => contentText(message.content))
+      .find((text) => text.includes("You are receiving collaboration"));
+    assert.ok(receiverPrompt);
+    assert.doesNotMatch(receiverPrompt, /start_subtask|wait_for_collaboration/);
     const sourcePrompt = f.provider.requests
       .flatMap((body) => body.messages)
       .filter((message) => message.role === "system")
@@ -708,6 +715,14 @@ test("a task yields on ask_agent, releases its slot, and resumes only after the 
     await waitFor(() => f.detail(parent.id).status === "waiting");
     assert.equal(f.provider.requests.length, 1, "no provider or shell polling while waiting");
     assert.equal(f.detail(parent.id).running, false);
+    const reports = () =>
+      db
+        .select()
+        .from(homeEvents)
+        .all()
+        .filter((e) => e.prompt.issue?.id === parent.id);
+    assert.equal(reports().length, 0);
+    await assert.rejects(runIssue(f.userId, f.agentId, parent.id, {}), /Stop the wait/);
     await dispatchCollaborations();
     await waitFor(
       () =>
@@ -717,6 +732,7 @@ test("a task yields on ask_agent, releases its slot, and resumes only after the 
     await dispatchCollaborations();
     await waitFor(() => f.detail(parent.id).status === "in_review");
     assert.equal(f.detail(parent.id).attempts.length, 2);
+    assert.equal(reports().length, 1);
   } finally {
     await f.close();
     await drainCollaborationResults();
@@ -725,7 +741,7 @@ test("a task yields on ask_agent, releases its slot, and resumes only after the 
 
 test("Home resumes automatically from a pushed collaboration reply after yielding", async () => {
   const f = await fixture();
-  const { collaborations, homeEvents } = await import("../db/schema.ts");
+  const { collaborations } = await import("../db/schema.ts");
   const { saveConnection, dispatchCollaborations, drainCollaborationResults } =
     await import("../collaborations/service.ts");
   const { admitHomeInput, dispatchHome, drainHomeEvents } =

@@ -5,12 +5,21 @@ import { db, initialize } from "../db/index.ts";
 import { agents, agentTasks, agentTaskRuns, modelRefs, sessions, users } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { createAgent, createModelRef, createProviderConfig, createUser } from "../test-support.ts";
-import { createAgentTask, deleteAgentTask, readAgentTasks } from "../services/agent-tasks.ts";
+import {
+  createAgentTask,
+  deleteAgentTask,
+  readAgentTasks,
+  updateAgentTask,
+} from "../services/agent-tasks.ts";
 import { reassignModelReferences } from "../services/agent-access.ts";
 import { readBootstrapPayload } from "../services/bootstrap.ts";
 import { runTaskNow, tick } from "./task-scheduler.ts";
 
 initialize();
+
+test.afterEach(() => {
+  db.update(agentTasks).set({ status: "paused" }).run();
+});
 
 test("a task that cannot run fails, re-arms, and leaves no session behind", async () => {
   const { user, agentId } = fixture();
@@ -88,6 +97,27 @@ test("run now answers with the run's session while it is still going, and does n
 
   await waitFor(() => runsFor(task.id)[0]?.outcome !== "running");
   assert.equal(runsFor(task.id).length, 1);
+  assert.equal(row(task.id).lastOutcome, runsFor(task.id)[0].outcome);
+  assert.equal(row(task.id).nextRunAt, task.nextRunAt);
+});
+
+test("editing a pending firing preserves the new schedule when the old run finishes", async () => {
+  const { user, agentId } = fixture();
+  const task = createAgentTask(user, agentId, {
+    name: "Once",
+    prompt: "Run",
+    scheduleKind: "once",
+    scheduleValue: new Date(Date.now() + 1000).toISOString(),
+  });
+  const firing = tick(task.nextRunAt!);
+  const edited = updateAgentTask(user, agentId, task.id, {
+    scheduleKind: "interval",
+    scheduleValue: "3600000",
+  });
+  await firing;
+  assert.equal(row(task.id).status, "active");
+  assert.equal(row(task.id).nextRunAt, edited.nextRunAt);
+  assert.equal(row(task.id).lastOutcome, "failed");
 });
 
 test("a run the provider fails is recorded as failed, with the reason, not as a success", async () => {
@@ -211,6 +241,11 @@ test("a one-shot completes after firing instead of re-arming", async () => {
   assert.equal(stored.status, "completed");
   assert.equal(stored.nextRunAt, null);
   assert.equal(runsFor(task.id).length, 1);
+  const edited = updateAgentTask(user, agentId, task.id, {
+    scheduleValue: new Date(Date.now() + 60_000).toISOString(),
+  });
+  assert.equal(edited.status, "paused");
+  assert.equal(updateAgentTask(user, agentId, task.id, { status: "active" }).status, "active");
 });
 
 test("tasks appear on the agent they belong to", async () => {

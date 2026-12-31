@@ -517,7 +517,7 @@ function TaskRunBanner({ session }: { session: SessionMetadata }) {
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-3 py-1.5 text-[13px]">
       <CalendarClockIcon className="size-3.5 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1 truncate text-muted-foreground">
-        <Trans>Task run ·</Trans> <span className="text-foreground">{session.title}</span> ·{" "}
+        <Trans>Scheduled run ·</Trans> <span className="text-foreground">{session.title}</span> ·{" "}
         {new Date(session.createdAt).toLocaleString(i18n.locale, {
           dateStyle: "medium",
           timeStyle: "short",

@@ -55,7 +55,7 @@ export type HelperRecord = {
   status: "working" | "sleeping" | "reporting" | "done" | "failed" | "stopped";
   reporterId?: number;
   answer?: string;
-  reportEntry?: number;
+  uncollected?: boolean;
 };
 
 export const Helpers = defineDoc({
@@ -83,9 +83,9 @@ export const helperReadTools = new Set([
   ...helperNetworkTools,
 ]);
 
-const isActive = (h: HelperRecord) =>
+export const isActiveHelper = (h: HelperRecord) =>
   h.status === "working" || h.status === "sleeping" || h.status === "reporting";
-const isActiveBg = (h: HelperRecord) => h.background && isActive(h);
+const isActiveBg = (h: HelperRecord) => h.background && isActiveHelper(h);
 const textOut = (text: string) => ({ output: [{ type: "text" as const, text }] });
 const helperEntry = async (tx: Tx, id: number) => (await tx.doc(Helpers)).items[String(id)];
 const setHostError = (sessionId: string, error: string | null) =>
@@ -224,7 +224,8 @@ const Reporter = defineTask<ReporterInput, ReporterState, null>({
         async (tx) => void ((await helperEntry(tx, h.id))!.status = "reporting"),
         ctx,
       );
-      if (!byId(sessions, t.input.sessionId)?.issueId)
+      const issueId = byId(sessions, t.input.sessionId)?.issueId;
+      if (!issueId)
         publishHomeEvent(t.input.userId, t.input.agentId, {
           sourceKey: `helper:${t.input.sessionId}:${t.id}`,
           kind: "notice",
@@ -234,6 +235,7 @@ const Reporter = defineTask<ReporterInput, ReporterState, null>({
         Object.assign((await helperEntry(tx, h.id))!, {
           status: cp.failed ? "failed" : "done",
           answer: cp.answer,
+          ...(issueId ? { uncollected: true } : {}),
         });
         return { status: "terminal", outcome: { status: "completed", result: null } };
       }, ctx);
@@ -314,7 +316,7 @@ export function createHelperExtension(owner: {
             const state = await reconcileForegroundHelpers(tx);
             const existing = Object.values(state.items).find((i) => i.callId === api.taskId);
             if (existing) return existing;
-            if (Object.values(state.items).filter(isActive).length >= 4)
+            if (Object.values(state.items).filter(isActiveHelper).length >= 4)
               throw new Error("Four subtasks are already active. Wait for one or stop it.");
             const taskId = background
               ? await tx.createTask(Anchor, null, {
@@ -390,6 +392,10 @@ export function createHelperExtension(owner: {
           let h = await requireOwned(api, ctx, args.subtaskId, "Select a subtask of this task.");
           if (h.reporterId) await api.waitForTask(h.reporterId as TaskId, ctx);
           h = (await api.snapshot(Helpers, ctx))!.items[String(args.subtaskId)]!;
+          if (h.uncollected)
+            await api.commit(async (tx) => {
+              delete (await helperEntry(tx, h.id))!.uncollected;
+            }, ctx);
           return textOut(JSON.stringify({ subtaskId: h.id, status: h.status, answer: h.answer }));
         },
       }),
@@ -419,8 +425,8 @@ export function createHelperExtension(owner: {
             args.subtaskId,
             "Select a subtask of this conversation.",
           );
-          await withPiSession(owner.sessionId, (pi) => stopHelper(pi, h.id));
-          return textOut("Subtask stopped.");
+          const status = await withPiSession(owner.sessionId, (pi) => stopHelper(pi, h.id));
+          return textOut(`Subtask status: ${status}.`);
         },
       }),
       defineTool({
@@ -471,6 +477,7 @@ export const readHelpers = (session: PiSession) =>
 export async function stopHelper(session: PiSession, helperId: number) {
   const h = (await readHelpers(session)).find((i) => i.id === helperId);
   if (!h) throw new Error("Subtask not found.");
+  if (!isActiveHelper(h)) return h.status;
   session.registry.install(helperTasks);
   if (h.reporterId) await session.native.abortTask(h.reporterId as TaskId, BACKGROUND_CONTEXT);
   await (
@@ -482,6 +489,7 @@ export async function stopHelper(session: PiSession, helperId: number) {
     BACKGROUND_CONTEXT,
   );
   updateRows(helperHosts, { updatedAt: Date.now() }, eq(helperHosts.sessionId, session.id));
+  return "stopped";
 }
 
 type HeldHost = {
@@ -662,7 +670,7 @@ export async function stopAllHelpers(sessionId: string) {
   const pi = await openPiSession(sessionId);
   try {
     pi.registry.install(helperTasks);
-    for (const h of await readHelpers(pi)) if (isActive(h)) await stopHelper(pi, h.id);
+    for (const h of await readHelpers(pi)) if (isActiveHelper(h)) await stopHelper(pi, h.id);
     deleteRows(helperHosts, eq(helperHosts.sessionId, sessionId));
   } finally {
     await closePiSession(pi);

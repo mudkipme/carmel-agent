@@ -2504,6 +2504,14 @@ test("Home collaboration replies show agent names and expandable cards for new a
     );
     assert.equal(evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
     clickSelector(`${card} button[aria-expanded="true"]`);
+    clickSelector(`${card} a`);
+    browser(
+      "wait",
+      "--url",
+      `**/tasks/${fixture.reviewIssueId}?from=home&fromAgent=${fixture.secondAgentId}`,
+    );
+    click("link", "Second agent / Home");
+    browser("wait", "--url", `**/agents/${fixture.secondAgentId}/home`);
   }
 });
 

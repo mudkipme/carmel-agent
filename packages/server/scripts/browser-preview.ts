@@ -518,7 +518,7 @@ await replacePiSessionMessages(issueHome.sessionId, [
       id: "collaboration_browser_reply",
       agentId: fixture.agentId,
       agentName: "Old agent name",
-      sessionId: fixture.sessionId,
+      taskId: reviewIssue.id,
       answer:
         "## Deployment findings\n\n" +
         "Verified the local checkout and documented deployment configuration. ".repeat(12) +

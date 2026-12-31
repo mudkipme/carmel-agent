@@ -628,8 +628,8 @@ msgstr "Not scheduled"
 
 #. js-lingui-explicit-id
 #: src/lib/task-schedule.ts:104
-msgid "{next} · Last run: {value} · {value2}"
-msgstr "{next} · Last run: {value} · {value2}"
+msgid "Last run: {value} · {value2}"
+msgstr "Last run: {value} · {value2}"
 
 #. js-lingui-explicit-id
 #: src/components/chat/ToolCallView.tsx:190
@@ -1308,6 +1308,7 @@ msgstr "Unable to load schedules"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:146
+#: src/components/harness/AgentSchedulesPage.tsx:225
 msgid "Unable to save schedule"
 msgstr "Unable to save schedule"
 
@@ -1318,8 +1319,8 @@ msgstr "Unable to create schedule"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:152
-msgid "Loading tasks"
-msgstr "Loading tasks"
+msgid "Loading schedules"
+msgstr "Loading schedules"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:194
@@ -1328,13 +1329,13 @@ msgstr "Run {name} now"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:200
-msgid "The task did not run."
-msgstr "The task did not run."
+msgid "The schedule did not run."
+msgstr "The schedule did not run."
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:203
-msgid "Unable to run task"
-msgstr "Unable to run task"
+msgid "Unable to run schedule"
+msgstr "Unable to run schedule"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:210
@@ -1352,7 +1353,6 @@ msgid "Resume"
 msgstr "Resume"
 
 #. js-lingui-explicit-id
-#: src/components/harness/AgentSchedulesPage.tsx:225
 #: src/components/harness/tasks/TaskView.tsx:204
 msgid "Unable to update task"
 msgstr "Unable to update task"
@@ -1374,8 +1374,8 @@ msgstr "Delete “{name}”?"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:245
-msgid "This deletes the task and its run conversations. Runs moved to your session list are kept."
-msgstr "This deletes the task and its run conversations. Runs moved to your session list are kept."
+msgid "This deletes the schedule and its run conversations. Runs moved to your session list are kept."
+msgstr "This deletes the schedule and its run conversations. Runs moved to your session list are kept."
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:248
@@ -1384,6 +1384,10 @@ msgstr "Delete schedule"
 
 #. js-lingui-explicit-id
 #: src/components/harness/AgentSchedulesPage.tsx:256
+msgid "Unable to delete schedule"
+msgstr "Unable to delete schedule"
+
+#. js-lingui-explicit-id
 #: src/components/harness/tasks/TaskView.tsx:322
 msgid "Unable to delete task"
 msgstr "Unable to delete task"
@@ -4952,8 +4956,8 @@ msgid "Core loads on every Home turn. Topics load when relevant."
 msgstr "Core loads on every Home turn. Topics load when relevant."
 
 #: src/components/harness/AgentSchedulesPage.tsx:159
-msgid "Create a task to run this agent on a schedule, even while the app is closed."
-msgstr "Create a task to run this agent on a schedule, even while the app is closed."
+msgid "Run this agent on a schedule while the server is running."
+msgstr "Run this agent on a schedule while the server is running."
 
 #: src/components/harness/settings/ApiKeySettings.tsx:200
 #: src/components/harness/settings/ApiKeySettings.tsx:214
@@ -6098,12 +6102,12 @@ msgid "Target: {0} · {modelLabel}"
 msgstr "Target: {0} · {modelLabel}"
 
 #: src/components/harness/AgentSchedulesPage.tsx:407
-msgid "Task history only"
-msgstr "Task history only"
+msgid "Run history only"
+msgstr "Run history only"
 
 #: src/components/harness/HarnessShell.tsx:520
-msgid "Task run ·"
-msgstr "Task run ·"
+msgid "Scheduled run ·"
+msgstr "Scheduled run ·"
 
 #: src/components/harness/agent-settings/AgentMinorSettings.tsx:166
 msgid "Template name"
