@@ -223,7 +223,7 @@ function TaskWorkspace(
     }, true);
   const saveNote = () => void act(() => api.addIssueNote(agent.id, issue.id, message), true);
   const canSend = !(action.busy || ui.editing) && Boolean(message.trim());
-  const canQueue = !closed && !queued && !waiting;
+  const canQueue = !closed && !queued && !waiting && status !== "proposed";
   const submitReply = () => {
     if (!canSend) return;
     if (!canQueue) return saveNote();
@@ -239,34 +239,39 @@ function TaskWorkspace(
   ) => <ActionBtn size="default" variant="default" label={label} onClick={onClick} {...opts} />;
 
   const primaryAction =
-    running || waiting
-      ? actBtn(<Trans>Stop run</Trans>, actIssue(api.interruptIssue), {
-          variant: "outline",
-          icon: SquareIcon,
-          disabled: action.busy,
+    status === "proposed"
+      ? actBtn(<Trans>Adopt and queue</Trans>, actIssue(api.adoptIssue), {
+          icon: PlayIcon,
+          disabled: action.busy || ui.editing,
         })
-      : queued
-        ? null
-        : closed
-          ? actBtn(<Trans>Reopen task</Trans>, actIssue(api.reopenIssue), {
-              variant: "outline",
-              disabled: action.busy,
-            })
-          : status === "in_review"
-            ? actBtn(<Trans>Accept result</Trans>, actIssue(api.acceptIssue), {
-                icon: CheckIcon,
-                disabled: action.busy || ui.editing || Boolean(reviewingEarlier),
+      : running || waiting
+        ? actBtn(<Trans>Stop run</Trans>, actIssue(api.interruptIssue), {
+            variant: "outline",
+            icon: SquareIcon,
+            disabled: action.busy,
+          })
+        : queued
+          ? null
+          : closed
+            ? actBtn(<Trans>Reopen task</Trans>, actIssue(api.reopenIssue), {
+                variant: "outline",
+                disabled: action.busy,
               })
-            : status === "needs_input"
-              ? actBtn(<Trans>Reply to agent</Trans>, focusReply)
-              : actBtn(
-                  failed ? i18n._("Retry task") : i18n._("Queue task"),
-                  () => void queueWork(),
-                  {
-                    icon: PlayIcon,
-                    disabled: action.busy || ui.editing,
-                  },
-                );
+            : status === "in_review"
+              ? actBtn(<Trans>Accept result</Trans>, actIssue(api.acceptIssue), {
+                  icon: CheckIcon,
+                  disabled: action.busy || ui.editing || Boolean(reviewingEarlier),
+                })
+              : status === "needs_input"
+                ? actBtn(<Trans>Reply to agent</Trans>, focusReply)
+                : actBtn(
+                    failed ? i18n._("Retry task") : i18n._("Queue task"),
+                    () => void queueWork(),
+                    {
+                      icon: PlayIcon,
+                      disabled: action.busy || ui.editing,
+                    },
+                  );
 
   const taskMenuItems: ComponentProps<typeof MenuBtn>["items"] = [
     canEdit && {
@@ -397,14 +402,13 @@ function TaskWorkspace(
     </div>
   );
 
-  const placeholder =
-    closed || queued || waiting
-      ? i18n._("Leave a note…")
-      : status === "needs_input"
-        ? i18n._("Answer the agent’s question…")
-        : status === "in_review"
-          ? i18n._("Describe what should change…")
-          : i18n._("Reply to the agent…");
+  const placeholder = !canQueue
+    ? i18n._("Leave a note…")
+    : status === "needs_input"
+      ? i18n._("Answer the agent’s question…")
+      : status === "in_review"
+        ? i18n._("Describe what should change…")
+        : i18n._("Reply to the agent…");
   const submitLabel = canQueue
     ? running
       ? i18n._("Send update")
@@ -497,6 +501,35 @@ function TaskWorkspace(
             <MarkdownContent content={attempt.evidence} />
           </div>
         )}
+        {issue.delegatedTasks?.length && !reviewingEarlier ? (
+          <section className="flex min-w-0 flex-col gap-3">
+            <h2 className="text-xs font-medium text-muted-foreground">
+              <Trans>Delegated tasks</Trans>
+            </h2>
+            {issue.delegatedTasks.map((task) => (
+              <div key={task.id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link
+                    className="min-w-0 break-words text-sm font-medium hover:underline"
+                    to={`/agents/${task.agentId}/tasks/${task.id}`}
+                  >
+                    {task.agentName} · {task.title}
+                  </Link>
+                  <Badge variant="outline">{describeIssue(task).label}</Badge>
+                </div>
+                {task.summary && <MarkdownContent content={task.summary} />}
+                {task.evidence && (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <h3 className="text-xs font-medium text-muted-foreground">
+                      <Trans>Verification & evidence</Trans>
+                    </h3>
+                    <MarkdownContent content={task.evidence} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        ) : null}
         {attempt.snapshot && (attempt.snapshot.files.length > 0 || attempt.snapshot.warning) && (
           <div className="flex min-w-0 flex-col gap-2">
             <h2 className="text-xs font-medium text-muted-foreground">

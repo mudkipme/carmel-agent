@@ -15,11 +15,18 @@ import { HttpError } from "../errors.ts";
 import { listImDeliveries, resolveNotificationIntegration } from "../im/service.ts";
 import { readActiveRunLeaseForSession } from "./active-run-lease.ts";
 import { readTaskAgent, readUsableModelRef, readVisibleAgent } from "./agent-access.ts";
-import { byId, columnValues, deleteRows, findAll, insertRow, updateRows } from "./db-helpers.ts";
+import {
+  byId,
+  columnValues,
+  deleteRows,
+  findAll,
+  findOne,
+  insertRow,
+  updateRows,
+} from "./db-helpers.ts";
 import { deletePiSession } from "./pi-session-storage.ts";
 
 type TaskRecord = typeof T.$inferSelect;
-type RunRecord = typeof R.$inferSelect;
 type Actor = { id: string; role: UserRole };
 
 export type AgentTaskDraft = {
@@ -159,7 +166,7 @@ function deleteTaskRows(taskIds: string[]) {
 export async function deleteAgentTask(user: Actor, agentId: string, taskId: string) {
   const task = readAgentTask(user, agentId, taskId);
   const runSessions = findAll(sessions, eq(sessions.taskId, task.id));
-  if (runSessions.some((s) => readActiveRunLeaseForSession(s.id)))
+  if (waitingSchedule(taskId) || runSessions.some((s) => readActiveRunLeaseForSession(s.id)))
     throw new HttpError("This task has a run in progress. Try again once it finishes.", 409);
   deleteTaskRows([task.id]);
   for (const session of runSessions) {
@@ -185,7 +192,7 @@ export function readTaskRuns(
     .orderBy(desc(R.startedAt))
     .limit(limit)
     .all()
-    .map((row) => ({
+    .map(({ manual: _manual, notifyPlatform: _platform, ...row }) => ({
       ...stripNulls(row),
       deliveries:
         row.sessionId && readVisibleAgent(task.userId, task.agentId)
@@ -197,7 +204,13 @@ export function readTaskRuns(
 export const readDueTasks = (at: number): TaskRecord[] =>
   findAll(T, and(eq(T.status, "active"), lte(T.nextRunAt, at)), T.nextRunAt);
 
-function insertTaskRun(values: Omit<RunRecord, "id">) {
+export const waitingSchedule = (taskId: string) =>
+  findOne(R, and(eq(R.taskId, taskId), eq(R.outcome, "waiting")));
+
+export const waitingScheduleRun = (sessionId: string) =>
+  findOne(R, and(eq(R.sessionId, sessionId), eq(R.outcome, "waiting")));
+
+function insertTaskRun(values: Omit<typeof R.$inferInsert, "id">) {
   const runId = id("agent_task_run");
   insertRow(R, { id: runId, ...values });
   return runId;
@@ -216,6 +229,8 @@ export const startTaskRun = (input: {
   scheduledFor: number;
   startedAt: number;
   sessionId: string;
+  manual: boolean;
+  notifyPlatform: ImPlatform | null;
 }) => insertTaskRun({ ...input, finishedAt: null, outcome: "running", detail: null });
 
 export const finishTaskRun = (

@@ -162,6 +162,13 @@
       "when": 1798456355127,
       "tag": "0022_knowledge_index",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798704735341,
+      "tag": "0023_workflow_handoffs",
+      "breakpoints": true
     }
   ]
 }

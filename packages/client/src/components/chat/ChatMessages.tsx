@@ -93,6 +93,7 @@ import { WorkspaceFileLinkAgentContext } from "./workspace-file-links";
 
 const userRequestTools = new Set(["ask_user_question", "request_secret"]);
 const collabStatuses = {
+  proposed: /*i18n*/ "Proposed",
   queued: /*i18n*/ "Queued",
   working: /*i18n*/ "Working",
   answered: /*i18n*/ "Answered",
@@ -120,6 +121,7 @@ type MsgHandlers = {
   onSuggestMessage?: (text: string) => void;
 };
 type ChatMessagesProps = MsgHandlers & {
+  transcriptRef?: React.Ref<HTMLDivElement>;
   agentId?: string;
   sessionId?: string;
   messages: AgentMessage[];
@@ -255,7 +257,7 @@ export const ChatMessages = memo(function ChatMessages(props: ChatMessagesProps)
 
   return (
     <MsgCtx value={ctx}>
-      <div className="flex min-w-0 flex-col gap-5">
+      <div ref={props.transcriptRef} className="flex min-w-0 flex-col gap-5">
         {segments.map((seg, i) =>
           Array.isArray(seg) ? (
             <Fragment key={`run:${seg[0]!.key}`}>
@@ -878,17 +880,18 @@ function CollaborationActivity(p: {
                     <Link to={issueLinkFromHome(link, pathname)}>{i18n._("Open")}</Link>
                   </Button>
                 )}
-                {row.sourceAgentId === p.agentId && ["queued", "working"].includes(row.status) && (
-                  <ActionBtn
-                    label={i18n._("Stop")}
-                    onClick={() =>
-                      void api
-                        .cancelCollaboration(p.agentId, row.id)
-                        .then(() => p.onRefresh())
-                        .catch((e) => showError(i18n._("Unable to stop collaboration"), e))
-                    }
-                  />
-                )}
+                {row.sourceAgentId === p.agentId &&
+                  ["proposed", "queued", "working"].includes(row.status) && (
+                    <ActionBtn
+                      label={i18n._("Stop")}
+                      onClick={() =>
+                        void api
+                          .cancelCollaboration(p.agentId, row.id)
+                          .then(() => p.onRefresh())
+                          .catch((e) => showError(i18n._("Unable to stop collaboration"), e))
+                      }
+                    />
+                  )}
               </div>
             </div>
           </details>

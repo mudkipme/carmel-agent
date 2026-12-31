@@ -59,7 +59,7 @@ import { confirmAction } from "@/lib/action-dialogs";
 import { api } from "@/lib/api";
 import { errorMessage, showError } from "@/lib/errors";
 import { takePendingPrompt } from "@/lib/pending-prompts";
-import { draftStorageKey } from "@/lib/session-draft";
+import { draftStorageKey, writeSessionDraft } from "@/lib/session-draft";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/store/harness-store";
 
@@ -87,6 +87,7 @@ export function PiChat(props: PiChatProps) {
   const wideHeader = useMediaQuery("(min-width: 48rem)");
   const [searchParams] = useSearchParams();
   const entryAnchor = searchParams.get("entry");
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const activeUserId = useHarnessStore((s) => s.activeUserId);
   const moveHomeToSession = useHarnessStore((s) => s.moveHomeToSession);
@@ -389,6 +390,7 @@ export function PiChat(props: PiChatProps) {
                   <>
                     {emptyHome && <ChatWelcome agent={agentConfig} mode="home" />}
                     <ChatMessages
+                      transcriptRef={transcriptRef}
                       agentId={agentConfig.id}
                       sessionId={session.id}
                       messages={s.messages}
@@ -412,6 +414,13 @@ export function PiChat(props: PiChatProps) {
                   </>
                 )}
               </AutoScrollTranscript>
+              {!session.home && !session.taskId && !session.issueId && !session.collaborationId && (
+                <SelectionTaskAction
+                  key={session.id}
+                  transcript={transcriptRef}
+                  session={session}
+                />
+              )}
               <AgentRequestArea>
                 {(composerCards || props.browserRequest) && (
                   <>
@@ -597,6 +606,64 @@ function ComposeQueue(p: {
         );
       })}
     </div>
+  );
+}
+
+function SelectionTaskAction({
+  transcript,
+  session,
+}: {
+  transcript: React.RefObject<HTMLDivElement | null>;
+  session: Session;
+}) {
+  const { i18n } = useLingui();
+  const navigate = useNavigate();
+  const userId = useHarnessStore((s) => s.activeUserId);
+  const [selection, setSelection] = useState<{ text: string; entry?: string }>();
+  useEffect(() => {
+    const update = () => {
+      const selected = document.getSelection();
+      if (!selected?.rangeCount || selected.isCollapsed) return setSelection(undefined);
+      const range = selected.getRangeAt(0);
+      if (!transcript.current?.contains(range.commonAncestorContainer))
+        return setSelection(undefined);
+      const start = range.startContainer;
+      const element = start instanceof Element ? start : start.parentElement;
+      const entry = element?.closest<HTMLElement>("[data-entry-id]")?.dataset.entryId;
+      const text = selected.toString().trim();
+      setSelection(text ? { text, entry } : undefined);
+    };
+    document.addEventListener("selectionchange", update);
+    return () => document.removeEventListener("selectionchange", update);
+  }, [transcript]);
+  if (!selection) return null;
+  const create = () => {
+    const path = `/agents/${session.agentId}/sessions/${session.id}${selection.entry ? `?entry=${encodeURIComponent(selection.entry)}` : ""}`;
+    const description = `${selection.text}\n\n[${i18n._("Source conversation")}](${path})`;
+    if (description.length > 40_000)
+      return toast.error(i18n._("Select less text to fit the task brief."));
+    const draftId = crypto.randomUUID();
+    writeSessionDraft(draftStorageKey(userId, session.agentId, "new-issue", draftId), {
+      title: "",
+      description,
+      criteria: "",
+      priority: "normal",
+    });
+    navigate(`/agents/${session.agentId}/tasks/new`, {
+      state: { draftId, sourceSessionId: session.id },
+    });
+  };
+  return (
+    <Button
+      className="my-1 self-center"
+      size="sm"
+      variant="outline"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={create}
+    >
+      <PlusIcon data-icon="inline-start" />
+      <Trans>Create task from selection</Trans>
+    </Button>
   );
 }
 

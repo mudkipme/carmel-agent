@@ -98,7 +98,13 @@ export function createHomeRoutes() {
           and(
             eq(issues.userId, userId),
             or(
-              inArray(issues.status, ["in_progress", "in_review", "needs_input", "blocked"]),
+              inArray(issues.status, [
+                "proposed",
+                "in_progress",
+                "in_review",
+                "needs_input",
+                "blocked",
+              ]),
               and(
                 inArray(issues.status, ["backlog", "todo"]),
                 inArray(issues.lastRunOutcome, ["failed", "interrupted", "cancelled"]),

@@ -38,6 +38,21 @@ export function authorizeCollaboration(
   if (!outgoing?.capabilities[capability]) throw collaborationDenied();
 }
 
+export function assertCollaborationCapacity(sessionId: string) {
+  const outstanding = findAll(
+    collaborations,
+    and(
+      eq(collaborations.sourceSessionId, sessionId),
+      inArray(collaborations.status, ["queued", "working"]),
+    ),
+  );
+  if (outstanding.length >= 4)
+    throw new HttpError(
+      "Collect or cancel outstanding collaborations before starting more (maximum four).",
+      403,
+    );
+}
+
 export function requireCollaborationSource(owner: CollaborationOwner) {
   const session = byId(sessions, owner.sessionId);
   if (
@@ -110,9 +125,15 @@ export function assertReceiverAccess(sessionId: string, issueId?: string | null)
     if (scoped) throw collaborationDenied();
     return;
   }
-  if (row.status === "cancelled") throw collaborationDenied();
-  if (row.kind === "task")
+  if (row.status === "cancelled" || row.status === "proposed") throw collaborationDenied();
+  if (row.kind === "task") {
     authorizeCollaboration(row.userId, row.sourceAgentId, row.targetAgentId, "createTask");
+    if (
+      row.proposalAdopted &&
+      readVisibleAgent(row.userId, row.targetAgentId)?.ownerUserId === row.userId
+    )
+      return;
+  }
   authorizeCollaboration(
     row.userId,
     row.sourceAgentId,

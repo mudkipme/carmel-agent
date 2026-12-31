@@ -491,6 +491,34 @@ insertRow(collaborations, {
   createdAt: timestamp + 20,
 });
 
+const { saveConnection, createCollaboration } = await import("../src/collaborations/service.ts");
+saveConnection(fixture.userId, fixture.agentId, {
+  peerAgentId: secondAgentId,
+  direction: "outgoing",
+  capabilities: { consult: false, createTask: true, queueTask: false },
+});
+const proposalIssueId = createCollaboration(
+  { userId: fixture.userId, agentId: fixture.agentId, sessionId: collaborationSessionId },
+  secondAgentId,
+  "browser-proposal",
+  "Review the backup process.",
+  { title: "Review the backup process", description: "Review the backup process." },
+).targetIssueId!;
+insertRow(collaborations, {
+  id: "browser-delegated-task",
+  userId: fixture.userId,
+  sourceAgentId: fixture.agentId,
+  targetAgentId: secondAgentId,
+  sourceSessionId: fixture.sessionId,
+  sourceIssueId: reviewIssue.id,
+  targetIssueId: homeIssue.id,
+  kind: "task",
+  status: "answered",
+  request: "Check the cluster.",
+  sourceKey: "browser:delegated-task",
+  createdAt: timestamp,
+});
+
 const issueHome = ensureHome(fixture.userId, secondAgentId);
 await replacePiSessionMessages(issueHome.sessionId, [
   userMsg("Check the cluster and review its configuration."),
@@ -700,6 +728,7 @@ const server = serve(
         url: `http://127.0.0.1:${address.port}`,
         agentId: fixture.agentId,
         secondAgentId,
+        proposalIssueId,
         homeIssueId: homeIssue.id,
         homeReviewIssueId: homeReviewIssue.id,
         reviewIssueId: reviewIssue.id,

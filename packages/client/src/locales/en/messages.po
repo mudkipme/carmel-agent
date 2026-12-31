@@ -6299,3 +6299,31 @@ msgstr "You have unsaved changes. Save them before leaving, discard them, or can
 #: src/components/chat/UserRequestCards.tsx:267
 msgid "Your answer"
 msgstr "Your answer"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/harness/tasks/issue-state.ts:17
+msgid "Proposed"
+msgstr "Proposed"
+
+#: src/components/harness/tasks/TaskView.tsx:243
+msgid "Adopt and queue"
+msgstr "Adopt and queue"
+
+#: src/components/harness/tasks/TaskView.tsx:508
+msgid "Delegated tasks"
+msgstr "Delegated tasks"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:634
+msgid "Source conversation"
+msgstr "Source conversation"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:635
+msgid "Select less text to fit the task brief."
+msgstr "Select less text to fit the task brief."
+
+#: src/components/PiChat.tsx:646
+msgid "Create task from selection"
+msgstr "Create task from selection"

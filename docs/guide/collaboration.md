@@ -11,7 +11,7 @@ Collaboration is off until you allow it, one direction at a time. To let agent A
 | Capability                                  | What A can do                                                                                                                                                   |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Consultations**                           | Ask B bounded questions. B answers with read-only file and Knowledge tools only — no shell, browser, MCP, conversation search, or writes.                       |
-| **Create tasks**                            | Create a backlog task assigned to B.                                                                                                                            |
+| **Create tasks**                            | Propose work for B when you own both agents.                                                                                                                    |
 | **Run tasks with this agent's permissions** | Also queue that task and send updates. Requires **Create tasks**. The task runs with B's file, shell, network, and MCP capabilities, including its credentials. |
 
 Connections save immediately. To let B call A as well, configure A on B's settings. You must be able to use both agents, and only an agent's owner configures its outgoing connections. Sharing an agent does not enable collaboration by itself.
@@ -26,6 +26,12 @@ Agents also know their permitted collaborators — names, descriptions, and allo
 - **Delegated tasks** go through the receiving agent's normal [Tasks](/guide/tasks) queue, with its discussion, evidence, and review.
 
 While waiting for a reply, the requesting conversation pauses and resumes automatically when the answer arrives. Agents can also start several collaborations in the background and wait for all of them. For background work, a reply goes into the requesting task’s notes or, for requests from chat, appears as a notice in Home.
+
+## Reviewing proposals
+
+A task sent without queueing appears as **Proposed** under **Tasks → Needs you** on the receiving agent. Open the brief and choose **Adopt and queue** to authorize that task. This leaves the connection’s permissions unchanged.
+
+You must own both agents to propose work. A proposal uses no collaboration slot and the requester continues without waiting. Once adopted, the task counts toward the normal limit and its report returns to the requester. Removing delegated work from the queue tells the requester it was removed.
 
 ## Following and stopping
 

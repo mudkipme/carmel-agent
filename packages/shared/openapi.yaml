@@ -755,6 +755,7 @@ components:
             - missed
             - skipped
             - running
+            - waiting
         detail:
           type: string
         sessionId:
@@ -1206,6 +1207,7 @@ components:
         status:
           type: string
           enum:
+            - proposed
             - queued
             - working
             - answered
@@ -2600,6 +2602,7 @@ components:
         status:
           type: string
           enum:
+            - proposed
             - backlog
             - todo
             - queued
@@ -2644,6 +2647,54 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/IssueNote"
+        delegatedTasks:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              agentId:
+                type: string
+              agentName:
+                type: string
+              title:
+                type: string
+              running:
+                type: boolean
+              summary:
+                type: string
+              evidence:
+                type: string
+              status:
+                type: string
+                enum:
+                  - proposed
+                  - backlog
+                  - todo
+                  - queued
+                  - in_progress
+                  - waiting
+                  - needs_input
+                  - blocked
+                  - in_review
+                  - done
+                  - cancelled
+              lastRunOutcome:
+                type: string
+                enum:
+                  - succeeded
+                  - failed
+                  - cancelled
+                  - interrupted
+            required:
+              - id
+              - agentId
+              - agentName
+              - title
+              - running
+              - status
+            additionalProperties: false
       required:
         - id
         - agentId
@@ -2773,6 +2824,7 @@ components:
         status:
           type: string
           enum:
+            - proposed
             - backlog
             - todo
             - queued
@@ -8890,6 +8942,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OK"
+        "400":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/agents/{agentId}/issues/{issueId}/adopt:
+    post:
+      operationId: adoptIssue
+      tags:
+        - Issues
+      description: Adopt a proposed task and queue it as the receiving agent's owner.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: agentId
+          in: path
+        - schema:
+            type: string
+          required: true
+          name: issueId
+          in: path
+      responses:
+        "200":
+          description: Issue detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDetail"
         "400":
           description: Error
           content:

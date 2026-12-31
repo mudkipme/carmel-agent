@@ -27,6 +27,7 @@ import {
 import { resolveRunModel } from "../services/model-context.ts";
 import { sessionHome } from "../services/agent-homes.ts";
 import { prepareSessionRun } from "../services/session-launch.ts";
+import { resumeScheduleRun, endScheduleWait } from "../runtime/task-scheduler.ts";
 import { startDetachedAgentRun } from "../runtime/agent-runtime.ts";
 import { getActiveAgentRunForSessionId, onRunFinished } from "../runtime/run-stream.ts";
 import { readSessionMessages } from "../services/session-store.ts";
@@ -34,6 +35,7 @@ import { publishHomeEvent } from "../services/home-events.ts";
 import { errorMessage, HttpError } from "../errors.ts";
 import { startWakeLoop, type WakeLoop } from "../wake-loop.ts";
 import {
+  assertCollaborationCapacity,
   assertReceiverAccess,
   authorizeCollaboration,
   cancelCollaborationRow,
@@ -134,18 +136,18 @@ export function createCollaboration(
   const sourceKey = `${owner.sessionId}:${key}`;
   const existing = findOne(collaborations, eq(collaborations.sourceKey, sourceKey));
   if (existing) return collaborationView(owner, existing.id);
-  const outstanding = findAll(
-    collaborations,
-    and(
-      eq(collaborations.sourceSessionId, source.id),
-      inArray(collaborations.status, ["queued", "working"]),
-    ),
-  );
-  if (outstanding.length >= 4)
+  const proposal = task && !task.queue;
+  if (
+    proposal &&
+    [owner.agentId, target].some(
+      (id) => readVisibleAgent(owner.userId, id)?.ownerUserId !== owner.userId,
+    )
+  )
     throw new HttpError(
-      "Collect or cancel outstanding collaborations before starting more (maximum four).",
+      "Task proposals are private. You must own both agents to propose a task.",
       403,
     );
+  if (!proposal) assertCollaborationCapacity(source.id);
   const collaborationId = id("collaboration");
   let queuedTargetIssueId: string | undefined;
   db.transaction(() => {
@@ -161,14 +163,19 @@ export function createCollaboration(
       targetAgentId: target,
       targetIssueId: targetIssue?.id,
       kind: task ? "task" : "consult",
-      status: "queued",
+      status: proposal ? "proposed" : "queued",
+      proposalAdopted: proposal ? false : null,
       request,
       sourceKey,
       createdAt: now(),
     });
     addExchange(collaborationId, owner.agentId, request);
     if (!targetIssue) return;
-    updateRows(issues, { collaborationId }, eq(issues.id, targetIssue.id));
+    updateRows(
+      issues,
+      { collaborationId, ...(proposal ? { status: "proposed" } : {}) },
+      eq(issues.id, targetIssue.id),
+    );
     const sourcePath = source.issueId
       ? `tasks/${source.issueId}`
       : sessionHome(source.id)
@@ -209,6 +216,8 @@ export async function sendCollaborationMessage(
   const issue = fromSource && row.targetIssueId ? byId(issues, row.targetIssueId) : undefined;
   if (fromSource && row.kind === "task" && (!issue || ["done", "cancelled"].includes(issue.status)))
     throw new HttpError("The delegated task is closed or deleted. No message was sent.", 409);
+  if (row.status === "proposed")
+    throw new HttpError("The owner must adopt this proposal first.", 409);
   addExchange(collaborationId, owner.agentId, text);
   if (!fromSource) patchCollab(row.id, { answer: text });
   else if (row.kind === "consult")
@@ -229,13 +238,18 @@ export function cancelCollaboration(owner: CollaborationOwner, collaborationId: 
   const row = readCollaboration(owner, collaborationId);
   cancelCollaborationRow(row, cancelIssue);
   if (row.waiting && row.sourceIssueId) releaseIssueWait(row.sourceIssueId);
+  else if (row.waiting)
+    endScheduleWait(row.sourceSessionId, {
+      outcome: "cancelled",
+      detail: "The collaboration was cancelled.",
+    });
   return { cancelled: true };
 }
 
 export function waitForCollaboration(owner: CollaborationOwner, collaborationId: string) {
   const row = readCollaboration(owner, collaborationId);
   if (row.sourceAgentId !== owner.agentId) throw denied();
-  if (["answered", "failed", "cancelled"].includes(row.status)) {
+  if (["proposed", "answered", "failed", "cancelled"].includes(row.status)) {
     patchCollab(row.id, { waiting: false });
     return { ...collaborationView(owner, row.id), waiting: false as const };
   }
@@ -301,8 +315,14 @@ export function stopCollaborationDispatcher() {
 export async function dispatchCollaborations() {
   for (const row of findAll(
     collaborations,
-    inArray(collaborations.status, ["queued", "working", "answered", "failed"]),
+    inArray(collaborations.status, ["proposed", "queued", "working", "answered", "failed"]),
   )) {
+    if (
+      row.status === "proposed" &&
+      row.targetIssueId &&
+      byId(issues, row.targetIssueId)?.status === "proposed"
+    )
+      continue;
     const settle = async (answer: string, status: "answered" | "failed", key: string) => {
       if (row.deliveredKey === key) return;
       patchCollab(row.id, { answer, status });
@@ -332,7 +352,9 @@ export async function dispatchCollaborations() {
           .orderBy(desc(issueAttempts.createdAt))
           .limit(1)
           .get();
-        if (issue?.status === "cancelled" && !attempt)
+        if (issue?.status === "backlog" && row.status === "failed" && row.answer) {
+          if (!row.deliveredKey) await deliver(row, row.answer, `removed:${row.id}`);
+        } else if (issue?.status === "cancelled" && !attempt)
           await settle(
             "The delegated task was cancelled before it started.",
             "failed",
@@ -362,6 +384,8 @@ export async function dispatchCollaborations() {
         await deliver(row, answer, `failure:${row.id}`);
       } catch {
         patchCollab(row.id, { waiting: false });
+        if (row.waiting && !row.sourceIssueId)
+          endScheduleWait(row.sourceSessionId, { outcome: "failed", detail: answer });
         if (row.waiting && row.sourceIssueId)
           updateRows(
             issues,
@@ -463,16 +487,19 @@ async function deliver(row: Collaboration, answer: string, key: string, final = 
     if (getActiveAgentRunForSessionId(row.sourceSessionId)) return false;
     const session = byId(sessions, row.sourceSessionId);
     const agent = readVisibleAgent(row.userId, row.sourceAgentId);
-    if (!session || !agent) return false;
+    if (!session || !agent) throw denied();
     const model = await resolveRunModel(row.userId, session.modelRefId, session.thinkingLevel);
     if (!model.ok) throw new HttpError("The requesting agent model is unavailable.", 403);
-    startDetachedAgentRun({
+    const input = {
       agent,
       session,
       ...model.value,
       promptInput: { text },
       promptDelivery: { requestId: `collaboration:${key}`, source: { collaborationId: row.id } },
-    });
+    };
+    const schedule = session.taskId ? resumeScheduleRun(input) : "inactive";
+    if (schedule === "busy") return false;
+    if (schedule === "inactive") startDetachedAgentRun(input);
   } else {
     publishHomeEvent(row.userId, row.sourceAgentId, {
       sourceKey: `collaboration:${key}`,

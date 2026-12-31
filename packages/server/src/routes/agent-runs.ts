@@ -12,9 +12,11 @@ import {
 } from "../openapi/routes.ts";
 import { agentHomes, agents, collaborations, sessions } from "../db/schema.ts";
 import { errorMessage, HttpError } from "../errors.ts";
+import { endScheduleWait } from "../runtime/task-scheduler.ts";
 import * as runtime from "../runtime/agent-runtime.ts";
 import * as stream from "../runtime/run-stream.ts";
 import { readVisibleAgent } from "../services/agent-access.ts";
+import { waitingScheduleRun } from "../services/agent-tasks.ts";
 import { sessionHome } from "../services/agent-homes.ts";
 import { byId, columnValues, updateRows } from "../services/db-helpers.ts";
 import * as homeEvents from "../services/home-events.ts";
@@ -87,6 +89,7 @@ export function createAgentRunRoutes() {
       const home = sessionHome(sessionId);
       if (home) return void (await homeEvents.stopHome(userId, home.agentId));
       updateRows(collaborations, { waiting: false }, eq(collaborations.sourceSessionId, sessionId));
+      if (session.taskId) endScheduleWait(sessionId, { outcome: "cancelled" });
       await withPiSession(sessionId, async (pi) => {
         const active = runtime.getActiveAgentRunForSession(userId, sessionId);
         if (active) return void runtime.abortAgentRun(userId, active.runId);
@@ -313,6 +316,11 @@ export async function startSessionRun(
   session: typeof sessions.$inferSelect,
   body: AgentRunRequest,
 ) {
+  if (session.taskId && waitingScheduleRun(session.id))
+    throw new HttpError(
+      "Stop the wait or let the agent reply before continuing this schedule.",
+      409,
+    );
   assertCanStartRun(userId, session.id, !!body.promptInput);
 
   const model = await resolveRunModel(

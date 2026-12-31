@@ -379,6 +379,7 @@ export const api = {
   createIssue: by1Body("createIssue", "agentId"),
   updateIssue: by2Body("updateIssue", "agentId", "issueId"),
   interruptIssue: by2("interruptIssue", "agentId", "issueId"),
+  adoptIssue: by2("adoptIssue", "agentId", "issueId"),
   cancelIssue: by2("cancelIssue", "agentId", "issueId"),
   deleteIssue: by2("deleteIssue", "agentId", "issueId"),
   sessionSubtasks: by1("getSessionHelpers", "id"),

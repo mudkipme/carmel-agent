@@ -186,7 +186,7 @@ export interface ApiSchemas {
     scheduledFor: number;
     startedAt: number;
     finishedAt?: number;
-    outcome: "succeeded" | "failed" | "cancelled" | "interrupted" | "missed" | "skipped" | "running";
+    outcome: "succeeded" | "failed" | "cancelled" | "interrupted" | "missed" | "skipped" | "running" | "waiting";
     detail?: string;
     sessionId?: string;
     deliveries?: Array<ApiSchemas["ImDelivery"]>;
@@ -321,7 +321,7 @@ export interface ApiSchemas {
     sourceIssueId: string | null;
     targetIssueId: string | null;
     kind: "consult" | "task";
-    status: "queued" | "working" | "answered" | "failed" | "cancelled";
+    status: "proposed" | "queued" | "working" | "answered" | "failed" | "cancelled";
     request: string;
     answer: string | null;
     createdAt: number;
@@ -728,7 +728,7 @@ export interface ApiSchemas {
     verdictSummary?: string;
     criteria: Array<string>;
     priority: "low" | "normal" | "high" | "urgent";
-    status: "backlog" | "todo" | "queued" | "in_progress" | "waiting" | "needs_input" | "blocked" | "in_review" | "done" | "cancelled";
+    status: "proposed" | "backlog" | "todo" | "queued" | "in_progress" | "waiting" | "needs_input" | "blocked" | "in_review" | "done" | "cancelled";
     running: boolean;
     lastRunOutcome?: "succeeded" | "failed" | "cancelled" | "interrupted";
     verdict?: "done" | "needs_input" | "blocked" | "waiting";
@@ -739,6 +739,17 @@ export interface ApiSchemas {
     queuedInstructions?: string;
     attempts: Array<ApiSchemas["IssueAttempt"]>;
     notes: Array<ApiSchemas["IssueNote"]>;
+    delegatedTasks?: Array<{
+      id: string;
+      agentId: string;
+      agentName: string;
+      title: string;
+      running: boolean;
+      summary?: string;
+      evidence?: string;
+      status: "proposed" | "backlog" | "todo" | "queued" | "in_progress" | "waiting" | "needs_input" | "blocked" | "in_review" | "done" | "cancelled";
+      lastRunOutcome?: "succeeded" | "failed" | "cancelled" | "interrupted";
+    }>;
   };
   IssueNoteRequest: {
     body: string;
@@ -771,7 +782,7 @@ export interface ApiSchemas {
     verdictSummary?: string;
     criteria: Array<string>;
     priority: "low" | "normal" | "high" | "urgent";
-    status: "backlog" | "todo" | "queued" | "in_progress" | "waiting" | "needs_input" | "blocked" | "in_review" | "done" | "cancelled";
+    status: "proposed" | "backlog" | "todo" | "queued" | "in_progress" | "waiting" | "needs_input" | "blocked" | "in_review" | "done" | "cancelled";
     running: boolean;
     lastRunOutcome?: "succeeded" | "failed" | "cancelled" | "interrupted";
     verdict?: "done" | "needs_input" | "blocked" | "waiting";
@@ -2515,6 +2526,15 @@ export interface ApiOperations {
     body: never;
     response: ApiSchemas["OK"];
   };
+  adoptIssue: {
+    path: {
+      agentId: string;
+      issueId: string;
+    };
+    query: never;
+    body: never;
+    response: ApiSchemas["IssueDetail"];
+  };
   interruptIssue: {
     path: {
       agentId: string;
@@ -3300,6 +3320,7 @@ export const apiRoutes = {
   getIssue: { method: "GET", path: "/api/agents/{agentId}/issues/{issueId}" },
   updateIssue: { method: "PATCH", path: "/api/agents/{agentId}/issues/{issueId}" },
   deleteIssue: { method: "DELETE", path: "/api/agents/{agentId}/issues/{issueId}" },
+  adoptIssue: { method: "POST", path: "/api/agents/{agentId}/issues/{issueId}/adopt" },
   interruptIssue: { method: "POST", path: "/api/agents/{agentId}/issues/{issueId}/interrupt" },
   cancelIssue: { method: "POST", path: "/api/agents/{agentId}/issues/{issueId}/cancel" },
   runIssue: { method: "POST", path: "/api/agents/{agentId}/issues/{issueId}/runs" },

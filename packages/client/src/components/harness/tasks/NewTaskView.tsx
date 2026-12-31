@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { AgentConfig, Issue, IssueCreateCommand, IssuePriority } from "@carmel-agent/shared";
 import { FieldList, FormActions } from "@/components/harness/settings/FieldList";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,18 @@ export function NewTaskView({ agent }: { agent: AgentConfig }) {
   const search = issueListSearch(params);
   const listPath = `/agents/${agent.id}/tasks${search}`;
   const userId = useHarnessStore((s) => s.activeUserId);
-  const draftKey = draftStorageKey(userId, agent.id, "new-issue");
+  const { state } = useLocation() as {
+    state: { draftId?: string; sourceSessionId?: string } | null;
+  };
+  const draftKey = draftStorageKey(
+    userId,
+    agent.id,
+    "new-issue",
+    ...(state?.draftId ? [state.draftId] : []),
+  );
+  const cancelPath = state?.sourceSessionId
+    ? `/agents/${agent.id}/sessions/${state.sourceSessionId}`
+    : listPath;
   const saveAction = useAsyncAction();
 
   const save = (draft: IssueCreateCommand) =>
@@ -65,7 +76,7 @@ export function NewTaskView({ agent }: { agent: AgentConfig }) {
           onSave={save}
           onCancel={() => {
             clearSessionDraft(draftKey);
-            navigate(listPath);
+            navigate(cancelPath);
           }}
         />
       </div>

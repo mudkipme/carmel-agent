@@ -14,6 +14,7 @@ import type { Issue, IssueAttempt, IssueStatus } from "@carmel-agent/shared";
 
 type Attention = "blocking" | "review" | "none";
 const states: Record<IssueStatus, [string, LucideIcon, Attention]> = {
+  proposed: [/*i18n*/ "Proposed", ClipboardCheckIcon, "review"],
   backlog: [/*i18n*/ "Backlog", CircleDashedIcon, "none"],
   todo: [/*i18n*/ "Backlog", CircleDotIcon, "none"],
   queued: [/*i18n*/ "Queued", CircleDotIcon, "none"],

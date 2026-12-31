@@ -6299,3 +6299,31 @@ msgstr "未保存の変更があります。移動する前に保存するか、
 #: src/components/chat/UserRequestCards.tsx:267
 msgid "Your answer"
 msgstr "あなたの回答"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/harness/tasks/issue-state.ts:17
+msgid "Proposed"
+msgstr "提案中"
+
+#: src/components/harness/tasks/TaskView.tsx:243
+msgid "Adopt and queue"
+msgstr "採用してキューに追加"
+
+#: src/components/harness/tasks/TaskView.tsx:508
+msgid "Delegated tasks"
+msgstr "委任したタスク"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:634
+msgid "Source conversation"
+msgstr "元の会話"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:635
+msgid "Select less text to fit the task brief."
+msgstr "タスクの詳細に収まるよう、選択範囲を短くしてください。"
+
+#: src/components/PiChat.tsx:646
+msgid "Create task from selection"
+msgstr "選択範囲からタスクを作成"

@@ -6299,3 +6299,31 @@ msgstr "你有未儲存的更改。離開前請儲存、放棄，或取消以繼
 #: src/components/chat/UserRequestCards.tsx:267
 msgid "Your answer"
 msgstr "你的回答"
+
+#. js-lingui-explicit-id
+#: src/components/chat/ChatMessages.tsx:96
+#: src/components/harness/tasks/issue-state.ts:17
+msgid "Proposed"
+msgstr "待採納"
+
+#: src/components/harness/tasks/TaskView.tsx:243
+msgid "Adopt and queue"
+msgstr "採納並加入佇列"
+
+#: src/components/harness/tasks/TaskView.tsx:508
+msgid "Delegated tasks"
+msgstr "已委派的任務"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:634
+msgid "Source conversation"
+msgstr "來源對話"
+
+#. js-lingui-explicit-id
+#: src/components/PiChat.tsx:635
+msgid "Select less text to fit the task brief."
+msgstr "所選文字過長，請縮小選取範圍。"
+
+#: src/components/PiChat.tsx:646
+msgid "Create task from selection"
+msgstr "從所選文字建立任務"

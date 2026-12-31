@@ -13,16 +13,18 @@ Select **New task** and write a title and brief. You can add details, acceptance
 
 An agent runs one task at a time, including across everyone using a shared agent. Reorder your queued tasks with the up and down controls, or use **Remove from queue** to move one back to the backlog. Priority is descriptive; queue order decides what runs next.
 
+In an ordinary session, select part of a conversation and choose **Create task from selection**. The editable brief includes the selected text and a link back to the conversation. Your existing new task draft stays separate.
+
 You can also ask the agent in [Home](/guide/home-and-memory) to create, queue, revise, or stop tasks for you.
 
 ## Task views
 
-| View          | What it shows                                                                        |
-| ------------- | ------------------------------------------------------------------------------------ |
-| **Queue**     | Running tasks, tasks waiting for another agent, and queued work.                     |
-| **Needs you** | Questions, reported obstacles, execution failures, and work waiting for your review. |
-| **Backlog**   | Saved tasks that are not queued.                                                     |
-| **Done**      | Accepted and closed tasks.                                                           |
+| View          | What it shows                                                            |
+| ------------- | ------------------------------------------------------------------------ |
+| **Queue**     | Running tasks, tasks waiting for another agent, and queued work.         |
+| **Needs you** | Proposals, questions, obstacles, failed runs, and work ready for review. |
+| **Backlog**   | Saved tasks that are not queued.                                         |
+| **Done**      | Accepted and closed tasks.                                               |
 
 ![The Needs you view listing a task that needs input and a task in review](/screenshots/tasks.webp){.screenshot}
 
@@ -65,11 +67,13 @@ Subtasks can run in parallel. The task must collect background results before re
 
 ## Notifications
 
-Results and requests for attention come back to your private Home with a link to the task and its evidence. For a messaging app notification, ask Home to set the destination when creating the task. See [Messaging apps](/guide/messaging-apps#notifications-and-scheduled-tasks).
+When Home is enabled, results and requests for attention appear there with a link to the task and its evidence. When Home is disabled, check **Needs you**. The agent skips automatic Home summaries and keeps any explicitly requested messaging notifications. For a messaging app notification, ask Home to set the destination when creating the task. See [Messaging apps](/guide/messaging-apps#notifications-and-scheduled-tasks).
 
 ## Delegating to another agent
 
-With a permitted [collaboration connection](/guide/collaboration), an agent can create a task for another agent. The work runs in the receiving agent's queue and environment. When one task delegates to another, you review each result separately.
+With a permitted [collaboration connection](/guide/collaboration), an agent can create a task for another agent. The work runs in the receiving agent's queue and environment. The parent’s latest **Result** shows the delegated task’s current status, summary, and verification evidence. Open its title to review and accept that task separately.
+
+Tasks proposed without queueing appear under **Needs you** on the receiving agent. Review the brief and choose **Adopt and queue** to start work, or cancel the proposal. Both agents must belong to you.
 
 While the requesting task shows **Waiting for agent**, its queue slot is free. You can save notes. The reply queues the next attempt automatically in the same conversation. **Stop run** cancels outstanding linked work and returns the waiting task to the backlog. You can then queue it again.
 

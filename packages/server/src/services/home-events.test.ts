@@ -25,6 +25,51 @@ import { readSessionSnapshot } from "./session-snapshot.ts";
 
 initialize();
 
+test("disabling Home skips queued summaries and still delivers explicitly requested notifications", async () => {
+  const { userId, agentId } = createSession();
+  const integrationId = crypto.randomUUID();
+  db.insert(imIntegrations)
+    .values({
+      id: integrationId,
+      userId,
+      agentId,
+      platform: "telegram",
+      botId: integrationId,
+      botName: "Reports",
+      status: "connected",
+      proactive: true,
+      updatedAt: Date.now(),
+    })
+    .run();
+  db.insert(imBindings).values({ integrationId, senderId: "person", chatId: "private" }).run();
+  const report = {
+    kind: "issue" as const,
+    sourceKey: "before",
+    text: "First report",
+    notifyPlatform: "telegram" as const,
+  };
+  const queued = publishHomeEvent(userId, agentId, report)!;
+  db.update(agents).set({ conversationMode: "sessions_only" }).where(eq(agents.id, agentId)).run();
+  await dispatchHome(queued.sessionId);
+  const saved = db.select().from(homeEvents).where(eq(homeEvents.id, queued.id)).get()!;
+  assert.equal(saved.status, "done");
+  assert.equal(saved.runId, null);
+  assert.equal(
+    publishHomeEvent(userId, agentId, { ...report, sourceKey: "after", text: "Second report" }),
+    undefined,
+  );
+  assert.deepEqual(
+    db
+      .select()
+      .from(imOutbox)
+      .where(eq(imOutbox.integrationId, integrationId))
+      .all()
+      .map((r) => r.text)
+      .sort(),
+    ["First report", "Second report"],
+  );
+});
+
 test("stopped Home retains one passive notice per report and notifications do not wake the model", async () => {
   const fixture = createSession();
   const home = ensureHome(fixture.userId, fixture.agentId);

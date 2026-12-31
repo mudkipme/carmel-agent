@@ -39,6 +39,12 @@ Each schedule shows its next run and last result. From its actions you can run i
 - **Resuming** calculates the next run from the current time. For an expired or completed one-time schedule, edit the time first, then select **Resume**.
 - **Deleting** removes the schedule and its run history. Wait for any active run to finish first. To keep a conversation, open it and select **Move to sessions** before deleting the schedule.
 
+## Waiting for another agent
+
+When a scheduled run asks another agent for a reply, its history shows **Waiting for agent**. The reply continues the same conversation and run, using the notification destination saved when the run started. The wait survives a server restart and frees capacity for other schedules.
+
+The same schedule cannot start again while waiting. A recurring schedule advances to its next future occurrence after the run finishes. **Run now** still leaves the regular timing unchanged. Stopping the collaboration cancels the waiting run.
+
 ## Notifications
 
 A schedule does not notify you by default — results stay in its run history. To get a message, connect a [messaging app](/guide/messaging-apps) and choose it as the schedule's **Notification destination**. Describe in the prompt when you want to be notified:

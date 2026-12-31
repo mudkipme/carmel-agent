@@ -455,7 +455,7 @@ function TaskRunHistory({
     refreshKey: revision,
     topics: ["tasks"],
   });
-  const running = runs?.some((r) => r.outcome === "running") ?? false;
+  const running = runs?.some((r) => r.outcome === "running" || r.outcome === "waiting") ?? false;
   const wasRunning = useRef(false);
   useEffect(() => {
     if (wasRunning.current && !running) void onRunFinished();

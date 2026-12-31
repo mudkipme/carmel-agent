@@ -78,19 +78,26 @@ export function publishHomeEvent(
     notifyPlatform?: Shared.ImPlatform;
   },
 ) {
-  if (!readVisibleAgent(userId, agentId)) return;
+  const agent = readVisibleAgent(userId, agentId);
+  if (!agent) return;
+  let integrationId: string | undefined;
+  if (input.notifyPlatform) {
+    try {
+      integrationId = resolveNotificationIntegration(userId, agentId, input.notifyPlatform).id;
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+    }
+  }
+  if (agent.conversationMode === "sessions_only") {
+    if (integrationId) enqueueImMessage(integrationId, input.text, input.sourceKey, true);
+    return;
+  }
   let home;
   try {
     home = ensureHome(userId, agentId);
   } catch (error) {
     if (error instanceof HttpError) return;
     throw error;
-  }
-  let integrationId: string | undefined;
-  if (input.notifyPlatform) {
-    try {
-      integrationId = resolveNotificationIntegration(userId, agentId, input.notifyPlatform).id;
-    } catch {}
   }
   const sourceKey = `${home.sessionId}:${input.sourceKey}`;
   insertRow(
@@ -346,6 +353,22 @@ function buildDispatchPrompt(event: HomeEvent, sessionId: string): Shared.Prompt
 async function launchHomeEventRun(home: typeof AH.$inferSelect, event: HomeEvent) {
   const { sessionId, userId, agentId } = home;
   if (event.kind !== "input") {
+    if (byId(agents, agentId)?.conversationMode === "sessions_only") {
+      if (
+        event.integrationId &&
+        readActiveIntegration(event.integrationId, userId, agentId)?.proactive
+      )
+        enqueueImMessage(
+          event.integrationId,
+          event.prompt.text,
+          event.sourceKey,
+          true,
+          sessionId,
+          event.id,
+        );
+      updateEvent(event.id, { status: "done", finishedAt: now() });
+      return;
+    }
     if (await publishNotice(event)) return;
     if (home.paused) {
       for (const notice of orderedEvents(sessionId, eq(H.status, "queued"), ne(H.kind, "input")))

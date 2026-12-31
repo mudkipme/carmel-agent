@@ -63,6 +63,11 @@ export function createIssueRoutes() {
     async (c) => void (await svc.deleteIssue(...ids(c))),
   );
   act(
+    "POST /agents/{agentId}/issues/{issueId}/adopt adoptIssue",
+    "Adopt a proposed task and queue it as the receiving agent's owner.",
+    svc.adoptIssue,
+  );
+  act(
     "POST /agents/{agentId}/issues/{issueId}/interrupt interruptIssue",
     "Stops the current run. The issue stays open for a reply.",
     svc.interruptIssue,

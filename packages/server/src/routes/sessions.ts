@@ -18,6 +18,7 @@ import { modelRefs, sessions } from "../db/schema.ts";
 import { id, now } from "../db/seed.ts";
 import { HttpError } from "../errors.ts";
 import { checkCutPoint, describeCutPointRejection } from "../effectors/branch-integrity.ts";
+import { waitingScheduleRun } from "../services/agent-tasks.ts";
 import { invalidateHomeMemorySources } from "../home-memory/index.ts";
 import { importOpenWebuiSessions } from "../import/open-webui.ts";
 import { serializeSession, sessionMetadataSerializer } from "../serializers.ts";
@@ -178,6 +179,11 @@ export function createSessionRoutes() {
       const patch = c.req.valid("json");
       const current = requireOwnedSession(c);
       if (current.issueId) throw new HttpError("Issue attempt history is read-only.", 409);
+      if (patch.taskId === null && current.taskId) {
+        assertNoActiveRun(readActiveRunLeaseForSession(current.id));
+        if (waitingScheduleRun(current.id))
+          throw new HttpError("This schedule is waiting for an agent.", 409);
+      }
       if (patch.archivedAt && sessionHome(current.id))
         throw new HttpError("Home cannot be archived.", 409);
 
@@ -329,6 +335,8 @@ export function createSessionRoutes() {
       if (session.issueId)
         throw new HttpError("Delete the issue to remove its attempt history.", 409);
       assertNoActiveRun(readActiveRunLeaseForSession(session.id));
+      if (session.taskId && waitingScheduleRun(session.id))
+        throw new HttpError("This schedule is waiting for an agent.", 409);
       await piStorage.deletePiSession(session);
       deleteRows(sessions, eq(sessions.id, session.id));
     },

@@ -112,7 +112,7 @@ export type IssueVerdict = NonNullable<Issue["verdict"]>;
 export type IssuePriority = Issue["priority"];
 export type IssueAttempt = ApiSchemas["IssueAttempt"];
 export type IssueNote = ApiSchemas["IssueNote"];
-export type IssueDetail = Issue & { attempts: IssueAttempt[]; notes: IssueNote[] };
+export type IssueDetail = Issue & ApiSchemas["IssueDetail"];
 export type IssueResultSnapshot = NonNullable<IssueAttempt["snapshot"]>;
 
 export type AgentFileEntry = ApiSchemas["FileEntry"];

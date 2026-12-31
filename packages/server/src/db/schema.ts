@@ -229,6 +229,8 @@ export const agentTaskRuns = sqliteTable(
       .notNull()
       .references(() => agentTasks.id),
     scheduledFor: integer("scheduled_for").notNull(),
+    manual: integer("manual", { mode: "boolean" }).notNull().default(false),
+    notifyPlatform: text("notify_platform").$type<import("@carmel-agent/shared").ImPlatform>(),
     startedAt: integer("started_at").notNull(),
     finishedAt: integer("finished_at"),
     outcome: text("outcome").$type<AgentTaskRunOutcome>().notNull(),
@@ -599,13 +601,14 @@ export const collaborations = sqliteTable("collaborations", {
   targetIssueId: text("target_issue_id").references(() => issues.id, { onDelete: "set null" }),
   kind: text("kind").$type<"consult" | "task">().notNull(),
   status: text("status")
-    .$type<"queued" | "working" | "answered" | "failed" | "cancelled">()
+    .$type<"proposed" | "queued" | "working" | "answered" | "failed" | "cancelled">()
     .notNull(),
   request: text("request").notNull(),
   answer: text("answer"),
   sourceKey: text("source_key").notNull().unique(),
   waiting: integer("waiting", { mode: "boolean" }).notNull().default(false),
   deliveredKey: text("delivered_key"),
+  proposalAdopted: integer("proposal_adopted", { mode: "boolean" }),
   createdAt: integer("created_at").notNull(),
 });
 

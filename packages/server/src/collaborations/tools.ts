@@ -119,7 +119,7 @@ export function createCollaborationTools(
     ),
     tool(
       "delegate_task",
-      "Create a task for another agent. queue=true requires permission and yields unless background=true (call alone outside codemode). Only the user accepts results.",
+      "Without queue=true, propose a task between two agents the user owns. Proposals require owner adoption and cannot be awaited. queue=true requires permission and yields unless background=true (call alone outside codemode). Only the user accepts results.",
       z
         .object({
           agentId: z.string(),

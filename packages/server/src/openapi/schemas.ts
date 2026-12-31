@@ -285,7 +285,7 @@ export const IssueSchema = strict("Issue", {
   criteria: arr(str.min(1).max(2000)).max(50),
   priority: ew("low normal high urgent"),
   status: ew(
-    "backlog todo queued in_progress waiting needs_input blocked in_review done cancelled",
+    "proposed backlog todo queued in_progress waiting needs_input blocked in_review done cancelled",
   ),
   running: bool,
   lastRunOutcome: ew("succeeded failed cancelled interrupted").optional(),
@@ -325,6 +325,13 @@ export const IssueDetailSchema = id(
   IssueSchema.omit({ notifyPlatform: true }).extend({
     attempts: arr(IssueAttemptSchema),
     notes: arr(IssueNoteSchema),
+    delegatedTasks: optArr(
+      srec({
+        ...p("id agentId agentName title running:b summary:s? evidence:s?"),
+        status: IssueSchema.shape.status,
+        lastRunOutcome: IssueSchema.shape.lastRunOutcome,
+      }),
+    ),
   }),
 );
 export const IssueNoteRequestSchema = id("IssueNoteRequest", S.issueNoteSchema);
@@ -531,7 +538,7 @@ export const SessionImportResultSchema = obj("SessionImportResult", {
 });
 export const AgentTaskRunSchema = obj("AgentTaskRun", {
   ...p("id taskId scheduledFor:n startedAt:n finishedAt:n?"),
-  outcome: ew("succeeded failed cancelled interrupted missed skipped running"),
+  outcome: ew("succeeded failed cancelled interrupted missed skipped running waiting"),
   ...p("detail:s? sessionId:s?"),
   deliveries: optArr(ImDeliverySchema),
 });
@@ -549,7 +556,7 @@ export const CollaborationSummarySchema = obj("CollaborationSummary", {
     "id sourceAgentId targetAgentId sourceSessionId targetSessionId:s! sourceIssueId:s! targetIssueId:s!",
   ),
   kind: ew("consult task"),
-  status: ew("queued working answered failed cancelled"),
+  status: ew("proposed queued working answered failed cancelled"),
   ...p("request answer:s! createdAt:n"),
 });
 export const HomeSummarySchema = obj("HomeSummary", {

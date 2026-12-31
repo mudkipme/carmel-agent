@@ -491,6 +491,9 @@ async function fakeProvider(root: string) {
     } else if (last.startsWith("The collaborator reply you were waiting for")) {
       send({ role: "assistant", content: "Combined peer evidence for the original request." });
       send({}, "stop");
+    } else if (last.includes("replied:") && !currentTitle) {
+      send({ role: "assistant", content: "Finished the scheduled request." });
+      send({}, "stop");
     } else if (last.startsWith("Request from agent")) {
       send({ role: "assistant", content: "Consultation evidence from the target." });
       send({}, "stop");
@@ -736,6 +739,160 @@ test("a task yields on ask_agent, releases its slot, and resumes only after the 
   } finally {
     await f.close();
     await drainCollaborationResults();
+  }
+});
+
+test("scheduled collaboration continues the same firing with its original notification destination", async () => {
+  const f = await fixture();
+  const { collaborations, agentTasks } = await import("../db/schema.ts");
+  const { saveConnection, dispatchCollaborations, drainCollaborationResults, cancelCollaboration } =
+    await import("../collaborations/service.ts");
+  const { createAgentTask, readTaskRuns, readAgentTask, deleteAgentTask, markInterruptedTaskRuns } =
+    await import("../services/agent-tasks.ts");
+  const { tick, runTaskNow } = await import("../runtime/task-scheduler.ts");
+  const target = createAgent({
+    ownerUserId: f.userId,
+    defaultModelRefId: db.select().from(agents).where(eq(agents.id, f.agentId)).get()!
+      .defaultModelRefId,
+  });
+  setAgentWorkingDir(target, f.root);
+  saveConnection(f.userId, f.agentId, {
+    peerAgentId: target,
+    direction: "outgoing",
+    capabilities: { consult: true, createTask: false, queueTask: false },
+  });
+  f.provider.askPeer(target);
+  const user = { id: f.userId, role: "user" as const };
+  const task = createAgentTask(user, f.agentId, {
+    name: "Wait",
+    prompt: "Ask the peer",
+    scheduleKind: "once",
+    scheduleValue: new Date(now() + 60_000).toISOString(),
+  });
+  db.update(agentTasks).set({ notifyPlatform: "telegram" }).where(eq(agentTasks.id, task.id)).run();
+  const current = () => readAgentTask(user, f.agentId, task.id);
+  const runs = () => readTaskRuns(user, f.agentId, task.id);
+  try {
+    await tick(task.nextRunAt!);
+    const start = runs()[0]!;
+    assert.equal(start.outcome, "waiting");
+    assert.equal(start.finishedAt, undefined);
+    assert.equal(current().lastOutcome, null);
+    assert.equal(current().status, "active");
+    markInterruptedTaskRuns();
+    assert.equal((await runTaskNow(current())).outcome, "skipped");
+    const other = createAgentTask(user, f.agentId, {
+      name: "Independent",
+      prompt: "No report",
+      scheduleKind: "once",
+      scheduleValue: new Date(task.nextRunAt!).toISOString(),
+    });
+    const limit = process.env.CARMEL_AGENT_MAX_CONCURRENT_TASKS;
+    process.env.CARMEL_AGENT_MAX_CONCURRENT_TASKS = "1";
+    try {
+      await tick(task.nextRunAt! + 1000);
+      assert.equal(readAgentTask(user, f.agentId, other.id).status, "completed");
+    } finally {
+      if (limit === undefined) delete process.env.CARMEL_AGENT_MAX_CONCURRENT_TASKS;
+      else process.env.CARMEL_AGENT_MAX_CONCURRENT_TASKS = limit;
+    }
+    assert.equal(runs().length, 1);
+    await assert.rejects(deleteAgentTask(user, f.agentId, task.id), /in progress/);
+    db.update(agentTasks).set({ notifyPlatform: null }).where(eq(agentTasks.id, task.id)).run();
+    const peer = () =>
+      db
+        .select()
+        .from(collaborations)
+        .where(eq(collaborations.sourceSessionId, start.sessionId!))
+        .get()!;
+    await dispatchCollaborations();
+    await waitFor(() => peer().status === "answered");
+    await dispatchCollaborations();
+    await waitFor(() => runs()[0]?.outcome === "succeeded");
+    assert.equal(runs().length, 1);
+    assert.equal(runs()[0]?.id, start.id);
+    assert.equal(runs()[0]?.sessionId, start.sessionId);
+    assert.equal(current().status, "completed");
+    assert.match(
+      JSON.stringify(f.provider.requests.at(-1)),
+      /saved notification destination is telegram/,
+    );
+    assert.equal((await runTaskNow(current())).outcome, "running");
+    await waitFor(() => runs()[0]?.outcome === "waiting");
+    const sessionId = runs()[0]!.sessionId!;
+    const second = db
+      .select()
+      .from(collaborations)
+      .where(eq(collaborations.sourceSessionId, sessionId))
+      .get()!;
+    cancelCollaboration({ userId: f.userId, agentId: f.agentId, sessionId }, second.id);
+    assert.equal(runs()[0]?.outcome, "cancelled");
+    assert.equal(current().status, "completed");
+  } finally {
+    await f.close();
+    await drainCollaborationResults();
+  }
+});
+
+test("sessions-only reports stay on the task and skip Home creation", async () => {
+  const f = await fixture();
+  const { readHome } = await import("../services/agent-homes.ts");
+  try {
+    db.update(agents)
+      .set({ conversationMode: "sessions_only" })
+      .where(eq(agents.id, f.agentId))
+      .run();
+    const task = f.issue("Sessions only");
+    await runIssue(f.userId, f.agentId, task.id, {});
+    await waitFor(() => f.detail(task.id).status === "in_review");
+    assert.ok(f.detail(task.id).attempts[0]?.evidence);
+    assert.equal(readHome(f.userId, f.agentId), undefined);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the parent report includes a delegated result and tracks independent acceptance", async () => {
+  const f = await fixture();
+  const { createCollaboration, saveConnection } = await import("../collaborations/service.ts");
+  const { adoptIssue } = await import("./service.ts");
+  const target = createAgent({
+    ownerUserId: f.userId,
+    defaultModelRefId: db.select().from(agents).where(eq(agents.id, f.agentId)).get()!
+      .defaultModelRefId,
+  });
+  setAgentWorkingDir(target, f.root);
+  saveConnection(f.userId, f.agentId, {
+    peerAgentId: target,
+    direction: "outgoing",
+    capabilities: { consult: false, createTask: true, queueTask: false },
+  });
+  try {
+    const parent = f.issue("Parent");
+    await runIssue(f.userId, f.agentId, parent.id, {});
+    await waitFor(() => f.detail(parent.id).status === "in_review");
+    const owner = {
+      userId: f.userId,
+      agentId: f.agentId,
+      sessionId: f.detail(parent.id).sessionId!,
+    };
+    const child = createCollaboration(owner, target, "propose", "Inspect", {
+      title: "Inspection",
+      description: "Inspect",
+    }).targetIssueId!;
+    const linked = () => f.detail(parent.id).delegatedTasks?.[0];
+    assert.equal(linked()?.status, "proposed");
+    adoptIssue(f.userId, target, child);
+    await waitFor(() => linked()?.status === "in_review");
+    assert.equal(linked()?.title, "Inspection");
+    assert.match(linked()!.evidence!, /Verified the result file/);
+    acceptIssue(f.userId, target, child);
+    assert.equal(linked()?.status, "done");
+    assert.equal(f.detail(parent.id).status, "in_review");
+    db.update(agents).set({ ownerUserId: createUser() }).where(eq(agents.id, target)).run();
+    assert.equal(linked(), undefined);
+  } finally {
+    await f.close();
   }
 });
 

@@ -9,6 +9,7 @@ type Fixture = {
   url: string;
   agentId: string;
   secondAgentId: string;
+  proposalIssueId: string;
   homeIssueId: string;
   homeReviewIssueId: string;
   reviewIssueId: string;
@@ -1379,6 +1380,60 @@ test("returning from an issue preserves the selected tab and search", () => {
   assert.match(snapshot(), /tab "Needs you" \[selected/);
   assert.equal(value('[aria-label="Search tasks"]'), "guide");
   assert.match(browser<{ url: string }>("get", "url").url, /filter=attention&q=guide$/);
+});
+
+test("creating a task from selected conversation text preserves the normal draft", () => {
+  open(agentPath("tasks/new"));
+  browser("find", "label", "Title", "fill", "Separate draft");
+  open(agentPath(`sessions/${fixture.chatSessionId}`));
+  browser("wait", "--text", "make the setup instructions easier");
+  evaluate(`(() => {
+    const walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const text="make the setup instructions easier";
+    while(walker.nextNode()) {
+      const node=walker.currentNode;
+      const start=node.textContent.indexOf(text);
+      if(start<0) continue;
+      const range=document.createRange();
+      range.setStart(node,start);
+      range.setEnd(node,start+text.length);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      return true;
+    }
+    return false;
+  })()`);
+  click("button", "Create task from selection");
+  browser("wait", "#issue-description");
+  const description = value("#issue-description");
+  assert.ok(description.startsWith("make the setup instructions easier\n\n[Source conversation]("));
+  assert.ok(description.includes(`/sessions/${fixture.chatSessionId}`));
+  assert.equal(value("#issue-title"), "");
+  browser("find", "label", "Title", "fill", "Selected task");
+  click("button", "Save to backlog");
+  browser("wait", "--text", "Selected task");
+  open(agentPath("tasks/new"));
+  browser("wait", "#issue-title");
+  assert.equal(value("#issue-title"), "Separate draft");
+  click("button", "Cancel");
+});
+
+test("receiving owners adopt proposals and parent reports show delegated evidence", () => {
+  open(agentPath(`tasks/${fixture.reviewIssueId}`));
+  click("tab", "Result");
+  browser("wait", "--text", "Delegated tasks");
+  const report = evaluate<string>(
+    `document.querySelector('[role="tabpanel"][data-state="active"]').innerText`,
+  );
+  assert.match(report, /Check k3s cluster health/);
+  assert.match(report, /Needs input/);
+  assert.match(report, /Client scan: kubectl is missing/);
+  open(`/agents/${fixture.secondAgentId}/tasks/${fixture.proposalIssueId}`);
+  browser("wait", "--text", "Adopt and queue");
+  assert.doesNotMatch(snapshot(), /button "Queue task"/);
+  click("button", "Adopt and queue");
+  browser("wait", "--text", "Queued");
+  assert.doesNotMatch(snapshot(), /Adopt and queue/);
 });
 
 test("new issue drafts survive navigation and reload, remain scoped to their agent, and clear on cancel", () => {

@@ -10,7 +10,12 @@ import type {
   IssueRunCommand,
   IssueVerdict,
 } from "@carmel-agent/shared";
-import { assertReceiverAccess, cancelSourceCollaborations } from "../collaborations/access.ts";
+import {
+  assertCollaborationCapacity,
+  assertReceiverAccess,
+  authorizeCollaboration,
+  cancelSourceCollaborations,
+} from "../collaborations/access.ts";
 import { db } from "../db/index.ts";
 import { imIntegrations, imOutbox } from "../db/im-schema.ts";
 import { collaborations, issueAttempts, issueNotes, issues, sessions } from "../db/schema.ts";
@@ -119,8 +124,42 @@ export function readIssue(userId: string, agentId: string, issueId: string): Iss
 export function readIssueView(userId: string, agentId: string, issueId: string): IssueDetail {
   const issue = readIssue(userId, agentId, issueId);
   const canReadFiles = assertAgentVisible(userId, agentId).permissions.read;
+  const delegatedTasks = findAll(
+    collaborations,
+    and(
+      eq(collaborations.sourceIssueId, issueId),
+      eq(collaborations.kind, "task"),
+      eq(collaborations.userId, userId),
+    ),
+    asc(collaborations.createdAt),
+  ).flatMap((link) => {
+    const agent = readVisibleAgent(userId, link.targetAgentId);
+    const task = link.targetIssueId ? byId(issues, link.targetIssueId) : undefined;
+    if (!agent || !task || task.userId !== userId || task.agentId !== agent.id) return [];
+    const latest = db
+      .select({ summary: issueAttempts.summary, evidence: issueAttempts.evidence })
+      .from(issueAttempts)
+      .where(eq(issueAttempts.issueId, task.id))
+      .orderBy(desc(issueAttempts.createdAt))
+      .limit(1)
+      .get();
+    return [
+      {
+        id: task.id,
+        agentId: agent.id,
+        agentName: agent.name,
+        title: task.title,
+        status: task.status,
+        running: task.status === "in_progress",
+        lastRunOutcome: task.lastRunOutcome ?? undefined,
+        summary: latest?.summary ?? task.lastRunDetail ?? undefined,
+        evidence: latest?.evidence ?? undefined,
+      },
+    ];
+  });
   return {
     ...serializeIssue(issue),
+    ...(delegatedTasks.length ? { delegatedTasks } : {}),
     attempts: findAll(
       issueAttempts,
       eq(issueAttempts.issueId, issueId),
@@ -221,6 +260,8 @@ function enqueueIssue(userId: string, agentId: string, issueId: string, command:
   const current = readIssue(userId, agentId, issueId);
   requireIdle(current);
   if (closed(current)) throw new HttpError("Reopen the task before queueing work.", 409);
+  if (current.status === "proposed")
+    throw new HttpError("Adopt the proposal before queueing work.", 409);
   if (current.status === "queued") throw new HttpError("This issue is already queued.", 409);
   if (current.status === "waiting" && issueWait(issueId))
     throw new HttpError("Stop the wait or let the agent reply before queueing this task.", 409);
@@ -237,6 +278,32 @@ function enqueueIssue(userId: string, agentId: string, issueId: string, command:
     issueId,
     command.instructions ? `Queued instructions:\n${command.instructions}` : "Queued work.",
   );
+}
+
+export function adoptIssue(userId: string, agentId: string, issueId: string) {
+  const issue = readIssue(userId, agentId, issueId);
+  const row = issue.collaborationId ? byId(collaborations, issue.collaborationId) : undefined;
+  if (issue.status !== "proposed" || !row || row.status !== "proposed")
+    throw new HttpError("This task is not awaiting adoption.", 409);
+  if (
+    row.userId !== userId ||
+    [row.sourceAgentId, agentId].some((id) => readVisibleAgent(userId, id)?.ownerUserId !== userId)
+  )
+    throw new HttpError("Only the owner of both agents can adopt this proposal.", 403);
+  authorizeCollaboration(userId, row.sourceAgentId, agentId, "createTask");
+  assertCollaborationCapacity(row.sourceSessionId);
+  db.transaction(() => {
+    updateRows(
+      collaborations,
+      { status: "queued", proposalAdopted: true },
+      eq(collaborations.id, row.id),
+    );
+    patchIssue(issueId, { status: "backlog" });
+    addEvent(issueId, "The owner adopted the proposal.");
+    enqueueIssue(userId, agentId, issueId, {});
+  });
+  wakeQueue(agentId);
+  return readIssueView(userId, agentId, issueId);
 }
 
 export async function runIssue(
@@ -393,6 +460,16 @@ export const removeIssueFromQueue = (
   mutateIssue(userId, agentId, issueId, (current) => {
     if (current.status !== "queued")
       throw new HttpError("Only queued work can be removed from the queue.", 409);
+    if (current.collaborationId)
+      updateRows(
+        collaborations,
+        {
+          status: "failed",
+          answer: "The delegated task was removed from the queue.",
+          deliveredKey: null,
+        },
+        and(eq(collaborations.id, current.collaborationId), eq(collaborations.status, "queued")),
+      );
     if (current.queuedCommand?.instructions)
       addEvent(issueId, current.queuedCommand.instructions, "note");
     return {
@@ -674,6 +751,19 @@ export const reopenIssue = (userId: string, agentId: string, issueId: string): I
     issueId,
     (current) => {
       if (!closed(current)) throw new HttpError("This issue is already open.", 409);
+      const link = current.collaborationId
+        ? byId(collaborations, current.collaborationId)
+        : undefined;
+      if (link?.status === "cancelled")
+        throw new HttpError("The requesting agent cancelled this collaboration.", 409);
+      if (link?.proposalAdopted === false) {
+        updateRows(
+          collaborations,
+          { status: "proposed", answer: null, deliveredKey: null },
+          eq(collaborations.id, link.id),
+        );
+        return { patch: { status: "proposed", closedAt: null }, event: "Reopened for adoption." };
+      }
       return { patch: { status: "backlog", closedAt: null }, event: "Reopened. No run started." };
     },
     true,

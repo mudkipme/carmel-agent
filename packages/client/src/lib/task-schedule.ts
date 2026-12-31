@@ -113,6 +113,7 @@ export function describeTaskState(task: AgentTask) {
 export const describeTaskOutcome = (outcome: AgentTaskRun["outcome"]) =>
   ({
     running: i18n._("Running"),
+    waiting: i18n._("Waiting for agent"),
     succeeded: i18n._("Succeeded"),
     failed: i18n._("Failed"),
     cancelled: i18n._("Cancelled"),

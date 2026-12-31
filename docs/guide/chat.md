@@ -8,6 +8,10 @@ When you send a message, the agent's run happens on the server, not in your brow
 
 If the server restarts while a run is in progress, the session offers **Resume** and **Stop** for the saved work. Resuming continues from the last checkpoint instead of resending your message.
 
+## Create a task from a conversation
+
+Select text in an ordinary conversation and choose **Create task from selection** above the message box. Review the text and its source link, enter a title, then select **Save to backlog** or **Queue work**. See [Tasks](/guide/tasks) for review and follow-up.
+
 ## Reading answers
 
 The agent's thinking, tool calls, and intermediate commentary fold under **Show work**, so the final answer and any errors stay easy to read. Expand it to see each command, file edit, search, or nested codemode call, with its status and duration.

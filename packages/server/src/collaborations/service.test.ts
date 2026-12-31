@@ -91,7 +91,7 @@ test("outgoing grants authorize one direction while preserving ownership and use
   db.update(agents).set({ shared: false }).where(eq(agents.id, f.target)).run();
   assert.throws(() => authorizeCollaboration(f.userId, f.source.agentId, f.target, "consult"));
 });
-test("delegation is idempotent, user-owned and backlog-only without queue permission", () => {
+test("delegation is idempotent and requires owner adoption without queue permission", () => {
   const f = fixture();
   f.connect();
   const result = createCollaboration(f.owner, f.target, "call", brief.description, brief);
@@ -102,7 +102,8 @@ test("delegation is idempotent, user-owned and backlog-only without queue permis
   const issue = db.select().from(issues).where(eq(issues.id, result.targetIssueId!)).get()!;
   assert.equal(issue.agentId, f.target);
   assert.equal(issue.userId, f.userId);
-  assert.equal(issue.status, "backlog");
+  assert.equal(issue.status, "proposed");
+  assert.equal(result.status, "proposed");
   assert.equal(issue.collaborationId, result.id);
   assert.throws(() =>
     createCollaboration(f.owner, f.target, "execute", brief.description, { ...brief, queue: true }),
@@ -116,6 +117,48 @@ test("delegation is idempotent, user-owned and backlog-only without queue permis
     ),
   );
 });
+test("proposals cannot be awaited or executed before adoption and leave all four collaboration slots free", async () => {
+  const f = fixture();
+  f.connect();
+  const { adoptIssue, readIssueView, runIssue, removeIssueFromQueue } =
+    await import("../issues/service.ts");
+  const proposal = createCollaboration(f.owner, f.target, "proposal", "Brief", brief);
+  const issueId = proposal.targetIssueId!;
+  assert.equal(waitForCollaboration(f.owner, proposal.id).waiting, false);
+  await assert.rejects(runIssue(f.userId, f.target, issueId, {}), /Adopt/);
+  const consults = Array.from({ length: 4 }, (_, i) =>
+    createCollaboration(f.owner, f.target, `consult-${i}`, "Question"),
+  );
+  assert.throws(() => createCollaboration(f.owner, f.target, "full", "Question"), /maximum four/);
+  assert.equal(createCollaboration(f.owner, f.target, "extra", "Brief", brief).status, "proposed");
+  assert.throws(() => adoptIssue(f.userId, f.target, issueId), /maximum four/);
+  for (const consult of consults) cancelCollaboration(f.owner, consult.id);
+  assert.equal(adoptIssue(f.userId, f.target, issueId).status, "queued");
+  assert.doesNotThrow(() => assertReceiverAccess("", issueId));
+  assert.throws(() => authorizeCollaboration(f.userId, f.source.agentId, f.target, "queueTask"));
+  assert.throws(() => adoptIssue(f.userId, f.target, issueId), /not awaiting/);
+  removeIssueFromQueue(f.userId, f.target, issueId);
+  assert.equal(readIssueView(f.userId, f.target, issueId).status, "backlog");
+  assert.equal(readCollaboration(f.owner, proposal.id).status, "failed");
+  f.grant.createTask = false;
+  f.connect();
+  assert.throws(() => assertReceiverAccess("", issueId));
+});
+
+test("proposals stay private to the owner of both agents", () => {
+  const f = fixture();
+  f.connect();
+  db.update(agents)
+    .set({ ownerUserId: createUser(), shared: true })
+    .where(eq(agents.id, f.target))
+    .run();
+  assert.throws(
+    () => createCollaboration(f.owner, f.target, "other", "Brief", brief),
+    /must own both agents/,
+  );
+  assert.equal(db.select().from(issues).where(eq(issues.agentId, f.target)).get(), undefined);
+});
+
 test("consultation tools and environment exclude mutation, shell, MCP, history and further delegation", async () => {
   const f = fixture();
   f.connect();
@@ -208,13 +251,15 @@ test("cancelling a delegated task before its first attempt settles the collabora
   const f = fixture();
   f.connect();
   const result = createCollaboration(f.owner, f.target, "task", "Brief", brief);
-  const { cancelIssue } = await import("../issues/service.ts");
+  const { cancelIssue, reopenIssue } = await import("../issues/service.ts");
   cancelIssue(f.userId, f.target, result.targetIssueId!);
   await dispatchCollaborations();
   const row = readCollaboration(f.owner, result.id);
   assert.equal(row.status, "failed");
   assert.equal(row.waiting, false);
   assert.equal(row.answer, "The delegated task was cancelled before it started.");
+  assert.equal(reopenIssue(f.userId, f.target, result.targetIssueId!).status, "proposed");
+  assert.equal(readCollaboration(f.owner, result.id).status, "proposed");
 });
 
 test("early results keep a registered wait until the parent attempt settles", async () => {
